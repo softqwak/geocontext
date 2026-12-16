@@ -1,0 +1,13 @@
+@page "/auth/login"
+@{ ViewData["Title"]="Вход"; }
+<h1>Вход через агента</h1>
+<p>Семантическая интерпретация пространственных отношений для ГИС «Геосфера»</p>
+<form id="login">
+<fieldset><legend>Выберите агента</legend>
+<label><input name="agent" type="radio" value="https://agent1.localhost" checked> Агент 1 <small>agent1.localhost</small></label>
+<label><input name="agent" type="radio" value="https://agent2.localhost"> Агент 2 <small>agent2.localhost</small></label>
+<label><input name="agent" type="radio" value="other"> Другой агент</label>
+<input aria-label="Адрес агента" type="url" id="custom" placeholder="https://agent.example" hidden>
+</fieldset>
+<button>Войти через Cybercore →</button></form>
+<p>Пароль вводите только на странице своего агента. Если агент недоступен, вернитесь назад и выберите другой адрес.</p>

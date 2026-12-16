@@ -1,0 +1,8 @@
+**
+!Dockerfile
+!src/**
+!tests/**
+!Directory.Build.props
+!GeoContext.slnx
+**/bin
+**/obj

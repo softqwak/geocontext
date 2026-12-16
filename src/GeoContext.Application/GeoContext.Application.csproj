@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<ItemGroup>
+  <ProjectReference Include="../../src/GeoContext.Domain/GeoContext.Domain.csproj" />
+
+</ItemGroup>
+</Project>

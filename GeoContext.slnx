@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="src/GeoContext.Domain/GeoContext.Domain.csproj" />
+  <Project Path="src/GeoContext.Application/GeoContext.Application.csproj" />
+  <Project Path="src/GeoContext.Infrastructure/GeoContext.Infrastructure.csproj" />
+  <Project Path="src/GeoContext.Web/GeoContext.Web.csproj" />
+  <Project Path="tests/GeoContext.UnitTests/GeoContext.UnitTests.csproj" />
+  <Project Path="tests/GeoContext.IntegrationTests/GeoContext.IntegrationTests.csproj" />
+</Solution>

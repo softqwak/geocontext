@@ -1,0 +1,14 @@
+@page "/workspace"
+@{
+    ViewData["Title"]="Рабочее пространство";
+    var user=(GeoContext.Ticket)HttpContext.Items["user"]!;
+}
+<strong>● Вход подтверждён</strong>
+<h1>Рабочее пространство</h1>
+@foreach (var entry in new[] { ("DID пользователя",user.Subject), ("DID сервиса",(string)HttpContext.Items["did"]!) })
+{
+<section><b>@entry.Item1</b><code>@entry.Item2</code><button class="copy">Копировать</button></section>
+}
+<p>Сессия действует до <time datetime="@DateTimeOffset.FromUnixTimeSeconds(user.Expires).ToString("O")"></time></p>
+<button id="logout">Выйти из Геоконтекста</button>
+

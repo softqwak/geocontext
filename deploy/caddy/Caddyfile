@@ -1,0 +1,17 @@
+{
+    log {
+        level ERROR
+    }
+}
+geocontext.localhost {
+    tls internal
+    reverse_proxy geocontext:8080
+}
+agent1.localhost {
+    tls internal
+    reverse_proxy agent-1:8080
+}
+agent2.localhost {
+    tls internal
+    reverse_proxy agent-2:8080
+}
