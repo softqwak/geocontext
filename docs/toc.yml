@@ -1,0 +1,28 @@
+- name: Начало
+  href: index.md
+- name: Концепция
+  href: CONCEPT.md
+- name: Установка
+  href: README.md
+- name: Эксплуатация
+  href: docs/operations.md
+- name: Архитектура
+  href: ARCHITECTURE.md
+- name: Cybercore
+  href: docs/architecture.md
+- name: Решения
+  href: docs/adr/0001-audit.md
+- name: Безопасность
+  href: SECURITY.md
+- name: HTTP
+  href: docs/http.md
+- name: .NET API
+  href: api/
+- name: Разработка
+  href: CONTRIBUTING.md
+- name: Лицензии
+  href: THIRD-PARTY-NOTICES.md
+- name: Программа развития
+  href: ROADMAP.md
+- name: Изменения
+  href: CHANGELOG.md

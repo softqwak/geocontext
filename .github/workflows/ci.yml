@@ -1,0 +1,18 @@
+name: GeoContext
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore GeoContext.slnx
+      - run: python3 -m unittest discover -s tests
+      - run: python3 scripts/licenses.py && git diff --exit-code docs/packages.md
+      - run: dotnet build GeoContext.slnx -c Release --no-restore
+      - run: dotnet test GeoContext.slnx -c Release --no-build
+      - run: docker compose --profile docs build docs

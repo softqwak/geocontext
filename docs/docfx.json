@@ -1,0 +1,20 @@
+{
+  "metadata": [{
+    "src": [{"src": "src", "files": ["**/*.csproj"]}],
+    "dest": "api",
+    "disableGitFeatures": true
+  }],
+  "build": {
+    "content": [
+      {"files": ["*.md", "toc.yml", "docs/*.md", "docs/adr/*.md", "api/**.yml"]}
+    ],
+    "dest": "site",
+    "template": ["default", "modern"],
+    "globalMetadata": {
+      "_appTitle": "Геоконтекст",
+      "_appName": "Геоконтекст",
+      "_disableContribution": true,
+      "_enableSearch": true
+    }
+  }
+}
