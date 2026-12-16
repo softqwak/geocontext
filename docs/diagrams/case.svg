@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="605" viewBox="0 0 960 605" font-family="Arial, sans-serif" role="img" aria-labelledby="title description">
+<title id="title">Какая часть участка попала в охранную зону?</title>
+<desc id="description">Площадь пересечения вычисляется по геометриям. Условия использования подтверждают документы.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#64848A"/></marker></defs>
+<rect x="0" y="0" width="960" height="605" rx="18" fill="#F7FAF9" stroke="none"/>
+<text x="40" y="39" text-anchor="start" font-size="15" font-weight="700" fill="#12685F">ГЕОКОНТЕКСТ    /    01    •    ПРИМЕР ИССЛЕДОВАНИЯ</text>
+<text x="40" y="81" text-anchor="start" font-size="29" font-weight="700" fill="#193D46">Какая часть участка попала в охранную зону?</text>
+<path d="M798 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M817 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M836 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M855 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M874 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<rect x="40" y="117" width="438" height="392" rx="12" fill="#EAF1EE" stroke="none"/>
+<path d="M70 117v392" stroke="#D3E3DE"/>
+<path d="M108 117v392" stroke="#D3E3DE"/>
+<path d="M146 117v392" stroke="#D3E3DE"/>
+<path d="M184 117v392" stroke="#D3E3DE"/>
+<path d="M222 117v392" stroke="#D3E3DE"/>
+<path d="M260 117v392" stroke="#D3E3DE"/>
+<path d="M298 117v392" stroke="#D3E3DE"/>
+<path d="M336 117v392" stroke="#D3E3DE"/>
+<path d="M374 117v392" stroke="#D3E3DE"/>
+<path d="M412 117v392" stroke="#D3E3DE"/>
+<path d="M450 117v392" stroke="#D3E3DE"/>
+<path d="M40 147h438" stroke="#D3E3DE"/>
+<path d="M40 185h438" stroke="#D3E3DE"/>
+<path d="M40 223h438" stroke="#D3E3DE"/>
+<path d="M40 261h438" stroke="#D3E3DE"/>
+<path d="M40 299h438" stroke="#D3E3DE"/>
+<path d="M40 337h438" stroke="#D3E3DE"/>
+<path d="M40 375h438" stroke="#D3E3DE"/>
+<path d="M40 413h438" stroke="#D3E3DE"/>
+<path d="M40 451h438" stroke="#D3E3DE"/>
+<path d="M40 489h438" stroke="#D3E3DE"/>
+<defs><pattern id="hatch" patternUnits="userSpaceOnUse" width="10" height="10"><path d="M0 10L10 0" stroke="#12685F" stroke-width="3"/></pattern></defs>
+<path d="M255 146H445V422H255Z" fill="#FAD896" stroke="#A86823" stroke-width="3"/>
+<path d="M99 201H339V381H99Z" fill="#B5E4E0" stroke="#12685F" stroke-width="3"/>
+<path d="M255 201H339V381H255Z" fill="url(#hatch)" stroke="#12685F" stroke-width="2"/>
+<text x="351" y="179" text-anchor="middle" font-size="19" font-weight="700" fill="#895023">Охранная зона</text>
+<text x="177" y="295" text-anchor="middle" font-size="20" font-weight="700" fill="#12685F">Участок</text>
+<rect x="259" y="272" width="76" height="37" rx="8" fill="#193D46" stroke="none"/>
+<text x="297" y="298" text-anchor="middle" font-size="21" font-weight="700" fill="white">35 %</text>
+<text x="259" y="465" text-anchor="middle" font-size="23" font-weight="700" fill="#193D46">350 м² из 1 000 м²</text>
+<text x="259" y="490" text-anchor="middle" font-size="16" font-weight="400" fill="#193D46">Условные данные</text>
+<rect x="522.5" y="117" width="395" height="80" rx="12" fill="#E2EEFE" stroke="none"/>
+<text x="720" y="153" text-anchor="middle" font-size="20" font-weight="700" fill="#285897">1   Геометрии</text>
+<text x="720" y="178" text-anchor="middle" font-size="16" font-weight="400" fill="#344F58">Участок из GeoJSON, зона из PostGIS</text>
+<rect x="522.5" y="221" width="395" height="80" rx="12" fill="#D9F3E9" stroke="none"/>
+<text x="720" y="257" text-anchor="middle" font-size="20" font-weight="700" fill="#12685F">2   Пространственный факт</text>
+<text x="720" y="282" text-anchor="middle" font-size="16" font-weight="400" fill="#344F58">Полигоны пересекаются</text>
+<rect x="522.5" y="325" width="395" height="80" rx="12" fill="#FFF0D6" stroke="none"/>
+<text x="720" y="361" text-anchor="middle" font-size="20" font-weight="700" fill="#895023">3   Поиск оснований</text>
+<text x="720" y="386" text-anchor="middle" font-size="16" font-weight="400" fill="#344F58">Режим зоны и редакции документов</text>
+<rect x="522.5" y="429" width="395" height="80" rx="12" fill="#193D46" stroke="none"/>
+<text x="720" y="465" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">4   Вывод</text>
+<text x="720" y="490" text-anchor="middle" font-size="16" font-weight="400" fill="#C3E8DF">Нужно уточнить место строительства</text>
+<path d="M720 197v18" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M720 301v18" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M720 405v18" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M40 546H920" stroke="#D1E2DE" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<text x="40" y="581" text-anchor="start" font-size="17" font-weight="400" fill="#345D60">Площадь пересечения вычисляется по геометриям. Условия использования подтверждают документы.</text>
+</svg>

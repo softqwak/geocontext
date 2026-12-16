@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="677" viewBox="0 0 960 677" font-family="Arial, sans-serif" role="img" aria-labelledby="title description">
+<title id="title">Как сохранить связь с оригиналом</title>
+<desc id="description">Новая граница требует нового расчёта. Ранее опубликованные выводы сохраняют свои основания.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#64848A"/></marker></defs>
+<rect x="0" y="0" width="960" height="677" rx="18" fill="#F7FAF9" stroke="none"/>
+<text x="40" y="39" text-anchor="start" font-size="15" font-weight="700" fill="#12685F">ГЕОКОНТЕКСТ    /    05    •    ПРОИСХОЖДЕНИЕ ВЕРСИЙ</text>
+<text x="40" y="81" text-anchor="start" font-size="29" font-weight="700" fill="#193D46">Как сохранить связь с оригиналом</text>
+<path d="M798 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M817 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M836 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M855 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M874 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<text x="170" y="132" text-anchor="middle" font-size="18" font-weight="700" fill="#193D46">Геометрия зоны</text>
+<text x="480" y="132" text-anchor="middle" font-size="18" font-weight="700" fill="#193D46">Отношение</text>
+<text x="790" y="132" text-anchor="middle" font-size="18" font-weight="700" fill="#193D46">Заключение</text>
+<rect x="40" y="161" width="260" height="80" rx="12" fill="#E2EEFE" stroke="none"/>
+<text x="170" y="197" text-anchor="middle" font-size="20" font-weight="700" fill="#285897">Граница · v1</text>
+<text x="170" y="222" text-anchor="middle" font-size="16" font-weight="400" fill="#344F58">Исходный контур</text>
+<rect x="350" y="161" width="260" height="80" rx="12" fill="#E2EEFE" stroke="none"/>
+<text x="480" y="197" text-anchor="middle" font-size="20" font-weight="700" fill="#285897">Пересечение · v1</text>
+<text x="480" y="222" text-anchor="middle" font-size="16" font-weight="400" fill="#344F58">Первый расчёт</text>
+<rect x="660" y="161" width="260" height="80" rx="12" fill="#D9F3E9" stroke="none"/>
+<text x="790" y="197" text-anchor="middle" font-size="20" font-weight="700" fill="#12685F">Муниципалитет</text>
+<text x="790" y="222" text-anchor="middle" font-size="16" font-weight="400" fill="#344F58">Результат А · v1</text>
+<path d="M300 201H344" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M610 201H654" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="350" y="326" width="260" height="80" rx="12" fill="#F0E7FC" stroke="none"/>
+<text x="480" y="362" text-anchor="middle" font-size="20" font-weight="700" fill="#644298">Независимый эксперт</text>
+<text x="480" y="387" text-anchor="middle" font-size="16" font-weight="400" fill="#344F58">Интерпретация Б · v1</text>
+<rect x="660" y="326" width="260" height="80" rx="12" fill="#D9F3E9" stroke="none"/>
+<text x="790" y="362" text-anchor="middle" font-size="20" font-weight="700" fill="#12685F">Муниципалитет</text>
+<text x="790" y="387" text-anchor="middle" font-size="16" font-weight="400" fill="#344F58">Результат А · v2</text>
+<path d="M790 241v79" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="851" y="288" text-anchor="middle" font-size="16" font-weight="500" fill="#45666C">редакция</text>
+<path d="M480 241v79" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="413" y="290" text-anchor="middle" font-size="16" font-weight="500" fill="#45666C">тот же факт</text>
+<path d="M705 241V276H564V320" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" stroke-dasharray="7 6" marker-end="url(#arrow)"/>
+<text x="631" y="265" text-anchor="middle" font-size="16" font-weight="500" fill="#45666C">оригинал</text>
+<rect x="40" y="490" width="260" height="80" rx="12" fill="#E2EEFE" stroke="none"/>
+<text x="170" y="526" text-anchor="middle" font-size="20" font-weight="700" fill="#285897">Граница · v2</text>
+<text x="170" y="551" text-anchor="middle" font-size="16" font-weight="400" fill="#344F58">Уточнённый контур</text>
+<path d="M170 241V484" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="239" y="370" text-anchor="middle" font-size="16" font-weight="500" fill="#45666C">уточнение</text>
+<rect x="350" y="490" width="260" height="80" rx="12" fill="#E2EEFE" stroke="none"/>
+<text x="480" y="526" text-anchor="middle" font-size="20" font-weight="700" fill="#285897">Пересечение · v2</text>
+<text x="480" y="551" text-anchor="middle" font-size="16" font-weight="400" fill="#344F58">Повторный расчёт</text>
+<path d="M300 530H344" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="660" y="490" width="260" height="80" rx="12" fill="#193D46" stroke="none"/>
+<text x="790" y="526" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">Новый анализ</text>
+<text x="790" y="551" text-anchor="middle" font-size="16" font-weight="400" fill="#C3E8DF">Пересмотр выводов</text>
+<path d="M610 530H654" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M40 618H920" stroke="#D1E2DE" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<text x="40" y="653" text-anchor="start" font-size="17" font-weight="400" fill="#345D60">Новая граница требует нового расчёта. Ранее опубликованные выводы сохраняют свои основания.</text>
+</svg>

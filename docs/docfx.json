@@ -5,6 +5,7 @@
     "disableGitFeatures": true
   }],
   "build": {
+    "resource": [{"files": ["docs/diagrams/*.svg"]}],
     "content": [
       {"files": ["*.md", "toc.yml", "docs/*.md", "docs/adr/*.md", "api/**.yml"]}
     ],

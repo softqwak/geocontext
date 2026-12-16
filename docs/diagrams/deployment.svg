@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="625" viewBox="0 0 960 625" font-family="Arial, sans-serif" role="img" aria-labelledby="title description">
+<title id="title">Три независимых проекта Docker Compose</title>
+<desc id="description">При остановке GeoContext сайты агентов остаются доступны. Для всех четырёх адресов нужен шлюз.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#64848A"/></marker></defs>
+<rect x="0" y="0" width="960" height="625" rx="18" fill="#F7FAF9" stroke="none"/>
+<text x="40" y="39" text-anchor="start" font-size="15" font-weight="700" fill="#12685F">ГЕОКОНТЕКСТ    /    03    •    ВЕРСИЯ 0.2.1</text>
+<text x="40" y="81" text-anchor="start" font-size="29" font-weight="700" fill="#193D46">Три независимых проекта Docker Compose</text>
+<path d="M798 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M817 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M836 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M855 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M874 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<rect x="315" y="113" width="330" height="80" rx="12" fill="#E2EEFE" stroke="none"/>
+<text x="480" y="149" text-anchor="middle" font-size="20" font-weight="700" fill="#285897">Браузер</text>
+<text x="480" y="174" text-anchor="middle" font-size="16" font-weight="400" fill="#344F58">HTTPS · порт 443</text>
+<path d="M480 193v33" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<rect x="284" y="232" width="392" height="80" rx="12" fill="#193D46" stroke="none"/>
+<text x="480" y="268" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">cybercore-gateway</text>
+<text x="480" y="293" text-anchor="middle" font-size="16" font-weight="400" fill="#C3E8DF">Caddy · выбор сайта по имени</text>
+<rect x="41" y="389" width="420" height="150" rx="14" fill="#FFFFFF" stroke="#D1E2DE"/>
+<path d="M480 312V343H251V383" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="251" y="370" text-anchor="middle" font-size="16" font-weight="500" fill="#45666C">cybercore-agents-net</text>
+<text x="251" y="420" text-anchor="middle" font-size="21" font-weight="700" fill="#12685F">cybercore-agents</text>
+<text x="66" y="463" text-anchor="start" font-size="17" font-weight="700" fill="#12685F">Агент 1</text>
+<text x="436" y="463" text-anchor="end" font-size="16" font-weight="400" fill="#193D46">agent1.localhost</text>
+<text x="66" y="506" text-anchor="start" font-size="17" font-weight="700" fill="#12685F">Агент 2</text>
+<text x="436" y="506" text-anchor="end" font-size="16" font-weight="400" fill="#193D46">agent2.localhost</text>
+<rect x="499" y="389" width="420" height="150" rx="14" fill="#FFFFFF" stroke="#D1E2DE"/>
+<path d="M480 312V343H709V383" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="709" y="370" text-anchor="middle" font-size="16" font-weight="500" fill="#45666C">cybercore-apps-net</text>
+<text x="709" y="420" text-anchor="middle" font-size="21" font-weight="700" fill="#285897">geocontext</text>
+<text x="524" y="463" text-anchor="start" font-size="17" font-weight="700" fill="#285897">Приложение</text>
+<text x="894" y="463" text-anchor="end" font-size="16" font-weight="400" fill="#193D46">geocontext.localhost</text>
+<text x="524" y="506" text-anchor="start" font-size="17" font-weight="700" fill="#285897">Документация</text>
+<text x="894" y="506" text-anchor="end" font-size="16" font-weight="400" fill="#193D46">docs.geocontext.localhost</text>
+<path d="M40 566H920" stroke="#D1E2DE" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<text x="40" y="601" text-anchor="start" font-size="17" font-weight="400" fill="#345D60">При остановке GeoContext сайты агентов остаются доступны. Для всех четырёх адресов нужен шлюз.</text>
+</svg>

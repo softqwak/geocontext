@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="505" viewBox="0 0 960 505" font-family="Arial, sans-serif" role="img" aria-labelledby="title description">
+<title id="title">Как складывается общая оценка</title>
+<desc id="description">Веса приведены для примера. Индекс уверенности не равен вероятности истинности вывода.</desc>
+<defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#64848A"/></marker></defs>
+<rect x="0" y="0" width="960" height="505" rx="18" fill="#F7FAF9" stroke="none"/>
+<text x="40" y="39" text-anchor="start" font-size="15" font-weight="700" fill="#12685F">ГЕОКОНТЕКСТ    /    02    •    ПРИМЕР РАСЧЁТА</text>
+<text x="40" y="81" text-anchor="start" font-size="29" font-weight="700" fill="#193D46">Как складывается общая оценка</text>
+<path d="M798 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M817 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M836 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M855 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<path d="M874 18q-52 37 15 50t-9 24" stroke="#C8E6DF" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<text x="44" y="133" text-anchor="start" font-size="17" font-weight="600" fill="#45666C">Критерий</text>
+<text x="555" y="133" text-anchor="middle" font-size="17" font-weight="600" fill="#45666C">Оценка</text>
+<text x="693" y="133" text-anchor="middle" font-size="17" font-weight="600" fill="#45666C">Вес</text>
+<text x="839" y="133" text-anchor="middle" font-size="17" font-weight="600" fill="#45666C">Вклад</text>
+<rect x="42" y="152" width="40" height="40" rx="12" fill="#D9F3E9" stroke="none"/>
+<text x="62" y="179" text-anchor="middle" font-size="21" font-weight="700" fill="#12685F">G</text>
+<text x="99" y="179" text-anchor="start" font-size="20" font-weight="600" fill="#193D46">Геометрия</text>
+<rect x="270" y="165" width="219" height="14" rx="7" fill="#DFE8E7" stroke="none"/>
+<rect x="270" y="165" width="208.05" height="14" rx="7" fill="#12685F" stroke="none"/>
+<text x="555" y="179" text-anchor="middle" font-size="21" font-weight="400" fill="#193D46">95 %</text>
+<text x="693" y="179" text-anchor="middle" font-size="21" font-weight="400" fill="#193D46">0,30</text>
+<text x="839" y="179" text-anchor="middle" font-size="20" font-weight="700" fill="#12685F">28,5 п. п.</text>
+<rect x="42" y="214" width="40" height="40" rx="12" fill="#E2EEFE" stroke="none"/>
+<text x="62" y="241" text-anchor="middle" font-size="21" font-weight="700" fill="#285897">S</text>
+<text x="99" y="241" text-anchor="start" font-size="20" font-weight="600" fill="#193D46">Семантика</text>
+<rect x="270" y="227" width="219" height="14" rx="7" fill="#DFE8E7" stroke="none"/>
+<rect x="270" y="227" width="179.58" height="14" rx="7" fill="#285897" stroke="none"/>
+<text x="555" y="241" text-anchor="middle" font-size="21" font-weight="400" fill="#193D46">82 %</text>
+<text x="693" y="241" text-anchor="middle" font-size="21" font-weight="400" fill="#193D46">0,40</text>
+<text x="839" y="241" text-anchor="middle" font-size="20" font-weight="700" fill="#285897">32,8 п. п.</text>
+<rect x="42" y="276" width="40" height="40" rx="12" fill="#FFF0D6" stroke="none"/>
+<text x="62" y="303" text-anchor="middle" font-size="21" font-weight="700" fill="#895023">C</text>
+<text x="99" y="303" text-anchor="start" font-size="20" font-weight="600" fill="#193D46">Заключение</text>
+<rect x="270" y="289" width="219" height="14" rx="7" fill="#DFE8E7" stroke="none"/>
+<rect x="270" y="289" width="192.72" height="14" rx="7" fill="#895023" stroke="none"/>
+<text x="555" y="303" text-anchor="middle" font-size="21" font-weight="400" fill="#193D46">88 %</text>
+<text x="693" y="303" text-anchor="middle" font-size="21" font-weight="400" fill="#193D46">0,30</text>
+<text x="839" y="303" text-anchor="middle" font-size="20" font-weight="700" fill="#895023">26,4 п. п.</text>
+<rect x="40" y="347" width="880" height="72" rx="12" fill="#193D46" stroke="none"/>
+<text x="64" y="391" text-anchor="start" font-size="22" font-weight="600" fill="white">Q   =   0,30 × G   +   0,40 × S   +   0,30 × C</text>
+<text x="888" y="395" text-anchor="end" font-size="34" font-weight="700" fill="#A9F2D8">87,7 %</text>
+<path d="M40 446H920" stroke="#D1E2DE" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
+<text x="40" y="481" text-anchor="start" font-size="17" font-weight="400" fill="#345D60">Веса приведены для примера. Индекс уверенности не равен вероятности истинности вывода.</text>
+</svg>
