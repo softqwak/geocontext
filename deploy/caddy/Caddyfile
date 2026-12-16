@@ -3,6 +3,10 @@
         level ERROR
     }
 }
+docs.geocontext.localhost {
+    tls internal
+    reverse_proxy docs:8080
+}
 geocontext.localhost {
     tls internal
     reverse_proxy geocontext:8080

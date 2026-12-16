@@ -4,5 +4,9 @@
 !tests/**
 !Directory.Build.props
 !GeoContext.slnx
+!*.md
+!docs/**
+!Directory.Packages.props
+docs/api/
 **/bin
 **/obj

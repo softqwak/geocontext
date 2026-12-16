@@ -5,6 +5,7 @@ import http.client
 import json
 import ssl
 import socket
+import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
@@ -41,6 +42,8 @@ def login(n):
     send,cookies=client()
     send(geo,"/workspace",302)
     send(geo,"/api/auth/me",401)
+    send(geo,"/api/auth/history",401)
+    send(geo,"/auth/start",422,{"agent":"log-canary-do-not-record"})
     send(geo,"/auth/login")
     send(host,"/login")
     agent="https://"+host
@@ -58,6 +61,7 @@ def login(n):
     state=parse_qs(result.query)["state"][0]
     data={"state":state,"assertion":proof}
     send(geo,exchange,403,data,"https://other.localhost")
+    send(geo,exchange,401,dict(data,assertion=dict(proof,signature="log-canary-do-not-record")))
     send(geo,exchange,401,dict(data,state="0"*64))
     send(geo,exchange,204,data)
     retry=urlsplit(send(geo,"/auth/start",data={"agent":agent})["url"])
@@ -66,6 +70,9 @@ def login(n):
     send(geo,"/workspace")
     me=send(geo,"/api/auth/me")
     assert me["subject"]==did
+    history=send(geo,"/api/auth/history?subject=ignored")
+    assert history[0]["action"]=="SignedIn"
+    assert all(set(row)=={"action","time"} for row in history)
     print(host,"OK",hashlib.sha256(did.encode()).hexdigest()[:16])
     return send,cookies,me
 
@@ -80,3 +87,13 @@ for send,jar,me in (a,b):
     send(geo,"/api/auth/me",401)
     send(geo,"/workspace",302)
 print("Sessions OK, service",hashlib.sha256(a[2]["serviceDid"].encode()).hexdigest()[:16])
+
+# Validate the actual JSON console sink without printing raw lines.
+logs = subprocess.check_output(["docker", "compose", "logs", "--no-color", "--no-log-prefix", "geocontext"], encoding="utf-8")
+for secret in ("log-canary-do-not-record", "did:cybercore:", "__Host-", "#a=", "cc_agent_session",
+               Path(".local/agent1.txt").read_text().strip(), Path(".local/agent2.txt").read_text().strip()):
+    assert secret not in logs, "Sensitive value in application logs"
+events = [json.loads(line) for line in logs.splitlines() if line.strip()]
+assert {1000, 1002, 1101, 1102, 1401, 1402, 1403, 1404, 1405, 1406} <= {e["EventId"] for e in events}
+assert all(e["State"]["CorrelationId"] and e["State"]["Version"] and e["Timestamp"] for e in events)
+print("Journal OK")

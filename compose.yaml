@@ -1,10 +1,16 @@
 name: geocontext
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 x-health: &health
   test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3; head -1 <&3 | grep ' 200 '"]
   interval: 10s
   timeout: 4s
   start_period: 30s
 x-agent: &agent
+  logging: *logs
   profiles: [demo]
   image: geocontext-agent:local
   pull_policy: never
@@ -19,13 +25,14 @@ x-agent: &agent
     Logging__LogLevel__Default: Warning
 services:
   geocontext:
+    logging: *logs
     build: .
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       Logging__LogLevel__Default: Warning
       AllowedHosts: "geocontext.localhost;localhost"
-    volumes: [database:/data, keys:/keys]
+    volumes: [database:/data, keys:/keys, audit:/audit]
     healthcheck: *health
   agent-1:
     <<: *agent
@@ -51,6 +58,7 @@ services:
       - source: second_password
         target: password
   gateway:
+    logging: *logs
     image: caddy:2-alpine
     ports: ["127.0.0.1:80:80", "127.0.0.1:443:443"]
     volumes:
@@ -58,6 +66,15 @@ services:
       - tls:/data
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/apps/http/servers/"]
+      interval: 10s
+  docs:
+    profiles: [docs]
+    logging: *logs
+    build:
+      context: .
+      dockerfile: deploy/docker/Docs.Dockerfile
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
       interval: 10s
   tests:
     profiles: [test]
@@ -70,6 +87,7 @@ secrets:
   second_password:
     file: .local/agent2.txt
 volumes:
+  audit:
   database:
   keys:
   first:

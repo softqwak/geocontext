@@ -1,6 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /work
-COPY Directory.Build.props GeoContext.slnx ./
+ENV DOTNET_CLI_TELEMETRY_OPTOUT=1
+COPY Directory.Packages.props Directory.Build.props GeoContext.slnx ./
 COPY src/GeoContext.Infrastructure/*.csproj src/GeoContext.Infrastructure/
 COPY src/GeoContext.Domain/*.csproj src/GeoContext.Domain/
 COPY src/GeoContext.Application/*.csproj src/GeoContext.Application/
@@ -16,6 +17,6 @@ ENTRYPOINT ["dotnet","test","GeoContext.slnx","--no-restore","-c","Release"]
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /out .
-RUN mkdir /data /keys && chown app /data /keys && chmod 700 /data /keys
+RUN mkdir /data /keys /audit && chown app /data /keys /audit && chmod 700 /data /keys /audit
 USER app
 ENTRYPOINT ["dotnet","GeoContext.Web.dll"]

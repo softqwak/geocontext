@@ -45,6 +45,19 @@ if (find('#callback')) {
     })();
 }
 if (find('#logout')) {
+    find('details').ontoggle = async event => {
+        if (!event.target.open) return;
+        try {
+            const response = await fetch('/api/auth/history');
+            if (!response.ok) throw Error();
+            const items = await response.json();
+            find('#history').replaceChildren(...items.map(item => {
+                const li = document.createElement('li');
+                li.textContent = (item.action === 'SignedIn' ? 'Вход' : 'Выход') + ' · ' + new Date(item.time).toLocaleString('ru');
+                return li;
+            }));
+        } catch { error('Не удалось получить историю.'); }
+    };
     const expiry = new Date(find('time').dateTime);
     find('time').textContent = expiry.toLocaleString('ru');
     setTimeout(()=>location.replace('/auth/login?expired'),Math.max(0,expiry-Date.now()));
