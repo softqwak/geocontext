@@ -27,4 +27,4 @@ dotnet test GeoContext.slnx -c Release --no-build
 .\scripts\build-api-docs.ps1
 ```
 
-Проверьте изменения в [реестре](docs/packages.md). DocFX собирает XML и Markdown в контейнере. В Git храните исходные тексты. После изменения входа запустите demo и `python scripts/smoke.py`. Перед тегом проверьте чистоту Git, отсутствие секретов, доступность сайта и обновление со старой базы.
+Проверьте изменения в [реестре](docs/packages.md). DocFX собирает XML и Markdown в контейнере. В Git храните исходные тексты. После изменения входа запустите независимые тестовые узлы и `python scripts/smoke.py --secrets ../cybercore-agents/.local`. Перед тегом проверьте чистоту Git, отсутствие секретов, доступность сайта и обновление со старой базы.

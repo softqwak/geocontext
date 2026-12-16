@@ -1,0 +1,30 @@
+name: cybercore-gateway
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+services:
+  gateway:
+    logging: *logs
+    restart: unless-stopped
+    networks: [agents, apps]
+    image: caddy:2-alpine
+    ports: ["127.0.0.1:80:80", "127.0.0.1:443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/apps/http/servers/"]
+      interval: 10s
+volumes:
+  tls:
+    external: true
+    name: cybercore-gateway-tls
+networks:
+  agents:
+    external: true
+    name: cybercore-agents-net
+  apps:
+    external: true
+    name: cybercore-apps-net

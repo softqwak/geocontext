@@ -12,6 +12,8 @@
   href: docs/architecture.md
 - name: Решения
   href: docs/adr/0001-audit.md
+- name: Независимый шлюз
+  href: docs/adr/0002-gateway.md
 - name: Безопасность
   href: SECURITY.md
 - name: HTTP

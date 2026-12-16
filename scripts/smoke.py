@@ -1,4 +1,5 @@
 """Run from the project root after start.ps1. Python 3 standard library."""
+import argparse
 import base64
 import hashlib
 import http.client
@@ -9,7 +10,12 @@ import subprocess
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
 
-tls = ssl.create_default_context(cafile=".local/root.crt")
+parser = argparse.ArgumentParser()
+parser.add_argument("--secrets", type=Path, required=True, help="Test agent password directory")
+parser.add_argument("--ca", type=Path, default=Path("../cybercore-gateway/.local/root.crt"))
+parser.add_argument("--agents-only", action="store_true")
+args = parser.parse_args()
+tls = ssl.create_default_context(cafile=args.ca)
 geo = "geocontext.localhost"
 
 
@@ -52,7 +58,7 @@ def login(n):
     path=url.path+"?"+url.query
     assert send(host,path,302).path=="/login"
     did=send(host,"/api/agents")["items"][0]["did"]
-    send(host,"/api/auth/login",data={"did":did,"password":Path(f".local/agent{n}.txt").read_text().strip()})
+    send(host,"/api/auth/login",data={"did":did,"password":(args.secrets / f"agent{n}.txt").read_text().strip()})
     result=send(host,path,302)
     assert result.hostname==geo and result.fragment.startswith("a=")
     send(geo,result.path+"?"+result.query)
@@ -77,6 +83,17 @@ def login(n):
     return send,cookies,me
 
 
+if args.agents_only:
+    for n in (1, 2):
+        send, _ = client()
+        host = f"agent{n}.localhost"
+        send(host, "/health")
+        did = send(host, "/api/agents")["items"][0]["did"]
+        password = (args.secrets / f"agent{n}.txt").read_text().strip()
+        send(host, "/api/auth/login", data={"did": did, "password": password})
+        print(host, "independent login OK", hashlib.sha256(did.encode()).hexdigest()[:16])
+    raise SystemExit(0)
+
 a,b=login(1),login(2)
 assert a[2]["subject"]!=b[2]["subject"] and a[2]["serviceDid"]==b[2]["serviceDid"]
 for send,jar,me in (a,b):
@@ -91,7 +108,7 @@ print("Sessions OK, service",hashlib.sha256(a[2]["serviceDid"].encode()).hexdige
 # Validate the actual JSON console sink without printing raw lines.
 logs = subprocess.check_output(["docker", "compose", "logs", "--no-color", "--no-log-prefix", "geocontext"], encoding="utf-8")
 for secret in ("log-canary-do-not-record", "did:cybercore:", "__Host-", "#a=", "cc_agent_session",
-               Path(".local/agent1.txt").read_text().strip(), Path(".local/agent2.txt").read_text().strip()):
+               (args.secrets / "agent1.txt").read_text().strip(), (args.secrets / "agent2.txt").read_text().strip()):
     assert secret not in logs, "Sensitive value in application logs"
 events = [json.loads(line) for line in logs.splitlines() if line.strip()]
 assert {1000, 1002, 1101, 1102, 1401, 1402, 1403, 1404, 1405, 1406} <= {e["EventId"] for e in events}

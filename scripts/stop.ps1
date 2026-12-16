@@ -1,3 +1,3 @@
 Set-Location "$PSScriptRoot/.."
-docker compose --profile demo --profile docs down
+docker compose --profile docs down
 exit $LASTEXITCODE

@@ -9,20 +9,6 @@ x-health: &health
   interval: 10s
   timeout: 4s
   start_period: 30s
-x-agent: &agent
-  logging: *logs
-  profiles: [demo]
-  image: geocontext-agent:local
-  pull_policy: never
-  healthcheck: *health
-  environment: &env
-    ASPNETCORE_ENVIRONMENT: Production
-    ASPNETCORE_HTTP_PORTS: 8080
-    ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
-    CYBERCORE_DB_PATH: /app/data/agent.db
-    CYBERCORE_ENABLE_TEST_API: "false"
-    CYBERCORE_AGENT_TYPE: person
-    Logging__LogLevel__Default: Warning
 services:
   geocontext:
     logging: *logs
@@ -34,39 +20,6 @@ services:
       AllowedHosts: "geocontext.localhost;localhost"
     volumes: [database:/data, keys:/keys, audit:/audit]
     healthcheck: *health
-  agent-1:
-    <<: *agent
-    build:
-      context: ${AGENT_CONTEXT:-../cybercore-agent}
-      dockerfile: ../GeoContext/deploy/docker/Agent.Dockerfile
-    environment:
-      <<: *env
-      BaseUrl: https://agent1.localhost
-      CYBERCORE_AGENT_NAME: Geo One
-    volumes: [first:/app/data]
-    secrets:
-      - source: first_password
-        target: password
-  agent-2:
-    <<: *agent
-    environment:
-      <<: *env
-      BaseUrl: https://agent2.localhost
-      CYBERCORE_AGENT_NAME: Geo Two
-    volumes: [second:/app/data]
-    secrets:
-      - source: second_password
-        target: password
-  gateway:
-    logging: *logs
-    image: caddy:2-alpine
-    ports: ["127.0.0.1:80:80", "127.0.0.1:443:443"]
-    volumes:
-      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - tls:/data
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/apps/http/servers/"]
-      interval: 10s
   docs:
     profiles: [docs]
     logging: *logs
@@ -78,18 +31,15 @@ services:
       interval: 10s
   tests:
     profiles: [test]
+    network_mode: none
     build:
       context: .
       target: tests
-secrets:
-  first_password:
-    file: .local/agent1.txt
-  second_password:
-    file: .local/agent2.txt
 volumes:
   audit:
   database:
   keys:
-  first:
-  second:
-  tls:
+networks:
+  default:
+    external: true
+    name: cybercore-apps-net
