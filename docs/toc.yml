@@ -28,8 +28,12 @@
   href: docs/adr/0004-import.md
 - name: Решение о децентрализации
   href: docs/adr/0005-information-object.md
-- name: Решение о свойствах ИО
+- name: Свойства ИО (архив)
   href: docs/adr/0006-properties.md
+- name: Необязательная типизация ИО
+  href: docs/adr/0007-optional-types.md
+- name: Состояние ИО и множество связей
+  href: docs/adr/0008-object-state.md
 - name: Безопасность
   href: SECURITY.md
 - name: HTTP
