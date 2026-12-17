@@ -2,6 +2,8 @@
   href: index.md
 - name: Концепция
   href: CONCEPT.md
+- name: Глоссарий
+  href: docs/glossary.md
 - name: Логическая модель исследования
   href: docs/research.md
 - name: Источники и отношения

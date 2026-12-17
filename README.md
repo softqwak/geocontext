@@ -2,7 +2,7 @@
 
 Локальный прототип входа через Cybercore для будущей системы интерпретации пространственных отношений. В версии 0.2.1 нет рабочих документов, поиска и интеграции с ГИС.
 
-[Концепция](CONCEPT.md) · [Модель исследования](docs/research.md) · [Архитектура](ARCHITECTURE.md) · [Участие](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [Изменения](CHANGELOG.md)
+[Концепция](CONCEPT.md) · [Глоссарий](docs/glossary.md) · [Модель исследования](docs/research.md) · [Архитектура](ARCHITECTURE.md) · [Участие](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [Изменения](CHANGELOG.md)
 
 Собственный код распространяется по MIT. Copyright (c) 2026 Valentin Kuzichev Cybercore. [Сторонние компоненты](THIRD-PARTY-NOTICES.md) сохраняют свои условия.
 
