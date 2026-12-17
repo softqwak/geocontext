@@ -8,6 +8,8 @@
   href: docs/research.md
 - name: Источники и отношения
   href: docs/import.md
+- name: Информационный объект
+  href: docs/information-object.md
 - name: Установка
   href: README.md
 - name: Эксплуатация
@@ -24,6 +26,10 @@
   href: docs/adr/0003-research.md
 - name: Решение об импорте
   href: docs/adr/0004-import.md
+- name: Решение о децентрализации
+  href: docs/adr/0005-information-object.md
+- name: Решение о свойствах ИО
+  href: docs/adr/0006-properties.md
 - name: Безопасность
   href: SECURITY.md
 - name: HTTP
