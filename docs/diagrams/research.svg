@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="720" viewBox="0 0 960 720" font-family="Arial, sans-serif" role="img" aria-labelledby="title description">
 <title id="title">От вопроса до результата исследования</title>
-<desc id="description">Запуск фиксирует точные версии входов. Одно исследование допускает повторные запуски.</desc>
+<desc id="description">Запуск фиксирует точные версии входов. Один успешный запуск даёт один результат.</desc>
 <defs><marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#64848A"/></marker></defs>
 <rect x="0" y="0" width="960" height="720" rx="18" fill="#F7FAF9" stroke="none"/>
 <text x="40" y="39" text-anchor="start" font-size="15" font-weight="700" fill="#12685F">ГЕОКОНТЕКСТ    /    04    •    ЦЕЛЕВАЯ МОДЕЛЬ</text>
@@ -23,7 +23,7 @@
 <text x="541" y="235" text-anchor="middle" font-size="16" font-weight="500" fill="#45666C">0…N запусков</text>
 <rect x="350" y="266" width="260" height="80" rx="12" fill="#193D46" stroke="none"/>
 <text x="480" y="302" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">Запуск анализа</text>
-<text x="480" y="327" text-anchor="middle" font-size="16" font-weight="400" fill="#C3E8DF">Версии и параметры</text>
+<text x="480" y="327" text-anchor="middle" font-size="16" font-weight="400" fill="#C3E8DF">Один вопрос</text>
 <path d="M170 196v64" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <path d="M790 196v64" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <rect x="40" y="266" width="260" height="80" rx="12" fill="#E2EEFE" stroke="none"/>
@@ -50,7 +50,7 @@
 <path d="M480 496v51" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <rect x="350" y="553" width="260" height="80" rx="12" fill="#193D46" stroke="none"/>
 <text x="480" y="589" text-anchor="middle" font-size="20" font-weight="700" fill="#FFFFFF">Результат</text>
-<text x="480" y="614" text-anchor="middle" font-size="16" font-weight="400" fill="#C3E8DF">Заключение и оценки</text>
+<text x="480" y="614" text-anchor="middle" font-size="16" font-weight="400" fill="#C3E8DF">Выводы и оценки</text>
 <rect x="660" y="553" width="260" height="80" rx="12" fill="#D9F3E9" stroke="none"/>
 <text x="790" y="589" text-anchor="middle" font-size="20" font-weight="700" fill="#12685F">GeoJSON</text>
 <text x="790" y="614" text-anchor="middle" font-size="16" font-weight="400" fill="#344F58">Данные для карты</text>
@@ -60,5 +60,5 @@
 <text x="170" y="614" text-anchor="middle" font-size="16" font-weight="400" fill="#344F58">Повторное использование</text>
 <path d="M170 496v51" stroke="#64848A" stroke-width="2.5" fill="none" stroke-linejoin="round" marker-end="url(#arrow)"/>
 <path d="M40 661H920" stroke="#D1E2DE" stroke-width="2.5" fill="none" stroke-linejoin="round"/>
-<text x="40" y="696" text-anchor="start" font-size="17" font-weight="400" fill="#345D60">Запуск фиксирует точные версии входов. Одно исследование допускает повторные запуски.</text>
+<text x="40" y="696" text-anchor="start" font-size="17" font-weight="400" fill="#345D60">Запуск фиксирует точные версии входов. Один успешный запуск даёт один результат.</text>
 </svg>

@@ -2,6 +2,10 @@
   href: index.md
 - name: Концепция
   href: CONCEPT.md
+- name: Логическая модель исследования
+  href: docs/research.md
+- name: Источники и отношения
+  href: docs/import.md
 - name: Установка
   href: README.md
 - name: Эксплуатация
@@ -14,6 +18,10 @@
   href: docs/adr/0001-audit.md
 - name: Независимый шлюз
   href: docs/adr/0002-gateway.md
+- name: Решение о модели знаний
+  href: docs/adr/0003-research.md
+- name: Решение об импорте
+  href: docs/adr/0004-import.md
 - name: Безопасность
   href: SECURITY.md
 - name: HTTP
