@@ -40,6 +40,8 @@ public record Revision(Address Key, string Owner, DateTimeOffset Created, string
     public string Storage => "local";
     /// <summary>Версия входит в предустановленный учебный набор.</summary>
     public bool Example { get; init; }
+    /// <summary>Код учебного набора. У исходного примера с парком код отсутствует.</summary>
+    public string? Lesson { get; init; }
 }
 
 /// <summary>Запрос на новую версию. Для запуска текст задаёт ответ, ссылки — основания ответа-суждения.</summary>
@@ -60,6 +62,9 @@ public sealed class Notebook(string owner, IEnumerable<Revision> history)
 
     /// <summary>Учебный набор уже создан для этого владельца.</summary>
     public bool HasExample => items.Values.Any(row => row.Example);
+
+    /// <summary>Проверяет наличие конкретного учебного набора.</summary>
+    public bool HasLesson(string? lesson) => items.Values.Any(row => row.Example && row.Lesson == lesson);
 
     private Revision Require(Address key) => Find(key) ?? throw new ResearchException("Версия недоступна.");
 

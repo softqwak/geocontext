@@ -9,16 +9,45 @@
 <body class="@(session == null ? "" : "signed")"><main>
 @if (session != null)
 {
+    <svg class="symbols" aria-hidden="true">
+        <symbol id="i-research" viewBox="0 0 24 24"><path d="M3 5h7l3 3h8v12H3zM3 11h18"/></symbol>
+        <symbol id="i-problem" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 9l2 2 5-5M8 15h8"/></symbol>
+        <symbol id="i-context" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+        <symbol id="i-data" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5zM14 2v6h5M9 12h6M9 16h6"/></symbol>
+        <symbol id="i-run" viewBox="0 0 24 24"><path d="M6 3l14 9-14 9z"/></symbol>
+        <symbol id="i-results" viewBox="0 0 24 24"><path d="M3 3v18h18M8 16v-4M13 16V5M18 16V9"/></symbol>
+        <symbol id="i-claim" viewBox="0 0 24 24"><path d="M3 4h18v13H9l-6 4zM8 10l3 3 5-6"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M15 15l6 6"/></symbol>
+    </svg>
     <div class="topbar">
-        <a class="brand" href="/workspace"><span class="mark">◎</span> Геоконтекст</a>
+        <a class="brand" href="/workspace" aria-label="Геоконтекст · Рабочее пространство"><span class="mark">◎</span><span>Геоконтекст</span></a>
         <nav id="categories" aria-label="Разделы">
-            @foreach (var entry in WorkspaceNavigation.Catalogs)
+            @foreach (var entry in WorkspaceNavigation.Catalogs.Take(3))
             {
                 var url = "/workspace/" + entry.Key;
-                <a aria-current="@(Context.Request.Path == url ? "page" : null)" href="@url">@entry.Value</a>
+                <a aria-current="@(Context.Request.Path == url ? "page" : null)" href="@url" title="@entry.Value" aria-label="@entry.Value">
+                    <svg aria-hidden="true"><use href="#i-@entry.Key"/></svg><span>@entry.Value</span>
+                </a>
             }
+            <details id="more">
+                <summary title="Все разделы" aria-label="Все разделы">…</summary>
+                <div>
+                    @foreach (var entry in WorkspaceNavigation.Catalogs)
+                    {
+                        var url = "/workspace/" + entry.Key;
+                        <a aria-current="@(Context.Request.Path == url ? "page" : null)" href="@url">
+                            <svg aria-hidden="true"><use href="#i-@entry.Key"/></svg>@entry.Value
+                        </a>
+                    }
+                    <hr />
+                    <a href="/workspace/new">＋ Новое исследование</a>
+                    <a href="/history">История входов</a>
+                    <a href="/settings">Настройки</a>
+                </div>
+            </details>
         </nav>
         <div class="tools">
+            <button id="search" title="Поиск по всем объектам" aria-label="Поиск по всем объектам"><svg aria-hidden="true"><use href="#i-search"/></svg></button>
             <button id="theme" title="Сменить тему" aria-label="Сменить тему">☾</button>
             <button id="tour" title="Экскурсия по сайту" aria-label="Экскурсия по сайту">?</button>
         </div>
@@ -51,6 +80,20 @@ else
 </div>
 @if (session != null)
 {
+<dialog id="finder" aria-labelledby="finder-title">
+    <form method="dialog"><button aria-label="Закрыть поиск">×</button></form>
+    <h2 id="finder-title">Поиск по всем объектам</h2>
+    <input id="query" type="search" aria-label="Искать по тексту, коду или методу" placeholder="Текст, код или метод" autocomplete="off" />
+    <select id="scope" aria-label="Вид объекта">
+        <option value="">Все виды</option>
+        @foreach (var entry in WorkspaceNavigation.Catalogs)
+        {
+            <option value="@entry.Key">@entry.Value</option>
+        }
+    </select>
+    <p id="count" role="status"></p>
+    <div id="matches"></div>
+</dialog>
 <dialog id="guide" aria-labelledby="guide-title">
     <div aria-live="polite">
         <strong id="counter"></strong>

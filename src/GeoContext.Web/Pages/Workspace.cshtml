@@ -8,7 +8,7 @@
     {
         "home" => "Рабочее пространство",
         "record" => "Карточка версии",
-        "example" => "Учебный пример",
+        "example" => "Учебные примеры",
         "new" => "Новое исследование",
         "research" => "Мои исследования",
         _ => WorkspaceNavigation.Catalogs.GetValueOrDefault(area)
@@ -17,6 +17,12 @@
     ViewData["Title"] = title;
     var user=(GeoContext.Ticket)HttpContext.Items["user"]!;
     var rows = Research.Workspace(user).Reverse().ToArray();
+    var lesson = Request.Query["lesson"].ToString() switch
+    {
+        "park" => "park",
+        "sensor" => "sensor",
+        _ => "route"
+    };
     var index = rows.ToDictionary(x => x.Key);
     string UrlFor(Address key) => $"/workspace?id={key.Id}&version={key.Version}";
     string Label(Address key) => index.TryGetValue(key, out var r)
@@ -25,6 +31,8 @@
         ["data"]="Материал", ["problem"]="Задача", ["context"]="Контекст",
         ["run"]="Запуск", ["group"]="Составное исследование", ["claim"]="Утверждение"
     };
+    string TypeName(Revision row) => row.ProducedBy != null ? "Результат"
+        : row.Execution != null ? "Элементарное исследование" : names[row.Kind];
     IEnumerable<(string, Address)> Relations(Revision r)
     {
         if (r.Previous is Address prev) yield return ("Предыдущая версия", prev);
@@ -51,8 +59,8 @@
             <p>Вернитесь к своим вопросам, условиям запуска и результатам.</p>
         </a>
         <a class="panel lesson" id="lesson" href="/workspace/example">
-            <span>↗</span><h2>Учебный пример</h2>
-            <p>Парк «Сосны» · Как два плана помогают найти перекрытый участок дорожки?</p>
+            <span>↗</span><h2>Учебные примеры</h2>
+            <p>Маяк, парк и река. Изучите составное исследование, одиночный запуск и повтор после сбоя.</p>
         </a>
     </div>
 }
@@ -66,13 +74,18 @@ else if (area == "record")
         && index.TryGetValue(new Address(id, v), out var item))
     {
         <section class="record">
-            <strong>@(item.ProducedBy != null ? "Результат · " : "")@names[item.Kind] · v@item.Key.Version</strong>
+            <strong>@TypeName(item) · v@item.Key.Version</strong>
             <h2>@item.Text</h2>
             <code>@item.Key.Id · @item.Created.ToString("u")</code>
             @if (item.Execution is Execution run)
             {
+                <strong>Запуск · @(run.Failure == null ? "Успешно" : "Сбой")</strong>
                 <p>Метод @run.Method · @run.MethodVersion · @run.Parameters</p>
                 if (run.Failure != null) { <p>Сбой без результата — @run.Failure</p> }
+            }
+            @if (item.Kind == Kind.Group)
+            {
+                <p>Эта работа объединяет другие исследования. У неё нет собственного запуска. Откройте дочернюю работу, чтобы увидеть метод и результат.</p>
             }
             @foreach (var (relation, key) in Relations(item))
             {
@@ -81,13 +94,13 @@ else if (area == "record")
             @foreach (var other in rows.Where(r => Relations(r).Any(edge => edge.Item2 == item.Key)
                 && r.Key != item.ProducedBy && r.Key != item.Execution?.Result))
             {
-                <p>@(other.Kind == "claim" ? "Обосновано" : "Ссылается") · <a href="@UrlFor(other.Key)">@Label(other.Key)</a></p>
+                <p>@(other.Kind == "claim" ? "Обосновано" : other.Kind == "group" ? "Входит в исследование" : "Ссылается") · <a href="@UrlFor(other.Key)">@Label(other.Key)</a></p>
             }
             @if (item.ProducedBy != null)
             {
                 <a href="/workspace/new?basis=@item.Key.Id#claim">Сформулировать утверждение →</a>
             }
-            @if (item.Example) { <p><a href="/workspace/example">К учебному примеру</a></p> }
+            @if (item.Example) { <p><a href="/workspace/example?lesson=@(item.Lesson ?? "park")">К учебному примеру</a></p> }
             <a href="/workspace/research">Мои исследования</a>
         </section>
     }
@@ -95,13 +108,22 @@ else if (area == "record")
 }
 else if (area == "example")
 {
+    var sample = rows.Where(r => r.Example && (r.Lesson ?? "park") == lesson).ToArray();
+    <nav class="lessons" aria-label="Учебные примеры">
+        @foreach (var (code, text) in new[] { ("route","Маяк · составное"), ("park","Парк · одиночное"), ("sensor","Река · повтор") })
+        {
+            <a href="/workspace/example?lesson=@code" aria-current="@(lesson == code ? "page" : null)">@text</a>
+        }
+    </nav>
+    @if (lesson == "park")
+    {
 <section class="example" id="example">
     <div>
-        <strong>Учебный пример · Парк «Сосны»</strong>
+        <strong>Элементарное исследование · Парк «Сосны»</strong>
         <h2>Где придётся обойти ремонт?</h2>
         <p>Дорожка тянется от 20 до 80 м. Работы идут от 65 до 95 м. Сравните два плана и проследите путь от вопроса до вывода.</p>
         <nav aria-label="Учебные версии">
-            @foreach (var demo in rows.Where(r => r.Example && (r.Question != null || r.Kind is "context" or "claim" || r.ProducedBy != null)).Reverse())
+            @foreach (var demo in sample.Where(r => (r.Question != null || r.Kind is "context" or "claim" || r.ProducedBy != null)).Reverse())
             {
                 <a href="@UrlFor(demo.Key)">@(demo.ProducedBy != null ? "Результат" : names[demo.Kind])</a>
             }
@@ -117,11 +139,49 @@ else if (area == "example")
 <section id="walkthrough">
     <h2>От вопроса до вывода</h2>
     <p>Откройте любой шаг. В карточке видны точные версии и связанные записи.</p>
-    @foreach (var demo in rows.Where(r => r.Example).OrderBy(r => r.Kind == "problem" ? 0 : r.ProducedBy != null ? 4 : r.Kind == "data" ? 1 : r.Kind == "context" ? 2 : r.Kind == "run" ? 3 : 5))
+    @foreach (var demo in sample.OrderBy(r => r.Kind == "problem" ? 0 : r.ProducedBy != null ? 4 : r.Kind == "data" ? 1 : r.Kind == "context" ? 2 : r.Kind == "run" ? 3 : 5))
     {
         <p><strong>@(demo.ProducedBy != null ? "Результат" : names[demo.Kind])</strong> · <a href="@UrlFor(demo.Key)">@demo.Text</a></p>
     }
 </section>
+    }
+    else if (lesson == "route")
+    {
+        var group = sample.Single(r => r.Kind == Kind.Group);
+        <section id="compound">
+            <strong>1 составное исследование · 3 элементарных · 3 запуска</strong>
+            <h2><a href="@UrlFor(group.Key)">@group.Text</a></h2>
+            <p>@index[group.Question!.Problem].Text</p>
+            <p>Общая работа объединяет три проверки. Каждая имеет собственный запуск. Четвёртого запуска для объединения нет.</p>
+            <ol class="tree">
+                @foreach (var key in group.Links)
+                {
+                    var child = index[key];
+                    var run = child.Execution!;
+                    var result = index[run.Result!.Value];
+                    <li>
+                        <a href="@UrlFor(key)">@child.Text</a>
+                        <p>Запуск · @run.Method · @run.Parameters</p>
+                        <a href="@UrlFor(result.Key)">@result.Text</a>
+                    </li>
+                }
+            </ol>
+            <p>Первые две проверки независимы. Третья использует оба результата через <a href="@UrlFor(index[group.Links[2]].Question!.Context)">отдельный контекст</a>.</p>
+            <a href="/workspace/research">Сравнить исследования</a> · <a href="/workspace/run">Посмотреть запуски</a>
+        </section>
+    }
+    else
+    {
+        <section id="retry">
+            <strong>Один вопрос · Два запуска · Один результат</strong>
+            <h2>Когда вода поднялась выше всего?</h2>
+            <p>Обе проверки используют те же три замера и одну версию задачи. После технического сбоя создано новое элементарное исследование.</p>
+            @foreach (var attempt in sample.Where(r => r.Execution != null).Reverse())
+            {
+                <p><a href="@UrlFor(attempt.Key)">@(attempt.Execution!.Failure == null ? "Повторный запуск" : "Первый запуск")</a> · @(attempt.Execution.Failure ?? index[attempt.Execution.Result!.Value].Text)</p>
+            }
+        </section>
+    }
 }
 else
 {
@@ -133,9 +193,10 @@ else
         "data" => r.Kind == "data" && r.ProducedBy == null,
         _ => r.Kind == area
     }).ToArray();
+    if (area == "research") filtered = filtered.OrderByDescending(r => r.Kind == Kind.Group).ToArray();
     var tip = area switch
     {
-        "research" => "Здесь собраны элементарные и составные исследования. Откройте вопрос, чтобы увидеть его контекст и результаты.",
+        "research" => "Элементарное исследование отвечает на один вопрос за один запуск. Составное объединяет другие исследования без собственного запуска.",
         "problem" => "Задача задаёт вопрос. Один вопрос можно проверить на разных наборах данных.",
         "context" => "Контекст объединяет ссылки на точные версии материалов, результатов, утверждений и других контекстов.",
         "data" => "Материал — один источник данных, например план парка. Контекст объединяет версии таких источников для конкретной задачи.",
@@ -153,8 +214,29 @@ else
 
 @foreach (var row in filtered)
 {
-    <p><strong>@(row.ProducedBy != null ? "Результат" : names[row.Kind])</strong> · v@row.Key.Version · @(row.Key.Id.ToString()[..8]) @(row.Example ? "· Пример" : "")
-    <a href="@UrlFor(row.Key)">@row.Text</a></p>
+    @if (area == "run" && row.Execution is Execution execution)
+    {
+        <p><strong>@(execution.Failure == null ? "Успешно" : "Сбой")</strong> · @row.Created.ToString("dd.MM.yyyy HH:mm:ss") UTC · @(row.Key.Id.ToString()[..8])
+            <a href="@UrlFor(row.Key)">@execution.Method · v@execution.MethodVersion</a>
+            @row.Text
+            @if (execution.Result is Address result)
+            {
+                <a href="@UrlFor(result)">Результат · @index[result].Text</a>
+            }
+            else { <span>@execution.Failure</span> }
+        </p>
+    }
+    else
+    {
+        <p><strong>@TypeName(row)</strong> · v@row.Key.Version · @(row.Key.Id.ToString()[..8]) @(row.Example ? "· Пример" : "")
+            <a href="@UrlFor(row.Key)">@row.Text</a>
+            @if (row.Question is Question question)
+            {
+                <span>Контекст · @index[question.Context].Text</span>
+                @if (row.Kind == Kind.Group) { <span> · В составе работ — @row.Links.Length</span> }
+            }
+        </p>
+    }
 }
 </div>
 <p id="empty" hidden="@(filtered.Length > 0)">Совпадений нет.</p>

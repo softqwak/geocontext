@@ -57,18 +57,6 @@ if (find('#logout')) {
         find('#agent').textContent = agents[origin] || 'Другой агент';
         find('#origin').textContent = origin;
     }
-    if (find('#history')) (async () => {
-        try {
-            const response = await fetch('/api/auth/history');
-            if (!response.ok) throw Error();
-            const items = await response.json();
-            find('#history').replaceChildren(...items.map(item => {
-                const li = document.createElement('li');
-                li.textContent = (item.action === 'SignedIn' ? 'Вход' : 'Выход') + ' · ' + new Date(item.time).toLocaleString('ru');
-                return li;
-            }));
-        } catch { error('Не удалось получить историю.'); }
-    })();
     const expiry = new Date(find('time').dateTime);
     find('time').textContent = expiry.toLocaleTimeString('ru', {hour:'2-digit', minute:'2-digit'});
     setTimeout(()=>location.replace('/auth/login?expired'),Math.max(0,expiry-Date.now()));
@@ -83,15 +71,4 @@ if (find('#logout')) {
             location.replace('/auth/login?manual');
         } catch { error('Выход не выполнен. Проверьте соединение.'); }
     };
-    document.querySelectorAll('.copy').forEach(button=>button.onclick=async()=>{
-        try {
-            await navigator.clipboard.writeText(button.previousElementSibling.textContent);
-            button.textContent='Скопировано';
-        } catch { error('Скопируйте идентификатор вручную.'); }
-    });
-    if (find('#compact')) {
-        find('#compact').checked = localStorage.compact === 'yes';
-        find('#compact').onchange = e => localStorage.compact = e.target.checked ? 'yes' : 'no';
-    }
-
 }

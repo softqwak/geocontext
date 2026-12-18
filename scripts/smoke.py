@@ -80,14 +80,20 @@ def login(n):
     workspace = send(geo,"/workspace")
     assert all(marker in workspace for marker in (b'id="tour"', b'id="theme"', b'id="lesson"', b'id="mine"', b'id="start"'))
     assert b'id="import"' not in workspace and b'id="versions"' not in workspace
+    assert b'id="finder"' in workspace and b'id="more"' in workspace
     assert b'id="import"' in send(geo, "/workspace/new")
-    assert b'id="walkthrough"' in send(geo, "/workspace/example")
+    assert b'id="compound"' in send(geo, "/workspace/example")
+    assert b'id="walkthrough"' in send(geo, "/workspace/example?lesson=park")
+    assert b'id="retry"' in send(geo, "/workspace/example?lesson=sensor")
     for area in ("research", "problem", "context", "data", "run", "results", "claim"):
         assert b'id="versions"' in send(geo, "/workspace/" + area)
     assert b'id="history"' in send(geo, "/history")
-    assert b'id="compact"' in send(geo, "/settings")
+    settings = send(geo, "/settings")
+    assert all(field in settings for field in (b'id="compact"', b'id="appearance"', b'id="size"'))
     demo = [row for row in send(geo, "/api/research") if row["example"]]
-    assert len(demo) == 7
+    assert len(demo) == 27
+    group = next(row for row in demo if row["kind"] == "group")
+    assert len(group["links"]) == 3 and group["execution"] is None
     me=send(geo,"/api/auth/me")
     assert me["subject"]==did
     history=send(geo,"/api/auth/history?subject=ignored")

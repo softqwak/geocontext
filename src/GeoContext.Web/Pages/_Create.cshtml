@@ -42,6 +42,7 @@
             {
                 foreach (var type in new[] { "problem", "context" })
                 {
+                    <input class="narrow" type="search" data-select="@type" aria-label="Поиск · @names[type]" placeholder="Поиск · @names[type]" />
                     <label>@names[type]
                         <select name="@type" required>
                             <option value="">Выберите версию</option>
@@ -59,6 +60,7 @@
             </label>
             @if (kind is "context" or "claim")
             {
+                <input type="search" class="narrow" aria-label="Фильтр доступных версий" placeholder="Найти версию по тексту или коду" />
                 <fieldset>
                     <legend>@(kind == "claim" ? "Отметьте хотя бы один результат" : "Материалы и вложенные контексты")</legend>
                     @foreach (var row in rows.Where(x => kind == "claim" ? x.ProducedBy != null : x.Kind is "data" or "context" or "claim"))
