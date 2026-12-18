@@ -13,10 +13,45 @@ function setTheme(dark) {
     localStorage.geoTheme = dark ? 'dark' : 'light';
     applyTheme(dark);
 };
+const root = document.documentElement;
+function applyNav() {
+    const rail = localStorage.geoNav === 'rail';
+    root.classList.toggle('nav-rail', rail);
+    const collapse = find('#collapse');
+    if (collapse) {
+        collapse.textContent = rail ? '›' : '‹';
+        collapse.setAttribute('aria-expanded', String(!rail));
+        const label = rail ? 'Развернуть боковую панель' : 'Свернуть боковую панель';
+        collapse.title = label;
+        collapse.setAttribute('aria-label', label);
+    }
+}
+function setNavOpen(open) {
+    root.classList.toggle('nav-open', open);
+    find('#menu')?.setAttribute('aria-expanded', String(open));
+}
+function applyCompact() {
+    const compact = localStorage.compact === 'yes';
+    for (const list of document.querySelectorAll('.list')) list.classList.toggle('compact', compact);
+    const box = find('#compact');
+    if (box) box.checked = compact;
+    const toggle = find('#compact-toggle');
+    if (toggle) {
+        toggle.setAttribute('aria-pressed', String(compact));
+        toggle.title = compact ? 'Показать обычный вид' : 'Показать компактный вид';
+    }
+}
+find('#collapse')?.addEventListener('click', () => {
+    localStorage.geoNav = localStorage.geoNav === 'rail' ? 'full' : 'rail';
+    applyNav();
+});
+find('#menu')?.addEventListener('click', () => setNavOpen(!root.classList.contains('nav-open')));
+find('#nav-backdrop')?.addEventListener('click', () => setNavOpen(false));
+applyNav();
 
 const guide = find('#guide');
 const tips = [
-    ['.topbar','Навигация','Нажмите на название сервиса для возврата в кабинет. Лупа ищет по всем вашим объектам. Нажмите «…» для всех разделов, луну или солнце для смены темы.'],
+    ['.topbar','Навигация','Нажмите на название сервиса для возврата в кабинет. Все каталоги собраны в меню слева. Кнопка «‹» сворачивает меню до значков, лупа ищет по всем вашим объектам, «…» открывает дополнительные разделы, а луна или солнце меняет тему.'],
     ['#start','Начните с вопроса','Откройте «Новое исследование». Задайте вопрос, соберите источники и сохраните ручной результат.'],
     ['#lesson','Изучите пример','Откройте три примера. В первом сравните составное исследование с тремя запусками.'],
     ['#mine','Найдите работу','Здесь собраны исследования. Для отдельных задач, материалов, запусков и результатов используйте разделы наверху.'],
@@ -27,6 +62,7 @@ const tips = [
     ['#example','Пример проверки','Сравните отрезки на схеме. Нажмите «Контекст», чтобы открыть исходные планы, или «Запуск», чтобы увидеть условия сравнения.'],
     ['#walkthrough','Ход работы','Нажмите на запись, чтобы увидеть её связи с другими шагами.'],
     ['#versions','Поиск в разделе','Введите текст или код, выберите период и источник. Кнопка i открывает сведения о версии.'],
+    ['#compact-toggle','Плотность списка','Компактный вид скрывает описания и показывает больше записей. Выбор сохраняется в браузере.'],
     ['.record','Карточка версии','Ссылки ведут к связанным объектам. Адрес карточки можно сохранить, он всегда указывает на эту версию.'],
     ['#compact','Вид каталога','Включите компактный режим, чтобы видеть больше записей без прокрутки.'],
     ['#history','История','Проверьте время последних входов и выходов в своём часовом поясе.'],
@@ -127,10 +163,20 @@ function initializeContent() {
             button.textContent='Скопировано';
         } catch { error('Скопируйте идентификатор вручную.'); }
     });
-    if (find('#compact')) {
-        find('#compact').checked = localStorage.compact === 'yes';
-        find('#compact').onchange = e => localStorage.compact = e.target.checked ? 'yes' : 'no';
+    const compactBox = find('#compact');
+    if (compactBox) {
+        compactBox.checked = localStorage.compact === 'yes';
+        compactBox.onchange = e => {
+            localStorage.compact = e.target.checked ? 'yes' : 'no';
+            applyCompact();
+        };
     }
+    const compactToggle = find('#compact-toggle');
+    if (compactToggle) compactToggle.onclick = () => {
+        localStorage.compact = localStorage.compact === 'yes' ? 'no' : 'yes';
+        applyCompact();
+    };
+    applyCompact();
 
     for (const field of document.querySelectorAll('.narrow')) {
         field.oninput = () => {
@@ -236,11 +282,18 @@ async function navigate(url, restore = false) {
         if (metadata.open) metadata.close();
         profile.open = false;
         more.open = false;
+        setNavOpen(false);
         find('.content').replaceWith(page.querySelector('.content'));
+        for (const badge of document.querySelectorAll('#categories [data-count]')) {
+            const fresh = page.querySelector('#categories [data-count="' + badge.dataset.count + '"]');
+            if (fresh) badge.textContent = fresh.textContent;
+        }
         document.title = page.title;
         if (!restore) history.pushState(null, '', url.href);
         for (const link of document.querySelectorAll('#categories a, #session nav a')) {
-            if (link.pathname === url.pathname) link.setAttribute('aria-current', 'page');
+            const target = new URL(link.href, location.origin);
+            const active = target.origin === url.origin && target.pathname === url.pathname && target.search === url.search;
+            if (active) link.setAttribute('aria-current', 'page');
             else link.removeAttribute('aria-current');
         }
         initializeContent();
@@ -259,6 +312,7 @@ document.addEventListener('click', event => {
     const link = event.target.closest('a[href]');
     if (!link || link.target || link.hasAttribute('download') || event.defaultPrevented ||
         event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
+    if (link.closest('#categories') || link.closest('#more')) setNavOpen(false);
     const url = new URL(link.href);
     if (url.origin !== location.origin ||
         !(/^\/workspace(\/|$)/.test(url.pathname) || ['/history','/settings'].includes(url.pathname))) return;
@@ -270,6 +324,7 @@ const profile = find('#session');
 const metadata = find('#metadata');
 document.addEventListener('keydown', event => {
     if (event.key !== 'Escape') return;
+    if (root.classList.contains('nav-open')) setNavOpen(false);
     for (const menu of [more, profile]) {
         if (menu.open) {
             menu.open = false;
@@ -302,7 +357,6 @@ function initializeCatalog() {
     const form = find('.filters');
     const list = find('.list');
     const count = find('#count');
-    list.classList.toggle('compact', localStorage.compact === 'yes');
     const days = new Map();
     const formatter = new Intl.DateTimeFormat('ru', {day:'numeric', month:'long', year:'numeric'});
     const entries = [...list.children].map(card => {

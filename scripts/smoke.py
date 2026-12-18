@@ -79,11 +79,12 @@ def login(n):
     callback=urlsplit(parse_qs(retry.query)["url"][0])
     send(geo,exchange,401,dict(data,state=parse_qs(callback.query)["state"][0]))
     workspace = send(geo,"/workspace")
-    assert all(marker in workspace for marker in (b'id="tour"', b'id="theme"', b'id="lesson"', b'id="mine"', b'id="start"'))
+    assert all(marker in workspace for marker in (b'id="tour"', b'id="theme"', b'id="lesson"', b'id="mine"', b'id="start"', b'id="menu"', b'id="collapse"', b'id="categories"'))
     assert b'id="import"' not in workspace and b'id="versions"' not in workspace
     assert b'id="session"' in workspace and b'id="more"' in workspace and b'<aside' not in workspace
     search = send(geo, "/workspace/search")
     assert all(field in search for field in (b'id="scope"', b'id="period"', b'id="source"', b'class="info"'))
+    assert b'id="compact-toggle"' in send(geo, "/workspace/research")
     assert b'v@' not in search
     assert b'id="import"' in send(geo, "/workspace/new")
     assert b'id="compound"' in send(geo, "/workspace/example")

@@ -18,52 +18,71 @@
     var sequence = new[] { "problem", "data", "context", "run", "claim" };
 }
 <section id="create">
-    <strong>Ручная проверка · Тестовые данные</strong>
-    <p>Начните с вопроса или перейдите к запуску с готовой задачей и контекстом. Каждый шаг сохраняется отдельно.</p>
+    <div class="wizard-head">
+        <p class="eyebrow">Ручная проверка · Тестовые данные</p>
+        <p class="wizard-lead">Начните с вопроса или перейдите к запуску с готовой задачей и контекстом. Каждый шаг сохраняется отдельно.</p>
+    </div>
     <nav id="steps" aria-label="Этапы исследования">
         @for (int i = 0; i < sequence.Length; i++)
         {
-            <button data-step="@sequence[i]"><b>@(i + 1)</b> @names[sequence[i]]</button>
+            <button type="button" data-step="@sequence[i]"><b>@(i + 1)</b><span>@names[sequence[i]]</span></button>
         }
     </nav>
     <p id="saved" role="status"></p>
 @foreach (var kind in sequence)
 {
+    var stepIndex = Array.IndexOf(sequence, kind) + 1;
     <div class="step" id="@kind" hidden>
-        <h2>@names[kind]</h2>
+        <div class="step-head">
+            <p class="eyebrow">Шаг @stepIndex из @sequence.Length</p>
+            <h2>@names[kind]</h2>
+            <p id="tip-@kind" class="tip">@help[kind].Tip</p>
+        </div>
         <form data-kind="@kind">
-            <p id="tip-@kind">@help[kind].Tip</p>
             @if (kind == "data")
             {
-                <label>Импорт текста из файла
-                    <input type="file" id="import" accept=".txt,.csv,.geojson,.json,.md" />
-                </label>
-                <p>UTF-8, до 1 500 символов вместе с именем. Проверьте текст перед сохранением. Оригинал файла остаётся на устройстве.</p>
+                <div class="field">
+                    <label class="file-label">Импорт текста из файла
+                        <span class="file-hint">TXT, CSV, JSON, GeoJSON или MD · UTF-8</span>
+                        <input type="file" id="import" accept=".txt,.csv,.geojson,.json,.md" />
+                    </label>
+                    <p class="field-note">UTF-8, до 1 500 символов вместе с именем. Проверьте текст перед сохранением. Оригинал файла остаётся на устройстве.</p>
+                </div>
             }
             @if (kind == "run")
             {
-                foreach (var type in new[] { "problem", "context" })
-                {
-                    <input class="narrow" type="search" data-select="@type" aria-label="Поиск · @names[type]" placeholder="Поиск · @names[type]" />
-                    <label>@names[type]
-                        <select name="@type" required>
-                            <option value="">Выберите версию</option>
-                            @foreach (var row in rows.Where(x => x.Kind == type))
-                            {
-                                <option value="@System.Text.Json.JsonSerializer.Serialize(row.Key)">@Label(row)</option>
-                            }
-                        </select>
-                    </label>
-                }
-                <label>Условия ручной проверки<input name="parameters" placeholder="Например, дата и точка отсчёта" /></label>
+                <div class="field-grid">
+                    @foreach (var type in new[] { "problem", "context" })
+                    {
+                        <div class="field lookup">
+                            <input class="narrow" type="search" data-select="@type" aria-label="Поиск · @names[type]" placeholder="Поиск · @names[type]" />
+                            <label>@names[type]
+                                <select name="@type" required>
+                                    <option value="">Выберите версию</option>
+                                    @foreach (var row in rows.Where(x => x.Kind == type))
+                                    {
+                                        <option value="@System.Text.Json.JsonSerializer.Serialize(row.Key)">@Label(row)</option>
+                                    }
+                                </select>
+                            </label>
+                        </div>
+                    }
+                </div>
+                <div class="field">
+                    <label>Условия ручной проверки<input name="parameters" placeholder="Например, дата и точка отсчёта" /></label>
+                </div>
             }
-            <label>@(kind == "run" ? "Результат" : kind == "context" ? "Название" : "Текст")
-                <textarea required name="text" maxlength="1500" rows="3" aria-describedby="tip-@kind" placeholder="@help[kind].Sample"></textarea>
-            </label>
+            <div class="field">
+                <label>@(kind == "run" ? "Результат" : kind == "context" ? "Название" : "Текст")
+                    <textarea required name="text" maxlength="1500" rows="3" aria-describedby="tip-@kind" placeholder="@help[kind].Sample"></textarea>
+                </label>
+            </div>
             @if (kind is "context" or "claim")
             {
-                <input type="search" class="narrow" aria-label="Фильтр доступных версий" placeholder="Найти версию по тексту" />
-                <fieldset>
+                <div class="field lookup">
+                    <input type="search" class="narrow" aria-label="Фильтр доступных версий" placeholder="Найти версию по тексту" />
+                </div>
+                <fieldset class="choices">
                     <legend>@(kind == "claim" ? "Отметьте хотя бы один результат" : "Материалы и вложенные контексты")</legend>
                     @foreach (var row in rows.Where(x => kind == "claim" ? x.ProducedBy != null : x.Kind is "data" or "context" or "claim"))
                     {
@@ -71,8 +90,10 @@
                     }
                 </fieldset>
             }
-            <p role="alert"></p>
-            <button>@(kind == "run" ? "Сохранить запуск и результат" : "Сохранить")</button>
+            <p class="form-error" role="alert"></p>
+            <div class="form-actions">
+                <button>@(kind == "run" ? "Сохранить запуск и результат" : "Сохранить")</button>
+            </div>
         </form>
     </div>
 }

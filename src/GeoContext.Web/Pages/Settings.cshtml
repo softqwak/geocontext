@@ -4,29 +4,42 @@
     var user = (GeoContext.Ticket)HttpContext.Items["user"]!;
 }
 <h1>Настройки</h1>
-<section>
-    <h2>Рабочее пространство</h2>
-    <fieldset id="appearance">
+<section id="workspace-settings">
+    <div class="section-head"><div><p class="eyebrow">Интерфейс</p><h2>Рабочее пространство</h2></div></div>
+    <fieldset id="appearance" class="option-group">
         <legend>Тема</legend>
-        <label><input type="radio" name="theme" value="light" /> Светлая</label>
-        <label><input type="radio" name="theme" value="dark" /> Ночная</label>
+        <div class="option-grid">
+            <label><input type="radio" name="theme" value="light" /> Светлая</label>
+            <label><input type="radio" name="theme" value="dark" /> Ночная</label>
+        </div>
     </fieldset>
-    <fieldset id="size">
+    <fieldset id="size" class="option-group">
         <legend>Размер текста</legend>
-        <label><input type="radio" name="size" value="large" /> Увеличенный</label>
-        <label><input type="radio" name="size" value="normal" /> Обычный</label>
-        <label><input type="radio" name="size" value="small" /> Уменьшенный</label>
+        <div class="option-grid">
+            <label><input type="radio" name="size" value="large" /> Увеличенный</label>
+            <label><input type="radio" name="size" value="normal" /> Обычный</label>
+            <label><input type="radio" name="size" value="small" /> Уменьшенный</label>
+        </div>
     </fieldset>
-    <label><input type="checkbox" id="compact" /> Компактный список версий</label>
-    <p>Настройка действует в этом браузере для всех тестовых агентов.</p>
+    <label class="check-row"><input type="checkbox" id="compact" /> Компактный список версий</label>
+    <p class="fineprint">Настройка действует в этом браузере для всех тестовых агентов.</p>
 </section>
-<section>
-    <h2>Идентификаторы</h2>
+<section id="identifiers">
+    <div class="section-head"><div><p class="eyebrow">Доверие</p><h2>Идентификаторы</h2></div></div>
     <p>Север и Вега — имена адресов для удобства выбора. Владелец определяется по подтверждённому DID.</p>
-    @foreach (var entry in new[] { ("DID пользователя",user.Subject), ("DID сервиса",(string)HttpContext.Items["did"]!) })
-    {
-        <b>@entry.Item1</b><code>@entry.Item2</code><button class="copy">Копировать</button><hr />
-    }
+    <div class="id-list">
+        @foreach (var entry in new[] { ("DID пользователя",user.Subject), ("DID сервиса",(string)HttpContext.Items["did"]!) })
+        {
+            <div class="id-card">
+                <b>@entry.Item1</b>
+                <code>@entry.Item2</code>
+                <button type="button" class="copy">Копировать</button>
+            </div>
+        }
+    </div>
 </section>
 @* Заглушка для будущих правил хранения. До согласования политики удаления здесь нет изменяемых полей. *@
-<section><h2>Хранение данных</h2><p>Версии сохраняются на локальном узле. Выбор срока хранения пока недоступен.</p></section>
+<section id="storage-settings">
+    <div class="section-head"><div><p class="eyebrow">Данные</p><h2>Хранение данных</h2></div></div>
+    <p class="fineprint">Версии сохраняются на локальном узле. Выбор срока хранения пока недоступен.</p>
+</section>

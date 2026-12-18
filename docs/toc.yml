@@ -34,6 +34,8 @@
   href: docs/adr/0003-research.md
 - name: Двунаправленные связи объектов
   href: docs/adr/0004-links.md
+- name: Адаптивная оболочка интерфейса
+  href: docs/adr/0008-interface-shell.md
 - name: Безопасность
   href: SECURITY.md
 - name: HTTP
