@@ -20,6 +20,10 @@ UNKNOWN означает отсутствие современного поля 
 | caddy:2-alpine | Шлюз и статический сайт | Caddy под Apache-2.0, пакеты Alpine имеют собственные лицензии |
 | Cybercore Agent 06fa010 | Независимый тестовый узел | В локальном корне репозитория не найден LICENSE. Собирается отдельно из предоставленных исходников. Права на распространение не предполагаются |
 | Docker Compose, Docker Desktop | Оркестрация | Compose под Apache-2.0, для Desktop действуют условия поставщика |
+| Certbot 5.4.0 | Выпуск сертификата IP | Apache-2.0, отдельные лицензии компонентов образа |
+| age и age-keygen | Шифрование копий, устанавливаются владельцем | BSD-3-Clause |
+| OpenSSL 3 | Временный сертификат для проверок | Apache-2.0 |
+| Tailscale Funnel | Необязательная публикация через внешний сервис | Условия поставщика |
 | PowerShell, Python | Сценарии запуска и проверок | MIT для PowerShell Core, PSF License для CPython |
 | GitHub Actions | Внешний CI | Условия GitHub, actions/checkout и actions/setup-dotnet под MIT |
 

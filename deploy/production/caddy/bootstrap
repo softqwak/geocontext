@@ -1,0 +1,17 @@
+{
+    auto_https off
+    log {
+        level ERROR
+        output discard
+    }
+}
+import common
+:80 {
+    handle /.well-known/acme-challenge/* {
+        root * /challenge
+        file_server
+    }
+    handle {
+        respond 404
+    }
+}

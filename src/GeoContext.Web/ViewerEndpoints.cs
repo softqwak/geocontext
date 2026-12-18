@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 internal static class ViewerEndpoints
 {
-    internal static void MapViewer(this WebApplication app, string did)
+    internal static void MapViewer(this WebApplication app, string did, Deployment deployment)
     {
         const string session = "__Host-geo";
         const string attempt = "__Host-attempt";
@@ -16,14 +16,27 @@ internal static class ViewerEndpoints
             Path = "/",
             MaxAge = TimeSpan.FromSeconds(seconds)
         };
+        if (deployment.Public) app.UseRateLimiter();
         app.Use(async (ctx, next) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
             ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
             ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
             ctx.Response.Headers.ContentSecurityPolicy = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+            if (deployment.Public)
+            {
+                if (!HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method) ||
+                    ctx.Request.Path.Value is not ("/" or "/site.css" or "/health") ||
+                    ctx.Request.Path != "/health" && "https://" + ctx.Request.Host != deployment.Origin)
+                {
+                    ctx.Response.StatusCode = 404;
+                    return;
+                }
+                ctx.Items["public"] = true;
+                ctx.Items["did"] = did;
+            }
             if (HttpMethods.IsPost(ctx.Request.Method) &&
-                ctx.Request.Headers.Origin.ToString() != "https://geocontext.localhost")
+                ctx.Request.Headers.Origin.ToString() != deployment.Origin)
             {
                 ctx.RequestServices.GetRequiredService<Journal>().Write(ctx, AuditEvent.WrongOrigin);
                 ctx.Response.StatusCode = 403;
@@ -33,6 +46,12 @@ internal static class ViewerEndpoints
         });
         app.UseStaticFiles();
         app.UseRouting();
+        app.MapGet("/health", (Store db, AuditStore audit) => db.Database.CanConnect() && audit.Database.CanConnect() ? Results.Ok() : Results.StatusCode(503));
+        if (deployment.Public)
+        {
+            app.MapRazorPages();
+            return;
+        }
         app.Use(async (ctx, next) =>
         {
             if (ctx.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>() is { } page)
@@ -46,7 +65,6 @@ internal static class ViewerEndpoints
             await next();
         });
         app.MapGet("/", () => Results.Redirect("/auth/login"));
-        app.MapGet("/health", (Store db, AuditStore audit) => db.Database.CanConnect() && audit.Database.CanConnect() ? Results.Ok() : Results.StatusCode(503));
         app.MapPost("/auth/start", (Start input, HttpContext ctx, Store db, Journal journal) =>
         {
             if (!Uri.TryCreate(input.Agent, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
@@ -54,9 +72,9 @@ internal static class ViewerEndpoints
             { journal.Write(ctx, AuditEvent.InvalidAgent); return Results.UnprocessableEntity(); }
             var state = Store.Token();
             var browser = Store.Token();
-            db.Begin(state, browser, Now());
+            if (!db.Begin(state, browser, Now())) return Results.StatusCode(429);
             ctx.Response.Cookies.Append(attempt, browser, Cookie(300));
-            var callback = "https://geocontext.localhost/auth/callback?state=" + state;
+            var callback = deployment.Origin + "/auth/callback?state=" + state;
             var url = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(
                 uri.GetLeftPart(UriPartial.Authority) + "/api/viewer/open", new Dictionary<string, string?>
                 {

@@ -3,9 +3,23 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+var deployment = Deployment.Read(builder.Configuration);
+if (deployment.Public)
+{
+    builder.Services.AddRateLimiter(options =>
+    {
+        options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+        options.GlobalLimiter = System.Threading.RateLimiting.PartitionedRateLimiter.Create<HttpContext, string>(
+            _ => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter("public",
+                _ => new() { PermitLimit = 120, Window = TimeSpan.FromSeconds(10) }));
+    });
+}
 builder.Services.AddDbContext<Store>(o => o.UseSqlite("Data Source=/data/geo.db"));
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo("/keys"));
-builder.Services.AddRazorPages();
+builder.Services.AddRazorPages(options =>
+{
+    if (deployment.Public) options.Conventions.AddPageRoute("/Public", "");
+});
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 16384);
 builder.Services.AddDbContext<AuditStore>(o => o.UseSqlite("Data Source=/audit/events.db"));
 builder.Services.AddScoped<Journal>();
@@ -30,5 +44,5 @@ var log = app.Services.GetRequiredService<ILogger<Journal>>();
 app.Lifetime.ApplicationStarted.Register(() => log.LogInformation(1000, "Started {Version} {CorrelationId}", Journal.Version, Guid.NewGuid()));
 app.Lifetime.ApplicationStopping.Register(() => log.LogInformation(1001, "Stopping {Version} {CorrelationId}", Journal.Version, Guid.NewGuid()));
 app.Use(Journal.Observe);
-app.MapViewer(did);
+app.MapViewer(did, deployment);
 app.Run();

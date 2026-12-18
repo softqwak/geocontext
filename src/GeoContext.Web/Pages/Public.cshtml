@@ -1,0 +1,17 @@
+@page
+@{
+    if (HttpContext.Items["public"] is null)
+    {
+        Response.Redirect("/auth/login");
+        return;
+    }
+    ViewData["Title"] = "Публичный узел";
+}
+<h1>Что означает расположение объекта?</h1>
+<p>Геоконтекст — открытый проект для исследования пространственных связей и их значения по документам и картам.</p>
+<section>
+    <b>Идентификатор узла</b>
+    <code>@HttpContext.Items["did"]</code>
+</section>
+<p>Сейчас доступна только эта страница. Вход через Cybercore откроется после обновления протокола. Анализ геометрий находится в разработке.</p>
+<a href="https://github.com/softqwak/geocontext">Исходный код и документация</a>

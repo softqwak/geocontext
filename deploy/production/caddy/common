@@ -1,0 +1,19 @@
+(public) {
+    @allowed {
+        host {$PUBLIC_HOST}
+        method GET HEAD
+        path / /site.css
+    }
+    handle @allowed {
+        reverse_proxy geocontext:8080 {
+            header_up Host {$PUBLIC_HOST}
+            header_up -Forwarded
+            header_up -X-Forwarded-For
+            header_up -X-Forwarded-Host
+            header_up -X-Forwarded-Proto
+        }
+    }
+    handle {
+        respond 404
+    }
+}

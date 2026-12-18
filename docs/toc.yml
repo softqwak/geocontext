@@ -8,6 +8,12 @@
   href: README.md
 - name: Эксплуатация
   href: docs/operations.md
+- name: Публикация по IP
+  href: docs/production.md
+- name: Изоляция публичного узла
+  href: docs/adr/0005-public.md
+- name: Проект протокола входа
+  href: docs/viewer-v2.md
 - name: Архитектура
   href: ARCHITECTURE.md
 - name: Cybercore

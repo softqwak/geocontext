@@ -1,0 +1,5 @@
+import bootstrap
+:443 {
+    tls /etc/letsencrypt/live/geo-{$PUBLIC_HOST}/fullchain.pem /etc/letsencrypt/live/geo-{$PUBLIC_HOST}/privkey.pem
+    import public
+}

@@ -5,6 +5,21 @@ namespace GeoContext;
 /// <summary>Проверки протокола и границ доверия.</summary>
 public class StoreTests
 {
+    /// <summary>Просроченные попытки освобождают место при следующем входе.</summary>
+    [Fact]
+    public void PendingAttemptLimit()
+    {
+        using var folder = new Temp();
+        using var db = new Store(new DbContextOptionsBuilder<Store>()
+            .UseSqlite($"Data Source={folder.Path}/test.db;Pooling=False").Options);
+        db.Upgrade();
+        db.Attempts.AddRange(Enumerable.Range(0, 1024).Select(i => new LoginAttempt(i.ToString(), 100)));
+        db.SaveChanges();
+        Assert.False(db.Begin("state", "browser", 99));
+        Assert.True(db.Begin("state", "browser", 100));
+        Assert.Single(db.Attempts);
+    }
+
     /// <summary>Из двух подключений только одно может погасить подтверждение.</summary>
     [Fact]
     public async Task SingleExchangeAcrossConnections()

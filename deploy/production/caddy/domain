@@ -1,0 +1,9 @@
+{
+    log {
+        output discard
+    }
+}
+import common
+https://{$PUBLIC_HOST} {
+    import public
+}

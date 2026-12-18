@@ -45,13 +45,22 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
     /// <param name="state">Состояние возврата.</param>
     /// <param name="browser">Секрет cookie.</param>
     /// <param name="now">Время Unix.</param>
-    public void Begin(string state, string browser, long now)
+    /// <returns>Ложь, если уже есть 1024 незавершённые попытки.</returns>
+    public bool Begin(string state, string browser, long now)
     {
+        using var tx = Database.BeginTransaction();
         Attempts.Where(x => x.Expires <= now).ExecuteDelete();
         Tickets.Where(x => x.Expires <= now).ExecuteDelete();
         Nonces.Where(x => x.Expires <= now).ExecuteDelete();
+        if (Attempts.Count() >= 1024)
+        {
+            tx.Commit();
+            return false;
+        }
         Attempts.Add(new(Digest(state + ":" + browser), now + 300));
         SaveChanges();
+        tx.Commit();
+        return true;
     }
 
     /// <summary>Атомарно погашает состояние и nonce.</summary>
