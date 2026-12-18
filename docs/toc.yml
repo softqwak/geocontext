@@ -2,6 +2,8 @@
   href: index.md
 - name: Концепция
   href: CONCEPT.md
+- name: Предметная модель
+  href: docs/domain-model.md
 - name: Установка
   href: README.md
 - name: Эксплуатация
@@ -14,6 +16,8 @@
   href: docs/adr/0001-audit.md
 - name: Независимый шлюз
   href: docs/adr/0002-gateway.md
+- name: Единая модель и рекурсивное исследование
+  href: docs/adr/0003-research.md
 - name: Безопасность
   href: SECURITY.md
 - name: HTTP
