@@ -7,6 +7,18 @@ async function post(url, body) {
 }
 if (find('#login')) {
     const form = find('#login'), custom = find('#custom');
+    const registration = find('.register');
+    form.oninput = () => {
+        const address = form.elements.agent.value === 'other' ? custom.value : form.elements.agent.value;
+        registration.hidden = true;
+        try {
+            const url = new URL(address);
+            if (url.protocol === 'https:' && !url.username && !url.password) {
+                registration.href = url.origin + '/setup';
+                registration.hidden = false;
+            }
+        } catch { /* Ждём полного адреса. */ }
+    };
     form.onchange = () => {
         custom.hidden = form.elements.agent.value !== 'other';
         custom.required = !custom.hidden;
@@ -56,19 +68,23 @@ if (find('#logout')) {
         const origin = sessionStorage.agentOrigin;
         find('#agent').textContent = agents[origin] || 'Другой агент';
         find('#origin').textContent = origin;
+        if (origin.startsWith('https://')) {
+            find('.register').href = new URL('/setup', origin).href;
+            find('.register').hidden = false;
+        }
     }
     const expiry = new Date(find('time').dateTime);
     find('time').textContent = expiry.toLocaleTimeString('ru', {hour:'2-digit', minute:'2-digit'});
     setTimeout(()=>location.replace('/auth/login?expired'),Math.max(0,expiry-Date.now()));
     window.onpageshow = e => { if(e.persisted) location.reload(); };
-    find('#logout').onclick = async () => {
+    find('#switch-agent').onclick = find('#logout').onclick = async event => {
         try {
             await post('/api/auth/logout',{});
             localStorage.removeItem('geoAgent');
             delete sessionStorage.agentOwner;
             delete sessionStorage.agentOrigin;
             sessionStorage.tried = '1';
-            location.replace('/auth/login?manual');
+            location.replace(event.target.id === 'switch-agent' ? '/auth/login?manual#login' : '/auth/login?manual');
         } catch { error('Выход не выполнен. Проверьте соединение.'); }
     };
 }

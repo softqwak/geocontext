@@ -7,7 +7,8 @@
     var title = area switch
     {
         "home" => "Рабочее пространство",
-        "record" => "Карточка версии",
+        "record" => "Карточка объекта",
+        "search" => "Поиск",
         "example" => "Учебные примеры",
         "new" => "Новое исследование",
         "research" => "Мои исследования",
@@ -26,7 +27,7 @@
     var index = rows.ToDictionary(x => x.Key);
     string UrlFor(Address key) => $"/workspace?id={key.Id}&version={key.Version}";
     string Label(Address key) => index.TryGetValue(key, out var r)
-        ? $"{r.Text} · v{key.Version} · {key.Id.ToString()[..8]}" : "Версия недоступна";
+        ? r.Text : "Версия недоступна";
     var names = new Dictionary<string, string> {
         ["data"]="Материал", ["problem"]="Задача", ["context"]="Контекст",
         ["run"]="Запуск", ["group"]="Составное исследование", ["claim"]="Утверждение"
@@ -74,9 +75,9 @@ else if (area == "record")
         && index.TryGetValue(new Address(id, v), out var item))
     {
         <section class="record">
-            <strong>@TypeName(item) · v@item.Key.Version</strong>
+            <button type="button" class="info" aria-label="Информация об объекте" title="Информация" data-id="@item.Key.Id" data-version="@item.Key.Version" data-created="@item.Created.ToString("O")" data-kind="@TypeName(item)">i</button>
+            <strong>@TypeName(item)</strong>
             <h2>@item.Text</h2>
-            <code>@item.Key.Id · @item.Created.ToString("u")</code>
             @if (item.Execution is Execution run)
             {
                 <strong>Запуск · @(run.Failure == null ? "Успешно" : "Сбой")</strong>
@@ -187,58 +188,83 @@ else
 {
     var filtered = rows.Where(r => area switch
     {
+        "search" => true,
         "research" => r.Question != null,
         "run" => r.Execution != null,
         "results" => r.ProducedBy != null,
         "data" => r.Kind == "data" && r.ProducedBy == null,
         _ => r.Kind == area
     }).ToArray();
-    if (area == "research") filtered = filtered.OrderByDescending(r => r.Kind == Kind.Group).ToArray();
-    var tip = area switch
-    {
-        "research" => "Элементарное исследование отвечает на один вопрос за один запуск. Составное объединяет другие исследования без собственного запуска.",
-        "problem" => "Задача задаёт вопрос. Один вопрос можно проверить на разных наборах данных.",
-        "context" => "Контекст объединяет ссылки на точные версии материалов, результатов, утверждений и других контекстов.",
-        "data" => "Материал — один источник данных, например план парка. Контекст объединяет версии таких источников для конкретной задачи.",
-        "run" => "Запуск фиксирует метод, условия и исход одной проверки. При техническом сбое сохраняется причина.",
-        "results" => "Каждый успешный запуск даёт отдельный результат. Откройте его, чтобы увидеть происхождение и основанные на нём выводы.",
-        _ => "Утверждение связывает ваш вывод с одним или несколькими результатами."
-    };
     var step = area is "research" or "results" ? "run" : area;
-<section id="versions">
-    <a class="add" href="/workspace/new#@step">@(area == "research" ? "Новое исследование" : "Перейти к созданию") →</a>
-    <p>@tip</p>
-    <small>Записей · @filtered.Length</small>
-<input type="search" id="filter" placeholder="Поиск по тексту и виду" aria-label="Поиск по версиям" />
-<div class="list">
-
-@foreach (var row in filtered)
-{
-    @if (area == "run" && row.Execution is Execution execution)
-    {
-        <p><strong>@(execution.Failure == null ? "Успешно" : "Сбой")</strong> · @row.Created.ToString("dd.MM.yyyy HH:mm:ss") UTC · @(row.Key.Id.ToString()[..8])
-            <a href="@UrlFor(row.Key)">@execution.Method · v@execution.MethodVersion</a>
-            @row.Text
-            @if (execution.Result is Address result)
+    <section id="versions">
+        <form class="filters" role="search">
+            <input id="filter" type="search" aria-label="Поиск по тексту, коду или методу" placeholder="Текст, код или метод" autocomplete="off" />
+            @if (area == "search")
             {
-                <a href="@UrlFor(result)">Результат · @index[result].Text</a>
+                <select id="scope" aria-label="Вид объекта">
+                    <option value="">Все виды</option>
+                    @foreach (var entry in WorkspaceNavigation.Catalogs)
+                    {
+                        <option value="@entry.Key">@entry.Value</option>
+                    }
+                </select>
             }
-            else { <span>@execution.Failure</span> }
-        </p>
-    }
-    else
-    {
-        <p><strong>@TypeName(row)</strong> · v@row.Key.Version · @(row.Key.Id.ToString()[..8]) @(row.Example ? "· Пример" : "")
-            <a href="@UrlFor(row.Key)">@row.Text</a>
-            @if (row.Question is Question question)
+            @if (area is "research" or "run")
             {
-                <span>Контекст · @index[question.Context].Text</span>
-                @if (row.Kind == Kind.Group) { <span> · В составе работ — @row.Links.Length</span> }
+                <select id="state" aria-label="Состояние исследования">
+                    <option value="">Все</option>
+                    @if (area == "research") { <option value="group">Составные</option> }
+                    <option value="success">Успешные запуски</option>
+                    <option value="failed">Сбои</option>
+                </select>
             }
-        </p>
-    }
-}
-</div>
-<p id="empty" hidden="@(filtered.Length > 0)">Совпадений нет.</p>
-</section>
+            <select id="source" aria-label="Источник">
+                <option value="">Все записи</option>
+                <option value="own">Мои записи</option>
+                <option value="example">Учебные</option>
+            </select>
+            <select id="period" aria-label="За период">
+                <option value="">За всё время</option>
+                <option value="1">Сегодня</option>
+                <option value="7">За 7 дней</option>
+                <option value="30">За 30 дней</option>
+            </select>
+            <button type="reset" title="Сбросить фильтры" aria-label="Сбросить фильтры">↺</button>
+            @if (area != "search")
+            {
+                <a class="add" href="/workspace/new#@step" title="Создать" aria-label="Создать">＋</a>
+            }
+        </form>
+        <small id="count" role="status"></small>
+        <div class="list">
+        @foreach (var row in filtered)
+        {
+            var status = row.Kind == Kind.Group ? "group" : row.Execution?.Failure != null ? "failed" : "success";
+            var labels = row.Question != null ? $"research {row.Kind}" : row.ProducedBy != null
+                ? (row.Kind == Kind.Claim ? "results claim" : "results") : row.Kind;
+            <article data-scope="@labels" data-state="@status" data-source="@(row.Example ? "example" : "own")"
+                     data-fields="@row.Execution?.Method @row.Execution?.Parameters @row.Execution?.Failure">
+                <div>
+                    @if (area == "search") { <small>@TypeName(row)</small> }
+                    @if (area == "research" && row.Kind == Kind.Group) { <small>Составное · @row.Links.Length работы</small> }
+                    <a href="@UrlFor(row.Key)">@(area == "run" ? row.Execution!.Method : row.Text)</a>
+                    @if (area == "run" && row.Execution is Execution execution)
+                    {
+                        <p>@row.Text</p>
+                        if (execution.Result is Address result)
+                        {
+                            <a class="outcome" href="@UrlFor(result)">✓ @index[result].Text</a>
+                        }
+                        else { <p class="failure">Сбой · @execution.Failure</p> }
+                    }
+                    else if (row.Question is Question question)
+                    {
+                        <p>@Label(question.Context)</p>
+                    }
+                </div>
+                <button type="button" class="info" aria-label="Информация об объекте" title="Информация" data-id="@row.Key.Id" data-version="@row.Key.Version" data-created="@row.Created.ToString("O")" data-kind="@TypeName(row)">i</button>
+            </article>
+        }
+        </div>
+    </section>
 }

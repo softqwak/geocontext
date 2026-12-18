@@ -41,37 +41,46 @@
                     }
                     <hr />
                     <a href="/workspace/new">＋ Новое исследование</a>
-                    <a href="/history">История входов</a>
-                    <a href="/settings">Настройки</a>
+
                 </div>
             </details>
         </nav>
         <div class="tools">
-            <button id="search" title="Поиск по всем объектам" aria-label="Поиск по всем объектам"><svg aria-hidden="true"><use href="#i-search"/></svg></button>
+            <a href="/workspace/search" id="search" title="Поиск по всем объектам" aria-label="Поиск по всем объектам"><svg aria-hidden="true"><use href="#i-search"/></svg></a>
             <button id="theme" title="Сменить тему" aria-label="Сменить тему">☾</button>
             <button id="tour" title="Экскурсия по сайту" aria-label="Экскурсия по сайту">?</button>
+            <details id="session" data-owner="@session.Subject">
+                <summary title="Профиль" aria-label="Профиль"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2Z"/></svg></summary>
+                <div class="account">
+                    <div class="identity">
+                        <strong>● Вход подтверждён</strong>
+                        <b id="agent">@session.Subject[..Math.Min(18, session.Subject.Length)]…@session.Subject[^6..]</b>
+                        <span id="origin">Локальный узел</span>
+                        <span>Сессия до <time datetime="@DateTimeOffset.FromUnixTimeSeconds(session.Expires).ToString("O")"></time></span>
+                    </div>
+                    <nav aria-label="Личный кабинет">
+                        @foreach (var (url, name) in new[] { ("/workspace","Рабочее пространство"), ("/history","История входов"), ("/settings","Настройки") })
+                        {
+                            <a aria-current="@(Context.Request.Path == url ? "page" : null)" href="@url">@name</a>
+                        }
+                    </nav>
+                    <button id="logout">Выйти</button>
+
+                    <button id="switch-agent">Сменить агента</button>
+                    <a class="register" hidden href="https://agent1.localhost/setup" target="_blank" rel="noopener noreferrer">Создать агента ↗</a>
+                </div>
+            </details>
         </div>
     </div>
-    <aside id="session" data-owner="@session.Subject">
-        <header>Моя сессия</header>
-        <div class="identity">
-            <strong>● Вход подтверждён</strong>
-            <b id="agent">@session.Subject[..Math.Min(18, session.Subject.Length)]…@session.Subject[^6..]</b>
-            <span id="origin">Локальный узел</span>
-            <span>Сессия до <time datetime="@DateTimeOffset.FromUnixTimeSeconds(session.Expires).ToString("O")"></time></span>
-        </div>
-        <nav aria-label="Личный кабинет">
-            @foreach (var (url, name) in new[] { ("/workspace","Рабочее пространство"), ("/history","История входов"), ("/settings","Настройки") })
-            {
-                <a aria-current="@(Context.Request.Path == url ? "page" : null)" href="@url">@name</a>
-            }
-        </nav>
-        <button id="logout">Выйти</button>
-    </aside>
+
 }
 else
 {
-    <header><span class="mark">◎</span> Геоконтекст <small>@typeof(GeoContext.Viewer).Assembly.GetName().Version!.ToString(2)</small></header>
+    <header><span class="mark">◎</span> Геоконтекст @if (Context.Items["public"] is null)
+        {
+            <a class="login-icon" href="/auth/login?manual#login" title="Войти или создать агента" aria-label="Войти или создать агента"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2Z"/></svg></a>
+        }
+        else { <small>@typeof(GeoContext.Viewer).Assembly.GetName().Version!.ToString(2)</small> }</header>
 }
 <div class="content">
 @RenderBody()
@@ -80,19 +89,16 @@ else
 </div>
 @if (session != null)
 {
-<dialog id="finder" aria-labelledby="finder-title">
-    <form method="dialog"><button aria-label="Закрыть поиск">×</button></form>
-    <h2 id="finder-title">Поиск по всем объектам</h2>
-    <input id="query" type="search" aria-label="Искать по тексту, коду или методу" placeholder="Текст, код или метод" autocomplete="off" />
-    <select id="scope" aria-label="Вид объекта">
-        <option value="">Все виды</option>
-        @foreach (var entry in WorkspaceNavigation.Catalogs)
-        {
-            <option value="@entry.Key">@entry.Value</option>
-        }
-    </select>
-    <p id="count" role="status"></p>
-    <div id="matches"></div>
+<dialog id="metadata" aria-labelledby="meta-title">
+    <form method="dialog"><button aria-label="Закрыть">×</button></form>
+    <h2 id="meta-title">Информация об объекте</h2>
+    <dl>
+        <dt>Вид</dt><dd id="meta-kind"></dd>
+        <dt>Версия</dt><dd id="meta-version"></dd>
+        <dt>Создана</dt><dd id="meta-date"></dd>
+        <dt>Идентификатор</dt><dd id="meta-id"></dd>
+    </dl>
+    <button class="copy-link">Скопировать ссылку на версию</button>
 </dialog>
 <dialog id="guide" aria-labelledby="guide-title">
     <div aria-live="polite">

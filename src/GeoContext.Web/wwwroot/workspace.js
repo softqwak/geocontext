@@ -26,11 +26,11 @@ const tips = [
     ['#compound','Общая задача','Нажмите на название работы или откройте одну из трёх проверок. Последняя использует результаты двух предыдущих.'],
     ['#example','Пример проверки','Сравните отрезки на схеме. Нажмите «Контекст», чтобы открыть исходные планы, или «Запуск», чтобы увидеть условия сравнения.'],
     ['#walkthrough','Ход работы','Нажмите на запись, чтобы увидеть её связи с другими шагами.'],
-    ['#versions','Поиск в разделе','Введите часть текста или короткий код. Нажмите на найденную запись, чтобы открыть точную версию.'],
+    ['#versions','Поиск в разделе','Введите текст или код, выберите период и источник. Кнопка i открывает сведения о версии.'],
     ['.record','Карточка версии','Ссылки ведут к связанным объектам. Адрес карточки можно сохранить, он всегда указывает на эту версию.'],
     ['#compact','Вид каталога','Включите компактный режим, чтобы видеть больше записей без прокрутки.'],
     ['#history','История','Проверьте время последних входов и выходов в своём часовом поясе.'],
-    ['#session','Ваша сессия','Посмотрите срок сессии, откройте историю входов или перейдите в настройки.']
+    ['#session summary','Профиль','Нажмите на значок пользователя для просмотра сессии, истории и настроек или смены агента.']
 ];
 let steps, position;
 let original;
@@ -75,7 +75,7 @@ function selectStep(kind) {
 function continueResearch(row) {
     const {id, version} = row.key;
     const value = JSON.stringify(row.key);
-    const title = row.text + ' · v' + version + ' · ' + id.slice(0, 8);
+    const title = row.text;
     const saved = document.createElement('a');
     saved.href = '/workspace?id=' + id + '&version=' + version;
     saved.textContent = 'Открыть сохранённую версию ↗';
@@ -143,14 +143,7 @@ function initializeContent() {
         };
         field.form.addEventListener('reset', () => setTimeout(() => field.oninput(), 0));
     }
-    const list = find('.list');
-    list?.classList.toggle('compact', localStorage.compact === 'yes');
-    if (list) find('#filter').oninput = event => {
-        const query = event.target.value.trim().toLowerCase();
-        for (const row of list.children) row.hidden = !row.textContent.toLowerCase().includes(query);
-        find('#empty').hidden = !!list.querySelector('p:not([hidden])');
-    };
-
+    if (find('.list')) initializeCatalog();
     if (find('#import')) find('#import').onchange = async event => {
         const input = event.target;
         const file = input.files[0];
@@ -240,19 +233,20 @@ async function navigate(url, restore = false) {
             return;
         }
         if (guide.open) guide.close();
-        if (finder.open) finder.close();
+        if (metadata.open) metadata.close();
+        profile.open = false;
         more.open = false;
         find('.content').replaceWith(page.querySelector('.content'));
         document.title = page.title;
         if (!restore) history.pushState(null, '', url.href);
-        for (const link of document.querySelectorAll('#categories a, aside nav a')) {
+        for (const link of document.querySelectorAll('#categories a, #session nav a')) {
             if (link.pathname === url.pathname) link.setAttribute('aria-current', 'page');
             else link.removeAttribute('aria-current');
         }
         initializeContent();
         const heading = find('.content h1');
         heading.tabIndex = -1;
-        heading.focus({preventScroll:true});
+        if (!find('#scope')) heading.focus({preventScroll:true});
         window.scrollTo(0, 0);
     } catch {
         if (!request.signal.aborted) location.assign(url.href);
@@ -261,6 +255,7 @@ async function navigate(url, restore = false) {
 
 document.addEventListener('click', event => {
     if (!more.contains(event.target)) more.open = false;
+    if (!profile.contains(event.target)) profile.open = false;
     const link = event.target.closest('a[href]');
     if (!link || link.target || link.hasAttribute('download') || event.defaultPrevented ||
         event.button !== 0 || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return;
@@ -271,66 +266,85 @@ document.addEventListener('click', event => {
     navigate(url);
 });
 const more = find('#more');
-const finder = find('#finder');
-const query = find('#query');
-const scope = find('#scope');
-const matches = find('#matches');
-const count = find('#count');
-const kinds = {group:'Составное исследование', run:'Элементарное исследование · Запуск',
-    data:'Материал', problem:'Задача', context:'Контекст', claim:'Утверждение'};
-
-function renderMatches(rows) {
-    const term = query.value.toLowerCase().trim();
-    const type = scope.value;
-    const links = [];
-    for (const row of rows) {
-        const {id, version} = row.key;
-        const label = row.producedBy ? 'Результат' : kinds[row.kind];
-        const title = label + ' · v' + version + ' · ' + id.slice(0, 8);
-        if (type && !(type === 'research' ? row.question : type === 'results' ? row.producedBy :
-            type === row.kind && !(type === 'data' && row.producedBy))) continue;
-        const fields = [title, id, row.text, row.execution?.method, row.execution?.parameters, row.execution?.failure];
-        if (!fields.join(' ').toLowerCase().includes(term)) continue;
-        const link = document.createElement('a');
-        link.href = '/workspace?id=' + id + '&version=' + version;
-        const heading = document.createElement('strong');
-        heading.textContent = title;
-        link.append(heading, row.text);
-        links.push(link);
-    }
-    matches.replaceChildren(...links);
-    count.textContent = links.length ? 'Найдено · ' + links.length : 'Совпадений нет';
-}
-find('#search').onclick = async () => {
-    finder.showModal();
-    query.focus();
-    count.textContent = 'Поиск…';
-    const request = new AbortController();
-    finder.onclose = () => {
-        request.abort();
-        matches.replaceChildren();
-        query.oninput = scope.onchange = null;
-        query.value = scope.value = '';
-    };
-    try {
-        const response = await fetch('/api/research', {signal:request.signal, cache:'no-store'});
-        if (response.status === 401) return location.replace('/auth/login?expired');
-        if (!response.ok) throw Error();
-        const rows = await response.json();
-        if (request.signal.aborted) return;
-        if (rows.some(row => row.owner !== find('#session').dataset.owner)) return location.reload();
-        rows.reverse();
-        query.oninput = scope.onchange = () => renderMatches(rows);
-        renderMatches(rows);
-    } catch {
-        if (!request.signal.aborted) count.textContent = 'Не удалось получить список объектов.';
-    }
-};
+const profile = find('#session');
+const metadata = find('#metadata');
 document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && more.open) {
-        more.open = false;
-        more.querySelector('summary').focus();
+    if (event.key !== 'Escape') return;
+    for (const menu of [more, profile]) {
+        if (menu.open) {
+            menu.open = false;
+            menu.querySelector('summary').focus();
+        }
     }
 });
+
+document.addEventListener('click', event => {
+    const trigger = event.target.closest('.info');
+    if (!trigger) return;
+    const {id, version, created, kind} = trigger.dataset;
+    find('#meta-kind').textContent = kind;
+    find('#meta-id').textContent = id;
+    find('#meta-version').textContent = version;
+    find('#meta-date').textContent = new Date(created).toLocaleString('ru');
+    const copy = find('.copy-link');
+    copy.textContent = 'Скопировать ссылку на версию';
+    copy.onclick = async () => {
+        const url = new URL('/workspace?id=' + id + '&version=' + version, location.origin);
+        try {
+            await navigator.clipboard.writeText(url.href);
+            copy.textContent = 'Ссылка скопирована';
+        } catch { copy.textContent = url.href; }
+    };
+    metadata.showModal();
+});
+
+function initializeCatalog() {
+    const form = find('.filters');
+    const list = find('.list');
+    const count = find('#count');
+    list.classList.toggle('compact', localStorage.compact === 'yes');
+    const days = new Map();
+    const formatter = new Intl.DateTimeFormat('ru', {day:'numeric', month:'long', year:'numeric'});
+    const entries = [...list.children].map(card => {
+        const info = card.querySelector('.info').dataset;
+        const created = new Date(info.created);
+        const day = formatter.format(created);
+        if (!days.has(day)) {
+            const heading = document.createElement('h2');
+            heading.textContent = day;
+            days.set(day, heading);
+            card.before(heading);
+        }
+        const text = [card.textContent, info.id, info.kind, card.dataset.fields].join(' ').toLowerCase();
+        return {card, created, day, text};
+    });
+    function update() {
+        const term = find('#filter').value.toLowerCase().trim();
+        const type = find('#scope')?.value;
+        const state = find('#state')?.value;
+        const source = find('#source').value;
+        const period = Number(find('#period').value);
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        start.setDate(start.getDate() - period + 1);
+        let total = 0;
+        for (const heading of days.values()) heading.hidden = true;
+        for (const {card, created, day, text} of entries) {
+            const data = card.dataset;
+            card.hidden = !text.includes(term) || !!(type && !data.scope.split(' ').includes(type)) ||
+                !!(state && data.state !== state) || !!(source && data.source !== source) ||
+                !!(period && created < start);
+            if (card.hidden) continue;
+            days.get(day).hidden = false;
+            total++;
+        }
+        count.textContent = total ? 'Найдено · ' + total : 'Совпадений нет';
+    }
+    form.oninput = update;
+    form.onsubmit = event => event.preventDefault();
+    form.onreset = () => queueMicrotask(update);
+    update();
+    if (find('#scope')) find('#filter').focus({preventScroll:true});
+}
 window.addEventListener('popstate', () => navigate(new URL(location.href), true));
 initializeContent();

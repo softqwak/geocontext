@@ -1,7 +1,9 @@
 @model GeoContext.Revision[]
 @{
     var rows = Model;
-    string Label(GeoContext.Revision row) => $"{row.Text} · v{row.Key.Version} · {row.Key.Id.ToString()[..8]}";
+    var repeated = rows.GroupBy(r => r.Text).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
+    string Label(GeoContext.Revision row) => repeated.Contains(row.Text)
+        ? $"{row.Text} · версия {row.Key.Version} · {row.Key.Id.ToString()[..6]}" : row.Text;
     var names = new Dictionary<string, string> {
         ["data"]="Материал", ["problem"]="Задача", ["context"]="Контекст",
         ["run"]="Запуск", ["group"]="Составное исследование", ["claim"]="Утверждение"
@@ -60,7 +62,7 @@
             </label>
             @if (kind is "context" or "claim")
             {
-                <input type="search" class="narrow" aria-label="Фильтр доступных версий" placeholder="Найти версию по тексту или коду" />
+                <input type="search" class="narrow" aria-label="Фильтр доступных версий" placeholder="Найти версию по тексту" />
                 <fieldset>
                     <legend>@(kind == "claim" ? "Отметьте хотя бы один результат" : "Материалы и вложенные контексты")</legend>
                     @foreach (var row in rows.Where(x => kind == "claim" ? x.ProducedBy != null : x.Kind is "data" or "context" or "claim"))

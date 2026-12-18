@@ -13,6 +13,7 @@
 | POST /api/geocontext/viewer/session | 204, cookie сессии | 401 при отказе проверки или повторе |
 | GET /workspace | 200 личный кабинет | 302 к форме |
 | GET /workspace/new и /workspace/example | 200 форма исследования и учебный пример | 302 к форме |
+| GET /workspace/search | 200 поиск по объектам владельца с локальной фильтрацией | 302 к форме |
 | GET /workspace/{area} | 200 каталог research, problem, context, data, run, results или claim | 302 к форме, 404 для неизвестного раздела |
 | GET /history | 200 история входов и выходов | 302 к форме |
 | GET /settings | 200 настройки отображения и DID | 302 к форме |

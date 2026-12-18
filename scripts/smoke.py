@@ -49,6 +49,7 @@ def login(n):
     send,cookies=client()
     send(geo,"/workspace",302)
     send(geo,"/workspace/new",302)
+    send(geo,"/workspace/search",302)
     send(geo,"/history",302)
     send(geo,"/settings",302)
     send(geo,"/api/auth/me",401)
@@ -80,7 +81,10 @@ def login(n):
     workspace = send(geo,"/workspace")
     assert all(marker in workspace for marker in (b'id="tour"', b'id="theme"', b'id="lesson"', b'id="mine"', b'id="start"'))
     assert b'id="import"' not in workspace and b'id="versions"' not in workspace
-    assert b'id="finder"' in workspace and b'id="more"' in workspace
+    assert b'id="session"' in workspace and b'id="more"' in workspace and b'<aside' not in workspace
+    search = send(geo, "/workspace/search")
+    assert all(field in search for field in (b'id="scope"', b'id="period"', b'id="source"', b'class="info"'))
+    assert b'v@' not in search
     assert b'id="import"' in send(geo, "/workspace/new")
     assert b'id="compound"' in send(geo, "/workspace/example")
     assert b'id="walkthrough"' in send(geo, "/workspace/example?lesson=park")
@@ -142,6 +146,7 @@ if args.research:
     html = a[0](geo, page)
     assert b"120 / 30" in html and claim["id"].encode() in html
     assert result["id"].encode() not in b[0](geo, page)
+    assert result["id"].encode() not in b[0](geo, "/workspace/search")
     b[0](geo, f"{api}/{result['id']}/1", 404)
     b[0](geo, api, 422, dict(kind="claim", text="Forbidden", links=[result]))
     print("Research OK")
