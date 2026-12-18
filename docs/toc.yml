@@ -4,6 +4,10 @@
   href: CONCEPT.md
 - name: Предметная модель
   href: docs/domain-model.md
+- name: Ручное исследование
+  href: docs/research.md
+- name: Хранение версий
+  href: docs/adr/0006-local-research.md
 - name: Установка
   href: README.md
 - name: Эксплуатация

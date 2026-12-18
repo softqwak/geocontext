@@ -45,7 +45,7 @@ if (find('#callback')) {
     })();
 }
 if (find('#logout')) {
-    find('details').ontoggle = async event => {
+    find('#history').parentElement.ontoggle = async event => {
         if (!event.target.open) return;
         try {
             const response = await fetch('/api/auth/history');
@@ -77,3 +77,25 @@ if (find('#logout')) {
         } catch { error('Скопируйте идентификатор вручную.'); }
     });
 }
+document.querySelectorAll('form[data-kind]').forEach(form => {
+    form.onsubmit = async event => {
+        event.preventDefault();
+        const fields = new FormData(form);
+        const kind = form.dataset.kind;
+        const body = {kind, text:fields.get('text'), links:fields.getAll('links').map(x => JSON.parse(x))};
+        if (kind === 'run') {
+            body.question = {problem:JSON.parse(fields.get('problem')), context:JSON.parse(fields.get('context'))};
+            Object.assign(body, {method:'Ручная проверка', methodVersion:'1', parameters:fields.get('parameters')});
+        }
+        const button = form.querySelector('button');
+        button.disabled = true;
+        try {
+            const rows = await (await post('/api/research', body)).json();
+            const {id, version} = rows.at(-1).key;
+            location.assign('/workspace?id=' + id + '&version=' + version);
+        } catch {
+            button.disabled = false;
+            form.querySelector('p').textContent = 'Не удалось сохранить. Проверьте текст, основания, размер запроса и срок сессии.';
+        }
+    };
+});

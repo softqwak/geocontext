@@ -23,6 +23,8 @@ builder.Services.AddRazorPages(options =>
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 16384);
 builder.Services.AddDbContext<AuditStore>(o => o.UseSqlite("Data Source=/audit/events.db"));
 builder.Services.AddScoped<Journal>();
+builder.Services.AddScoped<IResearchStore, ResearchStore>();
+builder.Services.AddScoped<ResearchService>();
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(o =>
 {

@@ -14,6 +14,7 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--secrets", type=Path, required=True, help="Test agent password directory")
 parser.add_argument("--ca", type=Path, default=Path("../cybercore-gateway/.local/root.crt"))
 parser.add_argument("--agents-only", action="store_true")
+parser.add_argument("--research", action="store_true", help="Save synthetic research under test agent 1")
 args = parser.parse_args()
 tls = ssl.create_default_context(cafile=args.ca)
 geo = "geocontext.localhost"
@@ -96,6 +97,33 @@ if args.agents_only:
 
 a,b=login(1),login(2)
 assert a[2]["subject"]!=b[2]["subject"] and a[2]["serviceDid"]==b[2]["serviceDid"]
+if args.research:
+    api = "/api/research"
+    client()[0](geo, api, 401)
+
+    def save(kind, text, **fields):
+        return a[0](geo, api, 201, dict(kind=kind, text=text, **fields))[-1]["key"]
+
+    def read(key):
+        return a[0](geo, f"{api}/{key['id']}/{key['version']}")
+
+    data = save("data", "Synthetic A")
+    problem = save("problem", "Check A")
+    context = save("context", "Sample", links=[data])
+    question = dict(problem=problem, context=context)
+    result = save("run", "Synthetic answer", question=question, method="Manual", methodVersion="1")
+    save("data", "Synthetic B", previous=data)
+    claim = save("claim", "Synthetic claim", links=[result])
+    assert read(claim)["links"] == [result]
+    assert read(read(result)["producedBy"])["execution"]["inputs"] == [data]
+    assert read(data)["text"] == "Synthetic A"
+    page = f"/workspace?id={result['id']}&version=1"
+    html = a[0](geo, page)
+    assert b"Synthetic answer" in html and claim["id"].encode() in html
+    assert result["id"].encode() not in b[0](geo, page)
+    b[0](geo, f"{api}/{result['id']}/1", 404)
+    b[0](geo, api, 422, dict(kind="claim", text="Forbidden", links=[result]))
+    print("Research OK")
 for send,jar,me in (a,b):
     assert send(geo,"/api/auth/me")==me
     previous=jar[geo].copy()

@@ -20,3 +20,13 @@ section code{display:block;overflow-wrap:anywhere;margin:10px 0}
 footer{border-top:1px solid #dce5df;padding-top:16px;font-size:12px}
 strong,a{color:#197159}
 #error{color:#a52a21}
+body{grid-template-columns:minmax(0,1fr)}
+main{overflow-wrap:anywhere}
+.step{border-top:1px solid #dce5df;padding:12px 0}
+summary{cursor:pointer;font-weight:600}
+.step label:not(:has(input[type=checkbox])){display:grid;grid-template-columns:minmax(0,1fr);cursor:auto}
+.step select,.step textarea,.step input:not([type=checkbox]){width:100%;font:inherit;padding:8px;border:1px solid #9ab5ad;border-radius:6px}
+.step fieldset{min-width:0;max-height:300px;overflow:auto}
+.step [role=alert]{color:#a52a21}
+.record{background:#eff9ec}
+.record h2{white-space:pre-wrap}

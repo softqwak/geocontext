@@ -64,6 +64,7 @@ internal static class ViewerEndpoints
             }
             await next();
         });
+        app.MapResearch(session);
         app.MapGet("/", () => Results.Redirect("/auth/login"));
         app.MapPost("/auth/start", (Start input, HttpContext ctx, Store db, Journal journal) =>
         {
