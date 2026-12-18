@@ -38,15 +38,26 @@ if (find('#callback')) {
     (async () => {
         try {
             if (!valid) throw Error();
-            await post('/api/geocontext/viewer/session',{state,assertion:JSON.parse(atob(data))});
-            if (sessionStorage.pending) localStorage.geoAgent = sessionStorage.pending;
+            const assertion = JSON.parse(atob(data));
+            await post('/api/geocontext/viewer/session',{state,assertion});
+            if (sessionStorage.pending) {
+                localStorage.geoAgent = sessionStorage.pending;
+                sessionStorage.agentOwner = assertion.agentDid;
+                sessionStorage.agentOrigin = sessionStorage.pending;
+                delete sessionStorage.pending;
+            }
             location.replace('/workspace');
         } catch { find('#callback').textContent = 'Не удалось подтвердить вход. Повторите попытку.'; }
     })();
 }
 if (find('#logout')) {
-    find('#history').parentElement.ontoggle = async event => {
-        if (!event.target.open) return;
+    const agents = {'https://agent1.localhost':'Север', 'https://agent2.localhost':'Вега'};
+    if (sessionStorage.agentOwner === find('#session').dataset.owner && sessionStorage.agentOrigin) {
+        const origin = sessionStorage.agentOrigin;
+        find('#agent').textContent = agents[origin] || 'Другой агент';
+        find('#origin').textContent = origin;
+    }
+    if (find('#history')) (async () => {
         try {
             const response = await fetch('/api/auth/history');
             if (!response.ok) throw Error();
@@ -57,15 +68,17 @@ if (find('#logout')) {
                 return li;
             }));
         } catch { error('Не удалось получить историю.'); }
-    };
+    })();
     const expiry = new Date(find('time').dateTime);
-    find('time').textContent = expiry.toLocaleString('ru');
+    find('time').textContent = expiry.toLocaleTimeString('ru', {hour:'2-digit', minute:'2-digit'});
     setTimeout(()=>location.replace('/auth/login?expired'),Math.max(0,expiry-Date.now()));
     window.onpageshow = e => { if(e.persisted) location.reload(); };
     find('#logout').onclick = async () => {
         try {
             await post('/api/auth/logout',{});
             localStorage.removeItem('geoAgent');
+            delete sessionStorage.agentOwner;
+            delete sessionStorage.agentOrigin;
             sessionStorage.tried = '1';
             location.replace('/auth/login?manual');
         } catch { error('Выход не выполнен. Проверьте соединение.'); }
@@ -76,6 +89,11 @@ if (find('#logout')) {
             button.textContent='Скопировано';
         } catch { error('Скопируйте идентификатор вручную.'); }
     });
+    if (find('#compact')) {
+        find('#compact').checked = localStorage.compact === 'yes';
+        find('#compact').onchange = e => localStorage.compact = e.target.checked ? 'yes' : 'no';
+    }
+    find('#tour').onclick = () => location.assign('/workspace#tour');
 }
 document.querySelectorAll('form[data-kind]').forEach(form => {
     form.onsubmit = async event => {
@@ -83,6 +101,10 @@ document.querySelectorAll('form[data-kind]').forEach(form => {
         const fields = new FormData(form);
         const kind = form.dataset.kind;
         const body = {kind, text:fields.get('text'), links:fields.getAll('links').map(x => JSON.parse(x))};
+        if (kind === 'claim' && !body.links.length) {
+            form.querySelector('[role=alert]').textContent = 'Отметьте хотя бы один результат для обоснования.';
+            return;
+        }
         if (kind === 'run') {
             body.question = {problem:JSON.parse(fields.get('problem')), context:JSON.parse(fields.get('context'))};
             Object.assign(body, {method:'Ручная проверка', methodVersion:'1', parameters:fields.get('parameters')});
@@ -95,7 +117,7 @@ document.querySelectorAll('form[data-kind]').forEach(form => {
             location.assign('/workspace?id=' + id + '&version=' + version);
         } catch {
             button.disabled = false;
-            form.querySelector('p').textContent = 'Не удалось сохранить. Проверьте текст, основания, размер запроса и срок сессии.';
+            form.querySelector('[role=alert]').textContent = 'Не удалось сохранить. Проверьте текст, основания, размер запроса и срок сессии.';
         }
     };
 });

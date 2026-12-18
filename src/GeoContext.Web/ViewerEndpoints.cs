@@ -57,7 +57,12 @@ internal static class ViewerEndpoints
             if (ctx.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>() is { } page)
             {
                 var user = ctx.RequestServices.GetRequiredService<Store>().Read(ctx.Request.Cookies[session], Now());
-                if (page.ViewEnginePath == "/Workspace" && user == null) { ctx.RequestServices.GetRequiredService<Journal>().Write(ctx, AuditEvent.NoSession); ctx.Response.Redirect("/auth/login"); return; }
+                if (page.ViewEnginePath is "/Workspace" or "/Settings" or "/History" && user == null)
+                {
+                    ctx.RequestServices.GetRequiredService<Journal>().Write(ctx, AuditEvent.NoSession);
+                    ctx.Response.Redirect("/auth/login");
+                    return;
+                }
                 if (page.ViewEnginePath == "/Login" && user != null) { ctx.Response.Redirect("/workspace"); return; }
                 ctx.Items["user"] = user;
                 ctx.Items["did"] = did;

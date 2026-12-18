@@ -3,8 +3,36 @@
 <title>@ViewData["Title"] · Геоконтекст</title><link rel="stylesheet" href="/site.css">
 @if (Context.Items["public"] is null) { <script src="/site.js" defer></script> }
 </head>
-<body><main><header><span class="mark">◎</span> Геоконтекст <small>@typeof(GeoContext.Viewer).Assembly.GetName().Version!.ToString(2)</small></header>
+@{
+    var session = Context.Items["user"] as GeoContext.Ticket;
+}
+<body class="@(session == null ? "" : "signed")"><main>
+@if (session != null)
+{
+    <aside id="session" data-owner="@session.Subject">
+        <header><span class="mark">◎</span> Геоконтекст</header>
+        <div class="identity">
+            <strong>● Вход подтверждён</strong>
+            <b id="agent">@session.Subject[..Math.Min(18, session.Subject.Length)]…@session.Subject[^6..]</b>
+            <span id="origin">Локальный узел</span>
+            <span>Сессия до <time datetime="@DateTimeOffset.FromUnixTimeSeconds(session.Expires).ToString("O")"></time></span>
+        </div>
+        <nav aria-label="Личный кабинет">
+            @foreach (var (url, name) in new[] { ("/workspace","Исследования"), ("/history","История входов"), ("/settings","Настройки") })
+            {
+                <a aria-current="@(Context.Request.Path == url ? "page" : null)" href="@url">@name</a>
+            }
+        </nav>
+        <button id="tour">Экскурсия по сайту</button>
+        <button id="logout">Выйти</button>
+    </aside>
+}
+else
+{
+    <header><span class="mark">◎</span> Геоконтекст <small>@typeof(GeoContext.Viewer).Assembly.GetName().Version!.ToString(2)</small></header>
+}
+<div class="content">
 @RenderBody()
 <p id="error" role="alert"></p>
 <footer>Cybercore &nbsp; / &nbsp; @(Context.Items["public"] is null ? "Локальный стенд · Только тестовые данные" : "Публичный узел")</footer>
-</main></body></html>
+</div></main></body></html>

@@ -6,6 +6,33 @@ namespace GeoContext;
 /// <summary>Обновление схемы, повторное открытие и границы владельца.</summary>
 public class ResearchStoreTests
 {
+    /// <summary>Пример появляется один раз, с отдельными версиями для каждого владельца.</summary>
+    [Fact]
+    public void ExampleIsPersonalAndStable()
+    {
+        using var db = new Store(new DbContextOptionsBuilder<Store>().UseSqlite("Data Source=:memory:").Options);
+        db.Database.OpenConnection();
+        db.Upgrade();
+        var service = new ResearchService(new ResearchStore(db));
+        var a = new Ticket("a", "alice", 100);
+        var b = new Ticket("b", "bob", 100);
+        var custom = service.Create(a, new("data", "Собственный план"))[0];
+        var rows = service.Workspace(a);
+        Assert.False(custom.Example);
+        Assert.Equal(8, rows.Length);
+        Assert.Equal(rows.Select(r => r.Key), service.Workspace(a).Select(r => r.Key));
+        var claim = Assert.Single(rows, r => r.Kind == Kind.Claim);
+        var result = service.Get(a, Assert.Single(claim.Links))!;
+        var run = service.Get(a, result.ProducedBy!.Value)!;
+        Assert.Equal(2, run.Execution!.Inputs.Length);
+        Assert.All(service.Workspace(b), r =>
+        {
+            Assert.True(r.Example);
+            Assert.Null(service.Get(a, r.Key));
+        });
+        Assert.Null(service.Get(b, claim.Key));
+    }
+
     /// <summary>База 0.2 сохраняет сессию, история сохраняет точные основания.</summary>
     [Fact]
     public void Reopen()

@@ -1,0 +1,21 @@
+@page "/settings"
+@{
+    ViewData["Title"] = "Настройки";
+    var user = (GeoContext.Ticket)HttpContext.Items["user"]!;
+}
+<h1>Настройки</h1>
+<section>
+    <h2>Рабочее пространство</h2>
+    <label><input type="checkbox" id="compact" /> Компактный список версий</label>
+    <p>Настройка действует в этом браузере для всех тестовых агентов.</p>
+</section>
+<section>
+    <h2>Идентификаторы</h2>
+    <p>Север и Вега — имена адресов для удобства выбора. Владелец определяется по подтверждённому DID.</p>
+    @foreach (var entry in new[] { ("DID пользователя",user.Subject), ("DID сервиса",(string)HttpContext.Items["did"]!) })
+    {
+        <b>@entry.Item1</b><code>@entry.Item2</code><button class="copy">Копировать</button><hr />
+    }
+</section>
+@* Заглушка для будущих правил хранения. До согласования политики удаления здесь нет изменяемых полей. *@
+<section><h2>Хранение данных</h2><p>Версии сохраняются на локальном узле. Выбор срока хранения пока недоступен.</p></section>

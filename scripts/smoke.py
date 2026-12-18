@@ -48,6 +48,8 @@ def login(n):
     host=f"agent{n}.localhost"
     send,cookies=client()
     send(geo,"/workspace",302)
+    send(geo,"/history",302)
+    send(geo,"/settings",302)
     send(geo,"/api/auth/me",401)
     send(geo,"/api/auth/history",401)
     send(geo,"/auth/start",422,{"agent":"log-canary-do-not-record"})
@@ -74,7 +76,12 @@ def login(n):
     retry=urlsplit(send(geo,"/auth/start",data={"agent":agent})["url"])
     callback=urlsplit(parse_qs(retry.query)["url"][0])
     send(geo,exchange,401,dict(data,state=parse_qs(callback.query)["state"][0]))
-    send(geo,"/workspace")
+    workspace = send(geo,"/workspace")
+    assert all(marker in workspace for marker in (b'id="tour"', b'id="example"', b'id="import"'))
+    assert b'id="history"' in send(geo, "/history")
+    assert b'id="compact"' in send(geo, "/settings")
+    demo = [row for row in send(geo, "/api/research") if row["example"]]
+    assert len(demo) == 7
     me=send(geo,"/api/auth/me")
     assert me["subject"]==did
     history=send(geo,"/api/auth/history?subject=ignored")
@@ -107,19 +114,21 @@ if args.research:
     def read(key):
         return a[0](geo, f"{api}/{key['id']}/{key['version']}")
 
-    data = save("data", "Synthetic A")
-    problem = save("problem", "Check A")
-    context = save("context", "Sample", links=[data])
+    plan = "Учебный план сквера «Липы». Длина аллеи 120 м, скамьи через каждые 30 м, включая оба конца."
+    data = save("data", plan)
+    problem = save("problem", "Сколько скамей предусмотрено вдоль аллеи?")
+    context = save("context", "Сквер «Липы» · исходный план благоустройства", links=[data])
     question = dict(problem=problem, context=context)
-    result = save("run", "Synthetic answer", question=question, method="Manual", methodVersion="1")
-    save("data", "Synthetic B", previous=data)
-    claim = save("claim", "Synthetic claim", links=[result])
+    result = save("run", "120 / 30 + 1 = 5. Отметки 0, 30, 60, 90 и 120 м.",
+                  question=question, method="Ручной подсчёт", methodVersion="1")
+    save("data", plan.replace("120", "150"), previous=data)
+    claim = save("claim", "По исходному плану сквера «Липы» потребуется пять скамей.", links=[result])
     assert read(claim)["links"] == [result]
     assert read(read(result)["producedBy"])["execution"]["inputs"] == [data]
-    assert read(data)["text"] == "Synthetic A"
+    assert read(data)["text"] == plan
     page = f"/workspace?id={result['id']}&version=1"
     html = a[0](geo, page)
-    assert b"Synthetic answer" in html and claim["id"].encode() in html
+    assert b"120 / 30" in html and claim["id"].encode() in html
     assert result["id"].encode() not in b[0](geo, page)
     b[0](geo, f"{api}/{result['id']}/1", 404)
     b[0](geo, api, 422, dict(kind="claim", text="Forbidden", links=[result]))

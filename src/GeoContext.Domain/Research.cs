@@ -38,6 +38,8 @@ public record Revision(Address Key, string Owner, DateTimeOffset Created, string
     public string Access => "owner";
     /// <summary>Стенд сохраняет версии без автоматической очистки.</summary>
     public string Storage => "local";
+    /// <summary>Версия входит в предустановленный учебный набор.</summary>
+    public bool Example { get; init; }
 }
 
 /// <summary>Запрос на новую версию. Для запуска текст задаёт ответ, ссылки — основания ответа-суждения.</summary>
@@ -55,6 +57,9 @@ public sealed class Notebook(string owner, IEnumerable<Revision> history)
 
     /// <summary>Возвращает только запрошенную версию либо null при недоступности.</summary>
     public Revision? Find(Address key) => items.GetValueOrDefault(key);
+
+    /// <summary>Учебный набор уже создан для этого владельца.</summary>
+    public bool HasExample => items.Values.Any(row => row.Example);
 
     private Revision Require(Address key) => Find(key) ?? throw new ResearchException("Версия недоступна.");
 

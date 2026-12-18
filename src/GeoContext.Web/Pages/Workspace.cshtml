@@ -4,7 +4,7 @@
 @{
     ViewData["Title"]="Рабочее пространство";
     var user=(GeoContext.Ticket)HttpContext.Items["user"]!;
-    var rows = Research.List(user).Reverse().ToArray();
+    var rows = Research.Workspace(user).Reverse().ToArray();
     var index = rows.ToDictionary(x => x.Key);
     string UrlFor(Address key) => $"/workspace?id={key.Id}&version={key.Version}";
     string Label(Address key) => index.TryGetValue(key, out var r)
@@ -12,6 +12,13 @@
     var names = new Dictionary<string, string> {
         ["data"]="Материал", ["problem"]="Задача", ["context"]="Контекст",
         ["run"]="Запуск", ["group"]="Составное исследование", ["claim"]="Утверждение"
+    };
+    var help = new Dictionary<string, (string Tip, string Sample)> {
+        ["data"]=("Запишите один источник. Укажите дату, единицы измерения и откуда взялись сведения.", "По плану парка дорожка идёт от 20 до 80 м."),
+        ["problem"]=("Поставьте вопрос, на который можно ответить по материалам. Эту задачу можно использовать повторно.", "Какая часть дорожки закрыта 11 июня?"),
+        ["context"]=("Дайте набору имя и отметьте версии источников. Можно включить другой контекст или оставить набор пустым.", "Планы парка и ремонта на июнь"),
+        ["run"]=("Выберите вопрос и набор данных. Укажите условия и запишите полученный вручную ответ. Каждый запуск создаёт отдельный результат.", "От 65 до 80 м. Длина перекрытия 15 м."),
+        ["claim"]=("Сформулируйте вывод и выберите подтверждающие результаты. Читатель сможет перейти к каждому основанию.", "Последние 15 м дорожки придётся обойти.")
     };
     IEnumerable<(string, Address)> Relations(Revision r)
     {
@@ -26,8 +33,8 @@
         foreach (var link in r.Links) yield return (r.Kind == "claim" ? "Основание" : "Включает", link);
     }
 }
-<strong>● Вход подтверждён</strong>
-<h1>Рабочее пространство</h1>
+<script src="/workspace.js" defer></script>
+<h1>Исследования</h1>
 @if (Request.Query.ContainsKey("id"))
 {
     if (Guid.TryParse(Request.Query["id"], out var id) && int.TryParse(Request.Query["version"], out var v)
@@ -56,13 +63,42 @@
     }
     else { <p role="alert">Версия недоступна.</p> }
 }
+<section class="example" id="example">
+    <div>
+        <strong>Учебный пример · Парк «Сосны»</strong>
+        <h2>Где придётся обойти ремонт?</h2>
+        <p>Дорожка тянется от 20 до 80 м. Работы идут от 65 до 95 м. Сравните два плана и проследите путь от вопроса до вывода.</p>
+        <nav aria-label="Учебные версии">
+            @foreach (var demo in rows.Where(r => r.Example && (r.Question != null || r.Kind is "context" or "claim" || r.ProducedBy != null)).Reverse())
+            {
+                <a href="@UrlFor(demo.Key)">@(demo.ProducedBy != null ? "Результат" : names[demo.Kind])</a>
+            }
+        </nav>
+    </div>
+    <figure aria-label="Дорожка и ремонт пересекаются от 65 до 80 метров">
+        <figcaption>Береговая линия · метры</figcaption>
+        <div class="trail">20 · Дорожка · 80</div>
+        <div class="works">65 – 95</div>
+        <b>Перекрытие · 15 м</b>
+    </figure>
+</section>
+<div class="columns">
+<section id="create">
 <h2>Новое исследование</h2>
 <p>Используйте тестовые данные. Результат вводится вручную. Узел не вычисляет геометрию и не проверяет вывод.</p>
 @foreach (var kind in new[] { "data", "problem", "context", "run", "claim" })
 {
-    <details class="step">
+    <details class="step" id="@kind">
         <summary>@names[kind]</summary>
         <form data-kind="@kind">
+            <p id="tip-@kind">@help[kind].Tip</p>
+            @if (kind == "data")
+            {
+                <label>Импорт текста из файла
+                    <input type="file" id="import" accept=".txt,.csv,.geojson,.json,.md" />
+                </label>
+                <p>UTF-8, до 1 500 символов вместе с именем. Проверьте текст перед сохранением. Оригинал файла остаётся на устройстве.</p>
+            }
             @if (kind == "run")
             {
                 foreach (var type in new[] { "problem", "context" })
@@ -77,10 +113,10 @@
                         </select>
                     </label>
                 }
-                <label>Условия ручной проверки<input name="parameters" /></label>
+                <label>Условия ручной проверки<input name="parameters" placeholder="Например, дата и точка отсчёта" /></label>
             }
             <label>@(kind == "run" ? "Результат" : kind == "context" ? "Название" : "Текст")
-                <textarea required name="text" maxlength="1500"></textarea>
+                <textarea required name="text" maxlength="1500" rows="3" aria-describedby="tip-@kind" placeholder="@help[kind].Sample"></textarea>
             </label>
             @if (kind is "context" or "claim")
             {
@@ -97,18 +133,30 @@
         </form>
     </details>
 }
-<h2>Мои версии</h2>
+</section>
+<section id="versions">
+<h2>Мои версии <small>@rows.Length</small></h2>
+<p>Откройте запись, чтобы увидеть её связи. Номер после v обозначает версию, короткий код отличает объекты с одинаковым названием.</p>
+<input type="search" id="filter" placeholder="Поиск по тексту и виду" aria-label="Поиск по версиям" />
+<div class="list">
 @if (rows.Length == 0) { <p>Начните с материала и задачи.</p> }
 @foreach (var row in rows)
 {
-    <p>@(row.ProducedBy != null ? "Результат" : names[row.Kind]) · <a href="@UrlFor(row.Key)">@Label(row.Key)</a></p>
+    <p><strong>@(row.ProducedBy != null ? "Результат" : names[row.Kind])</strong> · v@row.Key.Version · @(row.Key.Id.ToString()[..8]) @(row.Example ? "· Пример" : "")
+    <a href="@UrlFor(row.Key)">@row.Text</a></p>
 }
-<h2>Сессия</h2>
-@foreach (var entry in new[] { ("DID пользователя",user.Subject), ("DID сервиса",(string)HttpContext.Items["did"]!) })
-{
-<section><b>@entry.Item1</b><code>@entry.Item2</code><button class="copy">Копировать</button></section>
-}
-<p>Сессия действует до <time datetime="@DateTimeOffset.FromUnixTimeSeconds(user.Expires).ToString("O")"></time></p>
-<details><summary>Моя история входов и выходов</summary><ol id="history"></ol></details>
-<button id="logout">Выйти из Геоконтекста</button>
+</div>
+<p id="empty" hidden>Совпадений нет.</p>
+</section>
+</div>
+<dialog id="guide" aria-labelledby="guide-title">
+    <div aria-live="polite">
+        <strong id="counter"></strong>
+        <h2 id="guide-title"></h2>
+        <p id="hint"></p>
+    </div>
+    <div class="actions">
+        <button id="skip">Закрыть</button><button id="back">Назад</button><button id="next">Далее</button>
+    </div>
+</dialog>
 
