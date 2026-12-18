@@ -48,6 +48,7 @@ def login(n):
     host=f"agent{n}.localhost"
     send,cookies=client()
     send(geo,"/workspace",302)
+    send(geo,"/workspace/new",302)
     send(geo,"/history",302)
     send(geo,"/settings",302)
     send(geo,"/api/auth/me",401)
@@ -77,7 +78,12 @@ def login(n):
     callback=urlsplit(parse_qs(retry.query)["url"][0])
     send(geo,exchange,401,dict(data,state=parse_qs(callback.query)["state"][0]))
     workspace = send(geo,"/workspace")
-    assert all(marker in workspace for marker in (b'id="tour"', b'id="example"', b'id="import"'))
+    assert all(marker in workspace for marker in (b'id="tour"', b'id="theme"', b'id="lesson"', b'id="mine"', b'id="start"'))
+    assert b'id="import"' not in workspace and b'id="versions"' not in workspace
+    assert b'id="import"' in send(geo, "/workspace/new")
+    assert b'id="walkthrough"' in send(geo, "/workspace/example")
+    for area in ("research", "problem", "context", "data", "run", "results", "claim"):
+        assert b'id="versions"' in send(geo, "/workspace/" + area)
     assert b'id="history"' in send(geo, "/history")
     assert b'id="compact"' in send(geo, "/settings")
     demo = [row for row in send(geo, "/api/research") if row["example"]]

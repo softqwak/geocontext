@@ -93,31 +93,5 @@ if (find('#logout')) {
         find('#compact').checked = localStorage.compact === 'yes';
         find('#compact').onchange = e => localStorage.compact = e.target.checked ? 'yes' : 'no';
     }
-    find('#tour').onclick = () => location.assign('/workspace#tour');
+
 }
-document.querySelectorAll('form[data-kind]').forEach(form => {
-    form.onsubmit = async event => {
-        event.preventDefault();
-        const fields = new FormData(form);
-        const kind = form.dataset.kind;
-        const body = {kind, text:fields.get('text'), links:fields.getAll('links').map(x => JSON.parse(x))};
-        if (kind === 'claim' && !body.links.length) {
-            form.querySelector('[role=alert]').textContent = 'Отметьте хотя бы один результат для обоснования.';
-            return;
-        }
-        if (kind === 'run') {
-            body.question = {problem:JSON.parse(fields.get('problem')), context:JSON.parse(fields.get('context'))};
-            Object.assign(body, {method:'Ручная проверка', methodVersion:'1', parameters:fields.get('parameters')});
-        }
-        const button = form.querySelector('button');
-        button.disabled = true;
-        try {
-            const rows = await (await post('/api/research', body)).json();
-            const {id, version} = rows.at(-1).key;
-            location.assign('/workspace?id=' + id + '&version=' + version);
-        } catch {
-            button.disabled = false;
-            form.querySelector('[role=alert]').textContent = 'Не удалось сохранить. Проверьте текст, основания, размер запроса и срок сессии.';
-        }
-    };
-});

@@ -1,12 +1,24 @@
+function applyTheme(dark) {
+    document.documentElement.classList.toggle('dark', dark);
+    find('#theme').textContent = dark ? '☀' : '☾';
+    find('#theme').setAttribute('aria-pressed', String(dark));
+}
+applyTheme(localStorage.geoTheme === 'dark');
+find('#theme').onclick = () => {
+    const dark = !document.documentElement.classList.contains('dark');
+    localStorage.geoTheme = dark ? 'dark' : 'light';
+    applyTheme(dark);
+};
+
 const list = find('.list');
-list.classList.toggle('compact', localStorage.compact === 'yes');
-find('#filter').oninput = event => {
+list?.classList.toggle('compact', localStorage.compact === 'yes');
+if (list) find('#filter').oninput = event => {
     const query = event.target.value.trim().toLowerCase();
     for (const row of list.children) row.hidden = !row.textContent.toLowerCase().includes(query);
     find('#empty').hidden = !!list.querySelector('p:not([hidden])');
 };
 
-find('#import').onchange = async event => {
+if (find('#import')) find('#import').onchange = async event => {
     const input = event.target;
     const file = input.files[0];
     if (!file) return;
@@ -29,24 +41,28 @@ find('#import').onchange = async event => {
 };
 
 const guide = find('#guide');
-const steps = [
-    ['#session','Ваш кабинет','Здесь видны агент и срок сессии. Откройте «Историю входов» для проверки действий или «Настройки» для просмотра DID. Кнопка экскурсии всегда доступна здесь.'],
-    ['#example','Пример уже готов','Нажмите «Контекст», чтобы изучить планы парка. Перейдите к запуску, результату и утверждению по ссылкам. Данные уже в вашем списке.'],
-    ['#data','Добавьте материал','Раскройте «Материал». Введите сведения или выберите текстовый файл. Проверьте текст и нажмите «Сохранить».'],
-    ['#problem','Задайте вопрос','В разделе «Задача» укажите, что нужно выяснить. Например, какая часть дорожки закрыта?'],
-    ['#context','Соберите контекст','Введите название набора и отметьте версии материалов, по которым будете отвечать.'],
-    ['#run','Запишите запуск','Выберите задачу и контекст. Введите условия проверки и ручной результат. После сохранения скопируйте адрес карточки.'],
-    ['#claim','Обоснуйте вывод','Напишите утверждение и отметьте один или несколько результатов, которые его подтверждают.'],
-    ['#versions','Найдите работу','Введите «Сосны» в поиск. Нажмите на текст записи, чтобы увидеть её версию, источники и связанные выводы.']
+const tips = [
+    ['.topbar','Навигация','Нажмите на название сервиса для возврата в кабинет. Луна и солнце меняют тему, знак вопроса открывает подсказки текущей страницы.'],
+    ['#start','Начните с вопроса','Откройте «Новое исследование». Задайте вопрос, соберите источники и сохраните ручной результат.'],
+    ['#lesson','Изучите пример','Нажмите на панель с парком «Сосны». Открывайте шаги от исходных планов до обоснованного вывода.'],
+    ['#mine','Найдите работу','Здесь собраны исследования. Для отдельных задач, материалов, запусков и результатов используйте разделы наверху.'],
+    ['#steps','Выберите этап','Нажмите на номер этапа. Можно начать с задачи или сразу выбрать существующие версии в «Запуске».'],
+    ['.step:not([hidden])','Текущий этап','Прочитайте подсказку под заголовком. Заполните поля и нажмите «Сохранить». Для каждого нового источника вернитесь к шагу «Материал».'],
+    ['#example','Пример проверки','Сравните отрезки на схеме. Нажмите «Контекст», чтобы открыть исходные планы, или «Запуск», чтобы увидеть условия сравнения.'],
+    ['#walkthrough','Ход работы','Нажмите на запись, чтобы увидеть её связи с другими шагами.'],
+    ['#versions','Поиск в разделе','Введите часть текста или короткий код. Нажмите на найденную запись, чтобы открыть точную версию.'],
+    ['.record','Карточка версии','Ссылки ведут к связанным объектам. Адрес карточки можно сохранить, он всегда указывает на эту версию.'],
+    ['#compact','Вид каталога','Включите компактный режим, чтобы видеть больше записей без прокрутки.'],
+    ['#history','История','Проверьте время последних входов и выходов в своём часовом поясе.'],
+    ['#session','Ваша сессия','Посмотрите срок сессии, откройте историю входов или перейдите в настройки.']
 ];
-let position;
+let steps, position;
 let original;
 function showStep(i) {
     position = i;
     const [selector, title, hint] = steps[i];
     document.querySelectorAll('.spot').forEach(el => el.classList.remove('spot'));
     const target = find(selector);
-    for (const detail of document.querySelectorAll('.step')) detail.open = detail === target;
     target.classList.add('spot');
     find('#counter').textContent = 'Экскурсия · ' + (i + 1) + ' из ' + steps.length;
     find('#guide-title').textContent = title;
@@ -56,7 +72,8 @@ function showStep(i) {
     target.scrollIntoView({block:'start'});
 }
 function startTour() {
-    original = {scroll:scrollY, open:[...document.querySelectorAll('.step[open]')]};
+    steps = tips.filter(([selector]) => find(selector));
+    original = scrollY;
     localStorage.geoTour = 'seen';
     guide.showModal();
     showStep(0);
@@ -68,10 +85,81 @@ find('#back').onclick = () => showStep(position - 1);
 find('#next').onclick = () => position + 1 === steps.length ? guide.close() : showStep(position + 1);
 guide.onclose = () => {
     find('.spot')?.classList.remove('spot');
-    for (const detail of document.querySelectorAll('.step')) detail.open = original.open.includes(detail);
-    window.scrollTo(0, original.scroll);
+    window.scrollTo(0, original);
 };
-if (location.hash === '#tour' || !localStorage.geoTour) {
-    if (location.hash === '#tour') history.replaceState(null, '', location.pathname + location.search);
-    startTour();
+if (find('#start') && !localStorage.geoTour) startTour();
+
+function selectStep(kind) {
+    for (const button of document.querySelectorAll('[data-step]')) {
+        const active = button.dataset.step === kind;
+        button.setAttribute('aria-pressed', String(active));
+        document.getElementById(button.dataset.step).hidden = !active;
+    }
+    history.replaceState(null, '', '#' + kind);
 }
+if (find('#steps')) {
+    const buttons = [...document.querySelectorAll('[data-step]')];
+    for (const button of buttons) button.onclick = () => selectStep(button.dataset.step);
+    const basis = new URLSearchParams(location.search).get('basis');
+    if (basis) {
+        for (const input of document.querySelectorAll('#claim input[name=links]')) {
+            input.checked = JSON.parse(input.value).Id === basis;
+        }
+    }
+    selectStep(buttons.find(b => '#' + b.dataset.step === location.hash)?.dataset.step || 'problem');
+}
+
+// Добавляем именно сохранённую версию, не сбрасывая выбор на других этапах.
+function continueResearch(row) {
+    const {id, version} = row.key;
+    const value = JSON.stringify(row.key);
+    const title = row.text + ' · v' + version + ' · ' + id.slice(0, 8);
+    const saved = document.createElement('a');
+    saved.href = '/workspace?id=' + id + '&version=' + version;
+    saved.textContent = 'Открыть сохранённую версию ↗';
+    find('#saved').replaceChildren('Сохранено. ', saved);
+    if (row.kind === 'data') {
+        const input = document.createElement('input');
+        Object.assign(input, {type:'checkbox', name:'links', value, checked:true});
+        const label = document.createElement('label');
+        label.append(input, title);
+        find('#context legend').after(label);
+    } else {
+        const select = find('#run select[name=' + row.kind + ']');
+        select.add(new Option(title, value, false, true), 1);
+    }
+    selectStep({problem:'data', data:'context', context:'run'}[row.kind]);
+}
+
+document.querySelectorAll('form[data-kind]').forEach(form => {
+    form.onsubmit = async event => {
+        event.preventDefault();
+        const fields = new FormData(form);
+        const kind = form.dataset.kind;
+        const body = {kind, text:fields.get('text'), links:fields.getAll('links').map(x => JSON.parse(x))};
+        if (kind === 'claim' && !body.links.length) {
+            form.querySelector('[role=alert]').textContent = 'Отметьте хотя бы один результат для обоснования.';
+            return;
+        }
+        if (kind === 'run') {
+            body.question = {problem:JSON.parse(fields.get('problem')), context:JSON.parse(fields.get('context'))};
+            Object.assign(body, {method:'Ручная проверка', methodVersion:'1', parameters:fields.get('parameters')});
+        }
+        const button = form.querySelector('button');
+        button.disabled = true;
+        try {
+            const rows = await (await post('/api/research', body)).json();
+            if (['problem','data','context'].includes(kind)) {
+                form.reset();
+                button.disabled = false;
+                continueResearch(rows[0]);
+                return;
+            }
+            const {id, version} = rows.at(-1).key;
+            location.assign('/workspace?id=' + id + '&version=' + version);
+        } catch {
+            button.disabled = false;
+            form.querySelector('[role=alert]').textContent = 'Не удалось сохранить. Проверьте текст, основания, размер запроса и срок сессии.';
+        }
+    };
+});

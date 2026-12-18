@@ -9,8 +9,22 @@
 <body class="@(session == null ? "" : "signed")"><main>
 @if (session != null)
 {
+    <div class="topbar">
+        <a class="brand" href="/workspace"><span class="mark">◎</span> Геоконтекст</a>
+        <nav id="categories" aria-label="Разделы">
+            @foreach (var entry in WorkspaceNavigation.Catalogs)
+            {
+                var url = "/workspace/" + entry.Key;
+                <a aria-current="@(Context.Request.Path == url ? "page" : null)" href="@url">@entry.Value</a>
+            }
+        </nav>
+        <div class="tools">
+            <button id="theme" title="Сменить тему" aria-label="Сменить тему">☾</button>
+            <button id="tour" title="Экскурсия по сайту" aria-label="Экскурсия по сайту">?</button>
+        </div>
+    </div>
     <aside id="session" data-owner="@session.Subject">
-        <header><span class="mark">◎</span> Геоконтекст</header>
+        <header>Моя сессия</header>
         <div class="identity">
             <strong>● Вход подтверждён</strong>
             <b id="agent">@session.Subject[..Math.Min(18, session.Subject.Length)]…@session.Subject[^6..]</b>
@@ -18,12 +32,11 @@
             <span>Сессия до <time datetime="@DateTimeOffset.FromUnixTimeSeconds(session.Expires).ToString("O")"></time></span>
         </div>
         <nav aria-label="Личный кабинет">
-            @foreach (var (url, name) in new[] { ("/workspace","Исследования"), ("/history","История входов"), ("/settings","Настройки") })
+            @foreach (var (url, name) in new[] { ("/workspace","Рабочее пространство"), ("/history","История входов"), ("/settings","Настройки") })
             {
                 <a aria-current="@(Context.Request.Path == url ? "page" : null)" href="@url">@name</a>
             }
         </nav>
-        <button id="tour">Экскурсия по сайту</button>
         <button id="logout">Выйти</button>
     </aside>
 }
@@ -35,4 +48,20 @@ else
 @RenderBody()
 <p id="error" role="alert"></p>
 <footer>Cybercore &nbsp; / &nbsp; @(Context.Items["public"] is null ? "Локальный стенд · Только тестовые данные" : "Публичный узел")</footer>
-</div></main></body></html>
+</div>
+@if (session != null)
+{
+<dialog id="guide" aria-labelledby="guide-title">
+    <div aria-live="polite">
+        <strong id="counter"></strong>
+        <h2 id="guide-title"></h2>
+        <p id="hint"></p>
+    </div>
+    <div class="actions">
+        <button id="skip">Закрыть</button><button id="back">Назад</button><button id="next">Далее</button>
+    </div>
+</dialog>
+
+<script src="/workspace.js" defer></script>
+}
+</main></body></html>

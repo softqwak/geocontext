@@ -1,0 +1,75 @@
+@model GeoContext.Revision[]
+@{
+    var rows = Model;
+    string Label(GeoContext.Revision row) => $"{row.Text} · v{row.Key.Version} · {row.Key.Id.ToString()[..8]}";
+    var names = new Dictionary<string, string> {
+        ["data"]="Материал", ["problem"]="Задача", ["context"]="Контекст",
+        ["run"]="Запуск", ["group"]="Составное исследование", ["claim"]="Утверждение"
+    };
+    var help = new Dictionary<string, (string Tip, string Sample)> {
+        ["data"]=("Материал — отдельный источник, например план парка или расписание работ. Его можно включить в несколько контекстов. Укажите дату, единицы измерения и откуда взялись сведения.", "По плану парка дорожка идёт от 20 до 80 м."),
+        ["problem"]=("Поставьте вопрос, на который можно ответить по материалам. Эту задачу можно использовать повторно.", "Какая часть дорожки закрыта 11 июня?"),
+        ["context"]=("Контекст хранит ссылки на выбранные версии источников. Дайте набору имя и отметьте материалы. Можно включить другой контекст или оставить набор пустым.", "Планы парка и ремонта на июнь"),
+        ["run"]=("Выберите вопрос и набор данных. Укажите условия и запишите полученный вручную ответ. Каждый запуск создаёт отдельный результат. Автоматического расчёта нет.", "От 65 до 80 м. Длина перекрытия 15 м."),
+        ["claim"]=("Сформулируйте вывод и выберите подтверждающие результаты. Читатель сможет перейти к каждому основанию.", "Последние 15 м дорожки придётся обойти.")
+    };
+    var sequence = new[] { "problem", "data", "context", "run", "claim" };
+}
+<section id="create">
+    <strong>Ручная проверка · Тестовые данные</strong>
+    <p>Начните с вопроса или перейдите к запуску с готовой задачей и контекстом. Каждый шаг сохраняется отдельно.</p>
+    <nav id="steps" aria-label="Этапы исследования">
+        @for (int i = 0; i < sequence.Length; i++)
+        {
+            <button data-step="@sequence[i]"><b>@(i + 1)</b> @names[sequence[i]]</button>
+        }
+    </nav>
+    <p id="saved" role="status"></p>
+@foreach (var kind in sequence)
+{
+    <div class="step" id="@kind" hidden>
+        <h2>@names[kind]</h2>
+        <form data-kind="@kind">
+            <p id="tip-@kind">@help[kind].Tip</p>
+            @if (kind == "data")
+            {
+                <label>Импорт текста из файла
+                    <input type="file" id="import" accept=".txt,.csv,.geojson,.json,.md" />
+                </label>
+                <p>UTF-8, до 1 500 символов вместе с именем. Проверьте текст перед сохранением. Оригинал файла остаётся на устройстве.</p>
+            }
+            @if (kind == "run")
+            {
+                foreach (var type in new[] { "problem", "context" })
+                {
+                    <label>@names[type]
+                        <select name="@type" required>
+                            <option value="">Выберите версию</option>
+                            @foreach (var row in rows.Where(x => x.Kind == type))
+                            {
+                                <option value="@System.Text.Json.JsonSerializer.Serialize(row.Key)">@Label(row)</option>
+                            }
+                        </select>
+                    </label>
+                }
+                <label>Условия ручной проверки<input name="parameters" placeholder="Например, дата и точка отсчёта" /></label>
+            }
+            <label>@(kind == "run" ? "Результат" : kind == "context" ? "Название" : "Текст")
+                <textarea required name="text" maxlength="1500" rows="3" aria-describedby="tip-@kind" placeholder="@help[kind].Sample"></textarea>
+            </label>
+            @if (kind is "context" or "claim")
+            {
+                <fieldset>
+                    <legend>@(kind == "claim" ? "Отметьте хотя бы один результат" : "Материалы и вложенные контексты")</legend>
+                    @foreach (var row in rows.Where(x => kind == "claim" ? x.ProducedBy != null : x.Kind is "data" or "context" or "claim"))
+                    {
+                        <label><input type="checkbox" name="links" value="@System.Text.Json.JsonSerializer.Serialize(row.Key)" />@Label(row)</label>
+                    }
+                </fieldset>
+            }
+            <p role="alert"></p>
+            <button>@(kind == "run" ? "Сохранить запуск и результат" : "Сохранить")</button>
+        </form>
+    </div>
+}
+</section>
