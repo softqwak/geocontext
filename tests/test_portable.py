@@ -19,8 +19,10 @@ class Portable(unittest.TestCase):
     def test_launcher_starts_both_services_without_docker(self):
         launcher = self.read(WINDOWS / "start-portable.ps1")
         for marker in (
-            "GeoContext.Web.exe",
-            "CyberCore.API.exe",
+            "GeoContext.Web.dll",
+            "CyberCore.API.dll",
+            "dotnet.exe",
+            "runtime",
             "ASPNETCORE_URLS",
             "https://localhost:",
             "GEOCONTEXT_DATA_ROOT",
@@ -37,14 +39,18 @@ class Portable(unittest.TestCase):
             self.assertIn(marker, launcher)
         self.assertNotIn("docker", launcher.lower())
 
-    def test_build_publishes_self_contained_agent_and_geo(self):
+    def test_build_publishes_both_apps_with_one_shared_runtime(self):
         build = self.read(ROOT / "scripts/build-portable.ps1")
         self.assertIn("GeoContext.Web.csproj", build)
         self.assertIn("CyberCore.API.csproj", build)
         self.assertIn("CyberCore.Blazor.csproj", build)
-        self.assertIn("--self-contained true", build)
+        self.assertIn("--self-contained false", build)
+        self.assertIn("host\\fxr", build)
+        self.assertIn("Microsoft.NETCore.App", build)
+        self.assertIn("Microsoft.AspNetCore.App", build)
         self.assertIn("win-x64", build)
         self.assertIn("Start.cmd", build)
+        self.assertNotIn("--self-contained true", build)
 
     def test_application_keeps_container_defaults_and_supports_data_root(self):
         program = self.read(ROOT / "src/GeoContext.Web/Program.cs")

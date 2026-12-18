@@ -1,6 +1,6 @@
 # Переносимая версия для Windows
 
-Архив `geocontext-<версия>-win-x64.zip` содержит готовые к запуску Геоконтекст и cybercore-agent с собственным runtime .NET. На целевой машине не нужны Docker, .NET SDK, Python, Caddy и другие средства разработки: достаточно Windows 10/11 x64 и встроенного PowerShell.
+Архив `geocontext-<версия>-win-x64.zip` содержит готовые к запуску Геоконтекст и cybercore-agent с одним общим переносимым runtime .NET. На целевой машине не нужны Docker, .NET SDK, Python, Caddy и другие средства разработки: достаточно Windows 10/11 x64 и встроенного PowerShell.
 
 ## Запуск
 
@@ -48,7 +48,7 @@ certutil -user -addstore Root certs\portable.cer
 .\scripts\build-portable.ps1
 ```
 
-Скрипт публикует `GeoContext.Web` и `CyberCore.API` как self-contained `win-x64`, добавляет статический интерфейс Blazor из `CyberCore.Blazor`, копирует файлы запуска из `deploy\portable\windows` и упаковывает каталог в `artifacts\portable\geocontext-<версия>-win-x64.zip`. Ключ `-NoArchive` оставляет только распакованный каталог.
+Скрипт публикует `GeoContext.Web` и `CyberCore.API` под `win-x64` без встроенных копий runtime, добавляет один общий runtime .NET 10 из установленного SDK в `runtime\`, статический интерфейс Blazor из `CyberCore.Blazor` без неиспользуемых `.br`, `.gz` и карт источников, копирует файлы запуска из `deploy\portable\windows` и упаковывает каталог в `artifacts\portable\geocontext-<версия>-win-x64.zip`. Ключ `-NoArchive` оставляет только распакованный каталог.
 
 ## Границы проверки
 

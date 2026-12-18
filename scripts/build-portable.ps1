@@ -38,14 +38,14 @@ $geoOut = Join-Path $stage 'app\geocontext'
 $agentOut = Join-Path $stage 'app\agent'
 New-Item -ItemType Directory -Force -Path $geoOut, $agentOut | Out-Null
 
-Write-Host 'Публикация Геоконтекста (self-contained)...'
+Write-Host 'Публикация Геоконтекста...'
 & dotnet publish (Join-Path $Repo 'src\GeoContext.Web\GeoContext.Web.csproj') -c $Configuration -r $Runtime `
-    --self-contained true -p:DebugType=None -p:DebugSymbols=false -o $geoOut
+    --self-contained false -p:DebugType=None -p:DebugSymbols=false -o $geoOut
 if ($LASTEXITCODE) { throw 'Не удалось опубликовать Геоконтекст.' }
 
-Write-Host 'Публикация cybercore-agent (self-contained)...'
+Write-Host 'Публикация cybercore-agent...'
 & dotnet publish $apiProject -c $Configuration -r $Runtime `
-    --self-contained true -p:DebugType=None -p:DebugSymbols=false -o $agentOut
+    --self-contained false -p:DebugType=None -p:DebugSymbols=false -o $agentOut
 if ($LASTEXITCODE) { throw 'Не удалось опубликовать cybercore-agent.' }
 
 Write-Host 'Публикация интерфейса cybercore-agent (Blazor WASM)...'
@@ -61,6 +61,56 @@ $agentWww = Join-Path $agentOut 'wwwroot'
 New-Item -ItemType Directory -Force -Path $agentWww | Out-Null
 Copy-Item -Path (Join-Path $blazorWww '*') -Destination $agentWww -Recurse -Force
 Remove-Item -LiteralPath $blazorOut -Recurse -Force
+
+# Сервер отдаёт исходные файлы и сжимает ответы сам; готовые .br/.gz и карты источников не нужны.
+Get-ChildItem -LiteralPath $agentWww -Recurse -File | Where-Object { $_.Extension -in '.br', '.gz', '.map' } |
+    Remove-Item -Force
+foreach ($dir in @($geoOut, $agentOut)) {
+    Get-ChildItem -LiteralPath $dir -Recurse -File -Filter '*.xml' | Remove-Item -Force
+}
+
+Write-Host 'Добавление общего runtime .NET...'
+$dotnetExe = (Get-Command dotnet).Source
+$dotnetRoot = Split-Path -Parent $dotnetExe
+$netCoreRoot = Join-Path $dotnetRoot 'shared\Microsoft.NETCore.App'
+$aspNetRoot = Join-Path $dotnetRoot 'shared\Microsoft.AspNetCore.App'
+$fxrRoot = Join-Path $dotnetRoot 'host\fxr'
+if (-not (Test-Path -LiteralPath $netCoreRoot -PathType Container) -or
+    -not (Test-Path -LiteralPath $aspNetRoot -PathType Container) -or
+    -not (Test-Path -LiteralPath $fxrRoot -PathType Container)) {
+    throw ('Не найдены установленные runtime .NET в ' + $dotnetRoot + '. Нужен .NET 10 SDK/runtime.')
+}
+$netCoreVersions = @(Get-ChildItem -LiteralPath $netCoreRoot -Directory | Where-Object { $_.Name -match '^10\.' } | ForEach-Object { $_.Name })
+$aspNetVersions = @(Get-ChildItem -LiteralPath $aspNetRoot -Directory | Where-Object { $_.Name -match '^10\.' } | ForEach-Object { $_.Name })
+$fxrVersions = @(Get-ChildItem -LiteralPath $fxrRoot -Directory | Where-Object { $_.Name -match '^10\.' } | ForEach-Object { $_.Name })
+$runtimeVersion = $netCoreVersions | Where-Object { $aspNetVersions -contains $_ -and $fxrVersions -contains $_ } |
+    Sort-Object { [version]$_ } -Descending | Select-Object -First 1
+if (-not $runtimeVersion) {
+    throw ('Не найден общий runtime 10.x для NETCore, AspNetCore и hostfxr в ' + $dotnetRoot + '.')
+}
+$runtimeOut = Join-Path $stage 'runtime'
+New-Item -ItemType Directory -Force -Path $runtimeOut | Out-Null
+Copy-Item -LiteralPath $dotnetExe -Destination (Join-Path $runtimeOut 'dotnet.exe') -Force
+foreach ($licenseName in @('LICENSE.txt', 'ThirdPartyNotices.txt')) {
+    $licensePath = Join-Path $dotnetRoot $licenseName
+    if (Test-Path -LiteralPath $licensePath -PathType Leaf) {
+        Copy-Item -LiteralPath $licensePath -Destination (Join-Path $runtimeOut $licenseName) -Force
+    }
+}
+$fxrDest = Join-Path $runtimeOut ('host\fxr\' + $runtimeVersion)
+New-Item -ItemType Directory -Force -Path $fxrDest | Out-Null
+Copy-Item -Path (Join-Path (Join-Path $fxrRoot $runtimeVersion) '*') -Destination $fxrDest -Recurse -Force
+foreach ($framework in @('Microsoft.NETCore.App', 'Microsoft.AspNetCore.App')) {
+    $source = Join-Path (Join-Path (Join-Path $dotnetRoot 'shared') $framework) $runtimeVersion
+    $destination = Join-Path (Join-Path (Join-Path $runtimeOut 'shared') $framework) $runtimeVersion
+    New-Item -ItemType Directory -Force -Path $destination | Out-Null
+    Copy-Item -Path (Join-Path $source '*') -Destination $destination -Recurse -Force
+}
+# Файлы отладчика и создания дампа для обычной работы сервера не нужны.
+Get-ChildItem -LiteralPath (Join-Path $runtimeOut 'shared') -Recurse -File |
+    Where-Object { $_.Name -match '^(mscordaccore.*\.dll|mscordbi\.dll|Microsoft\.DiaSymReader\.Native\.amd64\.dll|createdump\.exe)$' } |
+    Remove-Item -Force
+Write-Host ('Runtime .NET ' + $runtimeVersion + ' добавлен один раз для обоих приложений.')
 
 $portable = Join-Path $Repo 'deploy\portable\windows'
 foreach ($file in @('Start.cmd', 'Stop.cmd', 'start-portable.ps1', 'stop-portable.ps1', 'README.txt')) {

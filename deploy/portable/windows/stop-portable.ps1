@@ -1,9 +1,10 @@
 ﻿$ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
 $RunDir = Join-Path $Root 'data\run'
+$DotnetExe = Join-Path $Root 'runtime\dotnet.exe'
 $items = @(
-    @{ Pid = Join-Path $RunDir 'geocontext.pid'; Exe = Join-Path $Root 'app\geocontext\GeoContext.Web.exe'; Name = 'Геоконтекст' },
-    @{ Pid = Join-Path $RunDir 'agent.pid'; Exe = Join-Path $Root 'app\agent\CyberCore.API.exe'; Name = 'Агент' }
+    @{ Pid = Join-Path $RunDir 'geocontext.pid'; Exe = $DotnetExe; Name = 'Геоконтекст' },
+    @{ Pid = Join-Path $RunDir 'agent.pid'; Exe = $DotnetExe; Name = 'Агент' }
 )
 foreach ($item in $items) {
     if (-not (Test-Path -LiteralPath $item.Pid -PathType Leaf)) { continue }

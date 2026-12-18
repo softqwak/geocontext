@@ -25,7 +25,7 @@
 
 ## Переносимая версия для Windows
 
-Архив для Windows содержит self-contained сборки Геоконтекста и cybercore-agent. Запуск `Start.cmd` поднимает оба процесса на петлевых HTTPS-портах `7443` и `7444` с локальным сертификатом `localhost`, автоматически создаёт агента и сохраняет пароль в `data\credentials.txt`. Корень хранилищ приложения задаёт `GEOCONTEXT_DATA_ROOT`, а локальный Origin и встроенный агент — `LocalOrigin` и `LocalAgents`. [Подробности](docs/portable.md) и [ADR 0007](docs/adr/0007-portable-windows.md).
+Архив для Windows содержит Геоконтекст, cybercore-agent и один общий переносимый runtime .NET. Запуск `Start.cmd` поднимает оба процесса на петлевых HTTPS-портах `7443` и `7444` с локальным сертификатом `localhost`, автоматически создаёт агента и сохраняет пароль в `data\credentials.txt`. Корень хранилищ приложения задаёт `GEOCONTEXT_DATA_ROOT`, а локальный Origin и встроенный агент — `LocalOrigin` и `LocalAgents`. [Подробности](docs/portable.md) и [ADR 0007](docs/adr/0007-portable-windows.md).
 
 ## Публичный узел
 

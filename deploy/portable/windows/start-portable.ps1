@@ -7,8 +7,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
-$GeoExe = Join-Path $Root 'app\geocontext\GeoContext.Web.exe'
-$AgentExe = Join-Path $Root 'app\agent\CyberCore.API.exe'
+$RuntimeDir = Join-Path $Root 'runtime'
+$DotnetExe = Join-Path $RuntimeDir 'dotnet.exe'
+$GeoDll = Join-Path $Root 'app\geocontext\GeoContext.Web.dll'
+$AgentDll = Join-Path $Root 'app\agent\CyberCore.API.dll'
 $DataDir = Join-Path $Root 'data'
 $GeoData = Join-Path $DataDir 'geocontext'
 $AgentData = Join-Path $DataDir 'agent'
@@ -210,6 +212,7 @@ function Assert-PortFree {
 function Start-PortableProcess {
     param(
         [string]$Exe,
+        [string]$Arguments,
         [string]$WorkingDirectory,
         [hashtable]$Variables,
         [string]$OutLog,
@@ -224,7 +227,7 @@ function Start-PortableProcess {
         [Environment]::SetEnvironmentVariable($key, [string]$Variables[$key], 'Process')
     }
     try {
-        $process = Start-Process -FilePath $Exe -WorkingDirectory $WorkingDirectory -WindowStyle Hidden -PassThru `
+        $process = Start-Process -FilePath $Exe -ArgumentList ('"' + $Arguments + '"') -WorkingDirectory $WorkingDirectory -WindowStyle Hidden -PassThru `
             -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
     } finally {
         foreach ($key in $previous.Keys) {
@@ -272,7 +275,9 @@ function Open-Browser {
 if ($GeoPort -lt 1024 -or $GeoPort -gt 65535 -or $AgentPort -lt 1024 -or $AgentPort -gt 65535 -or $GeoPort -eq $AgentPort) {
     throw 'Укажите разные свободные порты больше 1023.'
 }
-if (-not (Test-Path -LiteralPath $GeoExe -PathType Leaf) -or -not (Test-Path -LiteralPath $AgentExe -PathType Leaf)) {
+if (-not (Test-Path -LiteralPath $DotnetExe -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $GeoDll -PathType Leaf) -or
+    -not (Test-Path -LiteralPath $AgentDll -PathType Leaf)) {
     throw 'Не найдены файлы приложения. Распакуйте архив целиком в отдельный каталог.'
 }
 
@@ -281,8 +286,8 @@ foreach ($directory in @($DataDir, $GeoData, $AgentData, $RunDir, $CertDir, $Log
     New-Item -ItemType Directory -Force -Path $directory | Out-Null
 }
 
-$existingAgent = Get-RecordedProcess -PidPath $AgentPidPath -ExePath $AgentExe
-$existingGeo = Get-RecordedProcess -PidPath $GeoPidPath -ExePath $GeoExe
+$existingAgent = Get-RecordedProcess -PidPath $AgentPidPath -ExePath $DotnetExe
+$existingGeo = Get-RecordedProcess -PidPath $GeoPidPath -ExePath $DotnetExe
 if ($existingAgent -and $existingGeo) {
     $agentHealth = Get-HttpResponse ('https://localhost:' + $AgentPort + '/health') 2
     $geoHealth = Get-HttpResponse ('https://localhost:' + $GeoPort + '/health') 2
@@ -294,8 +299,8 @@ if ($existingAgent -and $existingGeo) {
     }
 }
 if ($existingAgent -or $existingGeo) {
-    Stop-RecordedProcess -PidPath $AgentPidPath -ExePath $AgentExe
-    Stop-RecordedProcess -PidPath $GeoPidPath -ExePath $GeoExe
+    Stop-RecordedProcess -PidPath $AgentPidPath -ExePath $DotnetExe
+    Stop-RecordedProcess -PidPath $GeoPidPath -ExePath $DotnetExe
     Start-Sleep -Milliseconds 500
 }
 
@@ -343,13 +348,13 @@ $agentProcess = $null
 $geoProcess = $null
 try {
     Write-Host 'Запускаем локального агента...'
-    $agentProcess = Start-PortableProcess -Exe $AgentExe -WorkingDirectory (Split-Path -Parent $AgentExe) `
+    $agentProcess = Start-PortableProcess -Exe $DotnetExe -Arguments $AgentDll -WorkingDirectory (Split-Path -Parent $AgentDll) `
         -Variables $agentVariables -OutLog (Join-Path $LogDir 'agent.out.log') -ErrLog (Join-Path $LogDir 'agent.err.log')
     Write-Utf8NoBom $AgentPidPath ([string]$agentProcess.Id)
     Wait-Health -Url ('https://localhost:' + $AgentPort + '/health') -Process $agentProcess -Label 'Агент'
 
     Write-Host 'Запускаем Геоконтекст...'
-    $geoProcess = Start-PortableProcess -Exe $GeoExe -WorkingDirectory (Split-Path -Parent $GeoExe) `
+    $geoProcess = Start-PortableProcess -Exe $DotnetExe -Arguments $GeoDll -WorkingDirectory (Split-Path -Parent $GeoDll) `
         -Variables $geoVariables -OutLog (Join-Path $LogDir 'geocontext.out.log') -ErrLog (Join-Path $LogDir 'geocontext.err.log')
     Write-Utf8NoBom $GeoPidPath ([string]$geoProcess.Id)
     Wait-Health -Url ('https://localhost:' + $GeoPort + '/health') -Process $geoProcess -Label 'Геоконтекст'
