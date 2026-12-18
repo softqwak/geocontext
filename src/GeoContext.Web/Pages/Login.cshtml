@@ -1,15 +1,26 @@
 @page "/auth/login"
-@{ ViewData["Title"]="Вход"; }
+@inject GeoContext.Deployment Deployment
+@{ ViewData["Title"]="Вход"; var agents = Deployment.Agents; }
 <h1>Вход через агента</h1>
 <p>Соберите материалы, запишите результат проверки и покажите, на чём основан ваш вывод.</p>
-<form id="login">
+<form id="login" data-agents="@string.Join(" ", agents.Select(a => a.Url))">
 <fieldset><legend>Выберите агента</legend>
-<label><input name="agent" type="radio" value="https://agent1.localhost" checked> Север <small>agent1.localhost</small></label>
-<label><input name="agent" type="radio" value="https://agent2.localhost"> Вега <small>agent2.localhost</small></label>
+@for (var i = 0; i < agents.Count; i++)
+{
+    var agent = agents[i];
+    if (i == 0)
+    {
+        <label><input name="agent" type="radio" value="@agent.Url" checked> @agent.Name <small>@(new Uri(agent.Url).Authority)</small></label>
+    }
+    else
+    {
+        <label><input name="agent" type="radio" value="@agent.Url"> @agent.Name <small>@(new Uri(agent.Url).Authority)</small></label>
+    }
+}
 <label><input name="agent" type="radio" value="other"> Другой агент</label>
 <input aria-label="Адрес агента" type="url" id="custom" placeholder="https://agent.example" hidden>
 </fieldset>
 <button>Войти через Cybercore →</button></form>
 <p>Пароль вводите только на странице своего агента. Если агент недоступен, вернитесь назад и выберите другой адрес.</p>
 
-<p><a class="register" href="https://agent1.localhost/setup" target="_blank" rel="noopener noreferrer">Создать агента ↗</a> на выбранном узле, если регистрация доступна. После создания вернитесь к форме входа.</p>
+<p><a class="register" href="@(new Uri(agents[0].Url + "/setup").AbsoluteUri)" target="_blank" rel="noopener noreferrer">Создать агента ↗</a> на выбранном узле, если регистрация доступна. После создания вернитесь к форме входа.</p>

@@ -4,6 +4,9 @@ using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 var deployment = Deployment.Read(builder.Configuration);
+var storage = StoragePaths.Read(builder.Configuration);
+storage.EnsureCreated();
+builder.Services.AddSingleton(deployment);
 if (deployment.Public)
 {
     builder.Services.AddRateLimiter(options =>
@@ -14,14 +17,14 @@ if (deployment.Public)
                 _ => new() { PermitLimit = 120, Window = TimeSpan.FromSeconds(10) }));
     });
 }
-builder.Services.AddDbContext<Store>(o => o.UseSqlite("Data Source=/data/geo.db"));
-builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo("/keys"));
+builder.Services.AddDbContext<Store>(o => o.UseSqlite($"Data Source={Path.Combine(storage.Data, "geo.db")}"));
+builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(storage.Keys));
 builder.Services.AddRazorPages(options =>
 {
     if (deployment.Public) options.Conventions.AddPageRoute("/Public", "");
 });
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 16384);
-builder.Services.AddDbContext<AuditStore>(o => o.UseSqlite("Data Source=/audit/events.db"));
+builder.Services.AddDbContext<AuditStore>(o => o.UseSqlite($"Data Source={Path.Combine(storage.Audit, "events.db")}"));
 builder.Services.AddScoped<Journal>();
 builder.Services.AddScoped<IResearchStore, ResearchStore>();
 builder.Services.AddScoped<ResearchService>();
@@ -36,7 +39,7 @@ builder.Logging.AddJsonConsole(o =>
 builder.Logging.AddFilter((category, level) => category == nameof(Journal) && level >= LogLevel.Information);
 builder.Logging.AddFilter(nameof(Journal), LogLevel.Information);
 var app = builder.Build();
-var did = Store.ServiceDid("/keys/service.pk8");
+var did = Store.ServiceDid(Path.Combine(storage.Keys, "service.pk8"));
 using (var scope = app.Services.CreateScope())
 {
     scope.ServiceProvider.GetRequiredService<Store>().Upgrade();

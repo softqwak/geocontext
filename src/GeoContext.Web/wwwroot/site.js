@@ -8,6 +8,7 @@ async function post(url, body) {
 if (find('#login')) {
     const form = find('#login'), custom = find('#custom');
     const registration = find('.register');
+    const builtIn = (form.dataset.agents || '').split(' ').filter(Boolean);
     form.oninput = () => {
         const address = form.elements.agent.value === 'other' ? custom.value : form.elements.agent.value;
         registration.hidden = true;
@@ -39,7 +40,7 @@ if (find('#login')) {
     };
     // Only automatically visit a built-in demo origin.
     const hint = localStorage.getItem('geoAgent');
-    if (!location.search && !sessionStorage.tried && ['https://agent1.localhost','https://agent2.localhost'].includes(hint))
+    if (!location.search && !sessionStorage.tried && builtIn.includes(hint))
         start(hint);
 }
 if (find('#callback')) {
@@ -63,7 +64,12 @@ if (find('#callback')) {
     })();
 }
 if (find('#logout')) {
-    const agents = {'https://agent1.localhost':'Север', 'https://agent2.localhost':'Вега'};
+    const agents = Object.assign(
+        {'https://agent1.localhost':'Север', 'https://agent2.localhost':'Вега'},
+        Object.fromEntries((find('#session').dataset.agents || '').split('|').filter(Boolean).map(item => {
+            const index = item.indexOf('=');
+            return [item.slice(0, index), item.slice(index + 1)];
+        })));
     if (sessionStorage.agentOwner === find('#session').dataset.owner && sessionStorage.agentOrigin) {
         const origin = sessionStorage.agentOrigin;
         find('#agent').textContent = agents[origin] || 'Другой агент';
