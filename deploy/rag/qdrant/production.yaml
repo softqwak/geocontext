@@ -1,0 +1,68 @@
+# Конфигурация Qdrant v1.20.4 для локального узла (перенесена из Documents\RAG и адаптирована).
+# Монтируется в контейнер как /qdrant/config/production.yaml (RUN_MODE=production по умолчанию).
+# В стенде порты не публикуются: сервис доступен только сервису rag во внутренней сети cybercore-rag-net.
+
+log_level: INFO
+logger:
+  format: text
+  # По умолчанию логи идут в stdout и ротируются Docker-ом (json-file, 10 МБ x 5).
+  # Скрипт 23-qdrant-logs.ps1 умеет сохранять их в C:\Users\valya\rag\qdrant\logs\.
+  # При желании можно писать лог и в файл (растёт без ограничений — следите за размером):
+  # on_disk:
+  #   enabled: true
+  #   log_file: ./logs/qdrant.log
+  #   log_level: INFO
+
+storage:
+  storage_path: ./storage
+  snapshots_path: ./snapshots
+  snapshots_config:
+    snapshots_storage: local
+  on_disk_payload: true
+  wal:
+    wal_capacity_mb: 32
+    wal_segments_ahead: 0
+    wal_retain_closed: 1
+
+  performance:
+    # Оставляем ядра для Ollama (llama-server) и реранкера: ПК на 6 ядер / 12 потоков.
+    max_search_threads: 4
+    optimizer_cpu_budget: 2
+
+  optimizers:
+    deleted_threshold: 0.2
+    vacuum_min_vector_number: 1000
+    default_segment_number: 2
+    indexing_threshold_kb: 10000
+    flush_interval_sec: 5
+    max_optimization_threads: 2
+
+  hnsw_index:
+    m: 16
+    ef_construct: 100
+    full_scan_threshold_kb: 10000
+    max_indexing_threads: 2
+    on_disk: false
+
+  collection:
+    replication_factor: 1
+    write_consistency_factor: 1
+
+service:
+  host: 0.0.0.0          # внутри контейнера; наружу проброшен только 127.0.0.1 (см. docker-compose.yml)
+  http_port: 6333
+  grpc_port: 6334
+  max_request_size_mb: 32
+  max_workers: 4
+  enable_cors: false     # браузер не обращается к Qdrant напрямую: только приложение через сервис rag
+  enable_tls: false
+  # Аутентификация выключена, т.к. порты доступны только с этого ПК (127.0.0.1).
+  # Если понадобится открыть Qdrant в сеть — включите api_key и TLS:
+  # api_key: "замените-на-длинный-секрет"
+  # read_only_api_key: "замените-на-другой-секрет"
+
+cluster:
+  enabled: false
+
+# Не отправлять телеметрию разработчикам Qdrant (дублируется переменной окружения в compose).
+telemetry_disabled: true

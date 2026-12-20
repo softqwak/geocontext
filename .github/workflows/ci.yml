@@ -15,4 +15,4 @@ jobs:
       - run: python3 scripts/licenses.py && git diff --exit-code docs/packages.md
       - run: dotnet build GeoContext.slnx -c Release --no-restore
       - run: dotnet test GeoContext.slnx -c Release --no-build
-      - run: docker compose --profile docs build docs
+      - run: docker compose --profile docs --profile rag build docs rag

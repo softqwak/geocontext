@@ -25,7 +25,14 @@ Copy-Item gateway ../cybercore-gateway -Recurse
 | `geocontext.localhost` | Приложение |
 | `docs.geocontext.localhost` | Сайт документации |
 | `agent1.localhost`, `agent2.localhost` | Тестовые агенты |
+| `127.0.0.1:18080` | Приложение для приватного контура Tailscale Serve (TLS завершает Tailscale) |
+| `127.0.0.1:18081`, `127.0.0.1:18082` | Агенты для приватного контура Tailscale Serve |
 
-Сервис RAG, Qdrant, Ollama и реранкер не маршрутизируются шлюзом и не публикуют порты. Правила фильтрации трафика и сетевой сегментации описаны в [ADR 0010](../docs/adr/0010-rag-edge.md). Публичная поставка использует собственный Caddy в `deploy/production/caddy` и от этого каталога не зависит.
+Дополнительные порты `18080–18082` слушают только loopback и не публикуются в сеть. Наружу в
+tailnet их отдаёт `tailscale serve` (без Funnel); см. [приватный доступ](../docs/private-tailscale.md)
+и [ADR 0014](../docs/adr/0014-private-tailscale.md). Сервис RAG, Qdrant, Ollama, реранкер и
+`rag-relay` не маршрутизируются шлюзом и не публикуют порты. Правила фильтрации трафика и сетевой
+сегментации описаны в [ADR 0010](../docs/adr/0010-rag-edge.md). Публичная поставка использует
+собственный Caddy в `deploy/production/caddy` и от этого каталога не зависит.
 
 Тома и сети проекта создаются с внешними именами `cybercore-gateway-tls`, `cybercore-apps-net`, `cybercore-agents-net`; их создаёт `start.ps1 -Initialize` или `scripts/ensure-network.ps1`.

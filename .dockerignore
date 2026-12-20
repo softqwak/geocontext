@@ -2,6 +2,7 @@
 !Dockerfile
 !src/**
 !tests/**
+!rag/GeoContext.Rag/**
 !Directory.Build.props
 !GeoContext.slnx
 !*.md

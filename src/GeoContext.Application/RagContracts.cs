@@ -1,0 +1,170 @@
+namespace GeoContext;
+
+/// <summary>Ошибка HTTP-клиента RAG с кодом и статусом.</summary>
+public sealed class RagClientException(string message, int status = 503) : Exception(message)
+{
+    /// <summary>HTTP-статус или 503 при недоступности.</summary>
+    public int Status { get; } = status;
+}
+
+/// <summary>Настройки интеграции с сервисом RAG.</summary>
+public sealed class RagSettings
+{
+    /// <summary>Включена ли интеграция; при false приложение работает без RAG.</summary>
+    public bool Enabled { get; init; }
+    /// <summary>Базовый адрес внутреннего сервиса RAG.</summary>
+    public string BaseUrl { get; init; } = "http://rag:8000";
+    /// <summary>Файл секрета HMAC для scope-токена.</summary>
+    public string SecretFile { get; init; } = "";
+    /// <summary>Срок жизни scope-токена в секундах.</summary>
+    public int TokenTtlSeconds { get; init; } = 60;
+    /// <summary>Максимальный размер загружаемого файла в байтах.</summary>
+    public long MaxUploadBytes { get; init; } = 25 * 1024 * 1024;
+    /// <summary>Таймаут HTTP-запроса к RAG в секундах.</summary>
+    public int RequestTimeoutSeconds { get; init; } = 150;
+}
+
+/// <summary>Область доступа, для которой подписывается scope-токен.</summary>
+/// <param name="OwnerDid">DID владельца из сессии.</param>
+/// <param name="AllowedDocs">Допустимые адреса версий документов.</param>
+/// <param name="RequestId">Идентификатор запроса для jti.</param>
+public sealed record RagScopeRequest(string OwnerDid, string[] AllowedDocs, string RequestId);
+
+/// <summary>Метаданные документа для индексации.</summary>
+/// <param name="Address">Адрес версии.</param>
+/// <param name="DocId">Идентификатор документа.</param>
+/// <param name="Version">Версия.</param>
+/// <param name="Source">Имя файла.</param>
+/// <param name="Title">Заголовок.</param>
+/// <param name="Mime">MIME-тип.</param>
+/// <param name="Lang">Язык.</param>
+/// <param name="Sha256">SHA-256 содержимого.</param>
+public sealed record RagDocumentMeta(string Address, string DocId, int Version, string Source, string Title,
+    string Mime, string Lang, string Sha256);
+
+/// <summary>Ответ на постановку индексации.</summary>
+/// <param name="JobId">Идентификатор задания.</param>
+/// <param name="State">Состояние.</param>
+public sealed record RagIngestResult(string JobId, string State);
+
+/// <summary>Состояние задания индексации.</summary>
+/// <param name="Id">Идентификатор.</param>
+/// <param name="State">queued, running, done или error.</param>
+/// <param name="ChunksDone">Готово чанков.</param>
+/// <param name="ChunksTotal">Всего чанков.</param>
+/// <param name="Error">Ошибка.</param>
+public sealed record RagJobState(string Id, string State, int ChunksDone, int ChunksTotal, string? Error);
+
+/// <summary>Ссылка на версию документа в результате RAG.</summary>
+/// <param name="Id">Идентификатор документа.</param>
+/// <param name="Version">Версия.</param>
+public sealed record RagDocRef(string Id, int Version);
+
+/// <summary>Найденный фрагмент.</summary>
+/// <param name="ChunkId">Идентификатор чанка.</param>
+/// <param name="Doc">Документ.</param>
+/// <param name="Source">Источник.</param>
+/// <param name="Title">Заголовок.</param>
+/// <param name="Section">Раздел.</param>
+/// <param name="Page">Страница.</param>
+/// <param name="ContentHash">Хеш.</param>
+/// <param name="DenseScore">Dense-оценка.</param>
+/// <param name="RerankScore">Логит реранкера.</param>
+/// <param name="Text">Текст.</param>
+public sealed record RagHit(string ChunkId, RagDocRef Doc, string Source, string Title, string Section, int? Page,
+    string ContentHash, double? DenseScore, double? RerankScore, string Text);
+
+/// <summary>Ответ смыслового поиска.</summary>
+/// <param name="Hits">Фрагменты.</param>
+/// <param name="IndexVersion">Версия индекса.</param>
+/// <param name="RerankerUsed">Использован ли реранкер.</param>
+/// <param name="Warning">Предупреждение.</param>
+public sealed record RagSearchResult(IReadOnlyList<RagHit> Hits, string IndexVersion, bool RerankerUsed, string? Warning);
+
+/// <summary>Метаданные источника в потоке RAG.</summary>
+/// <param name="ChunkId">Идентификатор чанка.</param>
+/// <param name="Doc">Документ.</param>
+/// <param name="Source">Источник.</param>
+/// <param name="Title">Заголовок.</param>
+/// <param name="Section">Раздел.</param>
+/// <param name="Page">Страница.</param>
+/// <param name="RerankScore">Оценка реранкера.</param>
+public sealed record RagSource(string ChunkId, RagDocRef Doc, string Source, string Title, string Section, int? Page,
+    double? RerankScore);
+
+/// <summary>Цитата из ответа RAG.</summary>
+/// <param name="N">Номер ссылки.</param>
+/// <param name="ChunkId">Идентификатор чанка.</param>
+/// <param name="Doc">Документ.</param>
+/// <param name="Source">Источник.</param>
+/// <param name="Title">Заголовок.</param>
+/// <param name="Section">Раздел.</param>
+/// <param name="Page">Страница.</param>
+/// <param name="RerankScore">Оценка реранкера.</param>
+public sealed record RagCitation(int N, string ChunkId, RagDocRef Doc, string Source, string Title, string Section,
+    int? Page, double? RerankScore);
+
+/// <summary>Итог ответа RAG.</summary>
+/// <param name="Answer">Текст ответа.</param>
+/// <param name="Citations">Цитаты.</param>
+/// <param name="Mode">Режим.</param>
+/// <param name="Model">Модель.</param>
+/// <param name="IndexVersion">Версия индекса.</param>
+/// <param name="PromptVersion">Версия промпта.</param>
+public sealed record RagAnswer(string Answer, IReadOnlyList<RagCitation> Citations, string Mode, string Model,
+    string IndexVersion, string PromptVersion);
+
+/// <summary>Событие потока RAG.</summary>
+/// <param name="Type">sources, token, done или error.</param>
+/// <param name="Sources">Источники.</param>
+/// <param name="Text">Токен.</param>
+/// <param name="Answer">Итог.</param>
+/// <param name="Code">Код ошибки.</param>
+/// <param name="Message">Сообщение ошибки.</param>
+public sealed record RagEvent(string Type, IReadOnlyList<RagSource>? Sources = null, string? Text = null,
+    RagAnswer? Answer = null, string? Code = null, string? Message = null);
+
+/// <summary>Клиент внутреннего сервиса RAG.</summary>
+public interface IRagClient
+{
+    /// <summary>Ставит версию документа в очередь индексации.</summary>
+    Task<RagIngestResult> IngestAsync(RagScopeRequest scope, RagDocumentMeta doc, string relativePath, CancellationToken ct = default);
+    /// <summary>Читает состояние задания.</summary>
+    Task<RagJobState?> GetJobAsync(RagScopeRequest scope, string jobId, CancellationToken ct = default);
+    /// <summary>Удаляет версию документа из активного индекса.</summary>
+    Task<int> DeleteDocumentAsync(RagScopeRequest scope, string docId, int version, CancellationToken ct = default);
+    /// <summary>Выполняет гибридный поиск без генерации.</summary>
+    Task<RagSearchResult> SearchAsync(RagScopeRequest scope, string query, int topK, bool rerank, CancellationToken ct = default);
+    /// <summary>Выполняет запрос с цитатами и потоком событий.</summary>
+    IAsyncEnumerable<RagEvent> QueryAsync(RagScopeRequest scope, string question, string mode, int topK, CancellationToken ct = default);
+}
+
+/// <summary>Хранилище оригиналов документов в томе данных приложения.</summary>
+public interface IDocumentStorage
+{
+    /// <summary>Атомарно сохраняет оригинал по SHA-256 и возвращает относительный путь.</summary>
+    string Save(byte[] content, string sha256);
+    /// <summary>Проверяет наличие оригинала.</summary>
+    bool Exists(string relativePath);
+    /// <summary>Читает оригинал по относительному пути.</summary>
+    byte[]? Read(string relativePath);
+}
+
+/// <summary>Состояние индексации версии документа.</summary>
+/// <param name="Key">Адрес версии.</param>
+/// <param name="State">pending, queued, ingesting, indexed, stale, error или excluded.</param>
+/// <param name="JobId">Идентификатор задания RAG.</param>
+/// <param name="IndexVersion">Версия индекса.</param>
+/// <param name="Error">Ошибка.</param>
+/// <param name="Updated">Время обновления.</param>
+public sealed record DocumentIndexState(Address Key, string State, string? JobId, string? IndexVersion,
+    string? Error, DateTimeOffset Updated);
+
+/// <summary>Хранилище состояний индексации в geo.db.</summary>
+public interface IDocumentIndexStore
+{
+    /// <summary>Читает состояние версии.</summary>
+    DocumentIndexState? Get(string owner, Address key);
+    /// <summary>Сохраняет или обновляет состояние владельца.</summary>
+    void Save(string owner, DocumentIndexState state);
+}

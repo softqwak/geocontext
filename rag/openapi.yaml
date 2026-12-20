@@ -1,0 +1,351 @@
+openapi: 3.1.0
+info:
+  title: GeoContext RAG internal API
+  version: 1.0.0
+  description: >
+    Внутренний HTTP-контракт сервиса RAG. Сервис не публикует порт наружу и доступен только по внутренней сети.
+    Доступ ограничен короткоживущим подписанным scope-токеном (HMAC-SHA256).
+servers:
+  - url: http://rag:8000
+paths:
+  /v1/health:
+    get:
+      summary: Состояние зависимостей, очереди и режимов
+      responses:
+        "200":
+          description: Состояние сервиса
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /v1/ingest:
+    post:
+      summary: Поставить документ в очередь индексации
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IngestRequest" }
+      responses:
+        "202":
+          description: Задание создано
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IngestAccepted" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /v1/jobs/{job_id}:
+    get:
+      summary: Состояние задания индексации
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: Authorization
+          in: header
+          required: true
+          schema: { type: string, description: "Bearer <scope>" }
+      responses:
+        "200":
+          description: Состояние задания
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+  /v1/documents/{doc_id}/{version}:
+    delete:
+      summary: Удалить точки версии документа из активного индекса
+      parameters:
+        - name: doc_id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: version
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: Authorization
+          in: header
+          required: true
+          schema: { type: string, description: "Bearer <scope>" }
+      responses:
+        "200":
+          description: Удалено точек
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeleteResult" }
+        "401": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /v1/search:
+    post:
+      summary: Гибридный поиск и реранк без генерации
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SearchRequest" }
+      responses:
+        "200":
+          description: Найденные фрагменты
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SearchResponse" }
+        "401": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+        "504": { $ref: "#/components/responses/Error" }
+  /v1/query:
+    post:
+      summary: Ответ с цитатами (JSON или поток NDJSON)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/QueryRequest" }
+      responses:
+        "200":
+          description: Ответ или поток NDJSON
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/QueryResponse" }
+            application/x-ndjson:
+              schema: { $ref: "#/components/schemas/QueryEvent" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+        "504": { $ref: "#/components/responses/Error" }
+components:
+  responses:
+    Error:
+      description: Единообразная ошибка
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            request_id: { type: string }
+    ScopeToken:
+      type: object
+      description: >
+        Компактная строка base64url(payload).base64url(HMAC-SHA256). Полезная нагрузка ниже.
+        Отсутствие поля docs означает все документы владельца; пустой список — ни одного документа.
+      required: [iss, aud, owner, iat, exp, jti]
+      properties:
+        iss: { const: geocontext }
+        aud: { const: rag }
+        owner: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
+        docs:
+          type: array
+          items: { type: string, pattern: "^doc:[^/]+/[0-9]+$" }
+        iat: { type: integer }
+        exp: { type: integer }
+        jti: { type: string }
+    DocMeta:
+      type: object
+      required: [address, doc_id, version, source, title, mime, lang, sha256]
+      properties:
+        address: { type: string, pattern: "^doc:[^/]+/[0-9]+$" }
+        doc_id: { type: string }
+        version: { type: integer, minimum: 1 }
+        source: { type: string }
+        title: { type: string }
+        mime: { type: string }
+        lang: { type: string }
+        sha256: { type: string, pattern: "^(sha256:)?[0-9a-f]{64}$" }
+    IngestRequest:
+      type: object
+      required: [scope, doc, path]
+      properties:
+        scope: { type: string, description: Подписанный scope-токен }
+        doc: { $ref: "#/components/schemas/DocMeta" }
+        path: { type: string, description: Относительный путь внутри тома оригиналов }
+    IngestAccepted:
+      type: object
+      required: [job_id]
+      properties:
+        job_id: { type: string }
+        state: { type: string, enum: [queued] }
+    Job:
+      type: object
+      required: [id, state, chunks_done, chunks_total, error, updated_at]
+      properties:
+        id: { type: string }
+        state: { type: string, enum: [queued, running, done, error] }
+        chunks_done: { type: integer }
+        chunks_total: { type: integer }
+        error: { type: [string, "null"] }
+        updated_at: { type: number }
+    DeleteResult:
+      type: object
+      required: [deleted_points]
+      properties:
+        deleted_points: { type: integer }
+    Health:
+      type: object
+      required: [status, ollama, reranker, qdrant, queue, phase, modes]
+      properties:
+        status: { type: string }
+        ollama: { type: boolean }
+        reranker: { type: boolean }
+        qdrant: { type: boolean }
+        queue:
+          type: object
+          properties:
+            pending: { type: integer }
+            running: { type: integer }
+        phase: { type: string, enum: [idle, ingest, query] }
+        modes:
+          type: array
+          items: { type: string }
+        index_version: { type: string }
+    Filters:
+      type: object
+      properties:
+        lang: { type: [string, array], items: { type: string } }
+        source: { type: [string, array], items: { type: string } }
+        title: { type: [string, array], items: { type: string } }
+        mime: { type: [string, array], items: { type: string } }
+    SearchRequest:
+      type: object
+      required: [scope, query]
+      properties:
+        scope: { type: string }
+        query: { type: string }
+        filters: { $ref: "#/components/schemas/Filters" }
+        top_k: { type: integer, minimum: 1, maximum: 50, default: 6 }
+        rerank: { type: boolean, default: true }
+        mode: { type: string, enum: [fast, quality, russian], default: fast }
+    Hit:
+      type: object
+      required: [chunk_id, doc, source, title, section, page, content_hash, dense_score, rerank_score, text]
+      properties:
+        chunk_id: { type: string }
+        doc:
+          type: object
+          properties:
+            id: { type: string }
+            version: { type: integer }
+            address: { type: string }
+        source: { type: string }
+        title: { type: string }
+        section: { type: string }
+        page: { type: [integer, "null"] }
+        content_hash: { type: string }
+        dense_score: { type: [number, "null"] }
+        rerank_score: { type: [number, "null"] }
+        text: { type: string }
+    SearchResponse:
+      type: object
+      required: [hits, latency_ms, index_version]
+      properties:
+        hits:
+          type: array
+          items: { $ref: "#/components/schemas/Hit" }
+        latency_ms:
+          type: object
+          additionalProperties: { type: integer }
+        index_version: { type: string }
+        reranker_used: { type: boolean }
+        warning: { type: [string, "null"] }
+    QueryRequest:
+      type: object
+      required: [scope, question]
+      properties:
+        scope: { type: string }
+        question: { type: string }
+        mode: { type: string, enum: [fast, quality, russian], default: fast }
+        top_k: { type: integer, minimum: 1, maximum: 50, default: 6 }
+        filters: { $ref: "#/components/schemas/Filters" }
+        stream: { type: boolean, default: false }
+    Citation:
+      type: object
+      required: [n, chunk_id, doc, source, title, section, page, rerank_score]
+      properties:
+        n: { type: integer }
+        chunk_id: { type: string }
+        doc:
+          type: object
+          required: [id, version]
+          properties:
+            id: { type: string }
+            version: { type: integer }
+        source: { type: string }
+        title: { type: string }
+        section: { type: string }
+        page: { type: [integer, "null"] }
+        rerank_score: { type: [number, "null"] }
+    Usage:
+      type: object
+      properties:
+        prompt_tokens: { type: integer }
+        completion_tokens: { type: integer }
+    QueryResponse:
+      type: object
+      required: [answer, citations, mode, model, index_version, usage, latency_ms]
+      properties:
+        answer: { type: string }
+        citations:
+          type: array
+          items: { $ref: "#/components/schemas/Citation" }
+        mode: { type: string }
+        model: { type: string }
+        index_version: { type: string }
+        prompt_version: { type: string }
+        usage: { $ref: "#/components/schemas/Usage" }
+        latency_ms:
+          type: object
+          additionalProperties: { type: integer }
+    SourceMeta:
+      type: object
+      properties:
+        chunk_id: { type: string }
+        doc: { type: object }
+        source: { type: string }
+        title: { type: string }
+        section: { type: string }
+        page: { type: [integer, "null"] }
+        rerank_score: { type: [number, "null"] }
+    QueryEvent:
+      oneOf:
+        - type: object
+          required: [type, sources]
+          properties:
+            type: { const: sources }
+            sources: { type: array, items: { $ref: "#/components/schemas/SourceMeta" } }
+        - type: object
+          required: [type, text]
+          properties:
+            type: { const: token }
+            text: { type: string }
+        - type: object
+          required: [type, answer, citations, mode, model, index_version, usage, latency_ms]
+          properties:
+            type: { const: done }
+            answer: { type: string }
+            citations: { type: array, items: { $ref: "#/components/schemas/Citation" } }
+            mode: { type: string }
+            model: { type: string }
+            index_version: { type: string }
+            usage: { $ref: "#/components/schemas/Usage" }
+            latency_ms: { type: object, additionalProperties: { type: integer } }
+        - type: object
+          required: [type, code, message]
+          properties:
+            type: { const: error }
+            code: { type: string }
+            message: { type: string }

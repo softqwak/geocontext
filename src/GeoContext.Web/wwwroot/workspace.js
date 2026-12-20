@@ -407,6 +407,7 @@ function initializeContent() {
     applyCompact();
 
     if (find('.list')) initializeCatalog();
+    if (typeof window.initializeKnowledge === 'function') window.initializeKnowledge();
     if (find('#import')) find('#import').onchange = async event => {
         const input = event.target;
         const file = input.files[0];

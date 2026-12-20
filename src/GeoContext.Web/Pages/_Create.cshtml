@@ -9,7 +9,8 @@
         ? $"{row.Text} · версия {row.Key.Version} · {row.Key.Id.ToString()[..6]}" : row.Text;
     var names = new Dictionary<string, string> {
         ["data"]="Материал", ["problem"]="Задача", ["context"]="Контекст",
-        ["run"]="Запуск", ["group"]="Составное исследование", ["claim"]="Утверждение"
+        ["run"]="Запуск", ["group"]="Составное исследование", ["claim"]="Утверждение",
+        ["document"]="Документ"
     };
     var help = new Dictionary<string, (string Tip, string Sample)> {
         ["data"]=("Материал — отдельный источник, например план парка или расписание работ. Его можно включить в несколько контекстов. Укажите дату, единицы измерения и откуда взялись сведения.", "По плану парка дорожка идёт от 20 до 80 м."),
@@ -125,7 +126,7 @@
     }
     GeoContext.Revision[] Ordered(System.Collections.Generic.IEnumerable<GeoContext.Revision> source) =>
         source.OrderBy(x => x.Example ? 1 : 0).ThenByDescending(x => x.Created).ToArray();
-    GeoContext.Revision[] ContextCandidates() => Ordered(rows.Where(x => x.Kind is "data" or "context" or "claim"));
+    GeoContext.Revision[] ContextCandidates() => Ordered(rows.Where(x => x.Kind is "data" or "context" or "claim" or "document"));
     GeoContext.Revision[] ResultCandidates() => Ordered(rows.Where(x => x.ProducedBy != null));
     GeoContext.Revision[] KindCandidates(string kind) => Ordered(rows.Where(x => x.Kind == kind));
 }
@@ -270,6 +271,7 @@
                                         <select class="picker-kind" aria-label="Вид объекта">
                                             <option value="">Все виды</option>
                                             <option value="data">Материалы</option>
+                                            <option value="document">Документы</option>
                                             <option value="context">Контексты</option>
                                             <option value="claim">Утверждения</option>
                                         </select>

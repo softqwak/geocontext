@@ -35,7 +35,8 @@ internal static class ViewerEndpoints
                 ctx.Items["public"] = true;
                 ctx.Items["did"] = did;
             }
-            if (HttpMethods.IsPost(ctx.Request.Method) &&
+            if ((HttpMethods.IsPost(ctx.Request.Method) || HttpMethods.IsDelete(ctx.Request.Method) ||
+                 HttpMethods.IsPut(ctx.Request.Method) || HttpMethods.IsPatch(ctx.Request.Method)) &&
                 ctx.Request.Headers.Origin.ToString() != deployment.Origin)
             {
                 ctx.RequestServices.GetRequiredService<Journal>().Write(ctx, AuditEvent.WrongOrigin);

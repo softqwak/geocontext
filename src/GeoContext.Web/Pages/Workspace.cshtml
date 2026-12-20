@@ -1,6 +1,8 @@
 @page "/workspace/{catalog?}"
 @using GeoContext
 @inject ResearchService Research
+@inject KnowledgeService Knowledge
+@inject RagSettings RagSettings
 @{
     var area = RouteData.Values["catalog"]?.ToString() ?? "home";
     if (Request.Query.ContainsKey("id")) area = "record";
@@ -18,7 +20,8 @@
         ? r.Text : "Версия недоступна";
     var names = new Dictionary<string, string> {
         ["data"]="Материал", ["problem"]="Задача", ["context"]="Контекст",
-        ["run"]="Запуск", ["group"]="Составное исследование", ["claim"]="Утверждение"
+        ["run"]="Запуск", ["group"]="Составное исследование", ["claim"]="Утверждение",
+        ["document"]="Документ"
     };
     string TypeName(Revision row) => row.ProducedBy != null ? "Результат"
         : row.Execution != null ? "Элементарное исследование" : names[row.Kind];
@@ -49,6 +52,8 @@
         "example" => "Учебные примеры",
         "new" => editing != null ? "Редактирование · " + names[editing.Kind] : "Новое исследование",
         "research" => "Мои исследования",
+        "documents" => "Документы",
+        "knowledge" => "Смысловой поиск",
         _ => WorkspaceNavigation.Catalogs.GetValueOrDefault(area)
     };
     if (title == null) { Response.StatusCode = 404; return; }
@@ -125,6 +130,113 @@ else if (area == "new")
 {
     @await Html.PartialAsync("/Pages/_Create.cshtml", new CreateModel(rows, editing, editError))
 }
+else if (area == "documents")
+{
+    var documents = Knowledge.ListDocuments(user);
+    <section id="documents-page">
+        <strong>Библиотека документов @(RagSettings.Enabled ? "· смысловой поиск включён" : "· смысловой поиск выключен")</strong>
+        <p>Загрузите PDF, DOCX, HTML, TXT или MD. Оригинал сохраняется в томе данных, а индексация идёт в фоне. Документ можно включить в контекст как материал.</p>
+        <form id="document-upload" enctype="multipart/form-data">
+            <label>Файл<input type="file" name="file" required accept=".pdf,.docx,.html,.htm,.txt,.md,.markdown" /></label>
+            <label>Новая версия существующего документа
+                <select name="previous">
+                    <option value="">Новый документ</option>
+                    @foreach (var doc in documents)
+                    {
+                        <option value="@System.Text.Json.JsonSerializer.Serialize(doc.Revision.Key)">@doc.Revision.Text · версия @doc.Revision.Key.Version</option>
+                    }
+                </select>
+            </label>
+            <p>Допустимый размер — до @(Math.Round(RagSettings.MaxUploadBytes / 1024.0 / 1024.0)) МБ.</p>
+            <button>Загрузить документ</button>
+            <p class="doc-status" role="status"></p>
+        </form>
+        <div class="document-list">
+            @foreach (var doc in documents)
+            {
+                var state = doc.State?.State ?? "pending";
+                var active = state is "queued" or "ingesting";
+                <article class="document-card" data-id="@doc.Revision.Key.Id" data-version="@doc.Revision.Key.Version"
+                         data-state="@state" data-active="@(active ? "true" : "false")">
+                    <header>
+                        <a href="/workspace?id=@doc.Revision.Key.Id&version=@doc.Revision.Key.Version">@doc.Revision.Text</a>
+                        <small>версия @doc.Revision.Key.Version · @(doc.Revision.Document?.Mime) · @(doc.Revision.Document?.Size) байт</small>
+                    </header>
+                    <p class="doc-state">Состояние индексации: <b>@state</b>@(string.IsNullOrEmpty(doc.State?.Error) ? "" : " — " + doc.State!.Error)</p>
+                    <nav>
+                        <a href="/api/documents/@doc.Revision.Key.Id/@doc.Revision.Key.Version/content" target="_blank" rel="noopener">Оригинал ↗</a>
+                        <button type="button" class="doc-reindex">Повторить индексацию</button>
+                        <button type="button" class="doc-exclude">Исключить из поиска</button>
+                    </nav>
+                </article>
+            }
+            @if (documents.Length == 0)
+            {
+                <p>Документов пока нет.</p>
+            }
+        </div>
+    </section>
+}
+else if (area == "knowledge")
+{
+    var contexts = rows.Where(r => r.Kind == Kind.Context).Reverse().ToArray();
+    var problems = rows.Where(r => r.Kind == Kind.Problem).Reverse().ToArray();
+    <section id="knowledge-page">
+        <strong>Смысловой поиск по документам @(RagSettings.Enabled ? "" : "· RAG выключен")</strong>
+        <p>Поиск идёт только по документам выбранного контекста (с учётом вложенных контекстов). Прежний поиск по объектам остаётся доступен в разделе «Поиск».</p>
+        <form id="semantic-search">
+            <label>Контекст
+                <select name="context">
+                    <option value="">Все мои документы</option>
+                    @foreach (var context in contexts)
+                    {
+                        <option value="@System.Text.Json.JsonSerializer.Serialize(context.Key)">@context.Text</option>
+                    }
+                </select>
+            </label>
+            <label>Запрос<input name="query" type="search" required placeholder="Например, обязанности дежурного" /></label>
+            <button>Найти фрагменты</button>
+            <p class="knowledge-status" role="status"></p>
+        </form>
+        <div id="search-results" class="fragments"></div>
+
+        <h2>Вопрос по документам</h2>
+        <p>Ответ сохраняется как результат исследования с цитатами. Его можно включить в контекст или сделать основанием утверждения.</p>
+        <form id="rag-run">
+            <label>Задача
+                <select name="problem" required>
+                    <option value="">Выберите задачу</option>
+                    @foreach (var problem in problems)
+                    {
+                        <option value="@System.Text.Json.JsonSerializer.Serialize(problem.Key)">@problem.Text</option>
+                    }
+                </select>
+            </label>
+            <label>Контекст
+                <select name="context" required>
+                    <option value="">Выберите контекст</option>
+                    @foreach (var context in contexts)
+                    {
+                        <option value="@System.Text.Json.JsonSerializer.Serialize(context.Key)">@context.Text</option>
+                    }
+                </select>
+            </label>
+            <label>Режим
+                <select name="mode">
+                    <option value="fast">Быстрый</option>
+                    <option value="quality">Качественный</option>
+                    <option value="russian">Русский</option>
+                </select>
+            </label>
+            <button>Получить ответ с цитатами</button>
+            <p class="knowledge-status" role="status"></p>
+        </form>
+        <div id="run-sources" class="fragments"></div>
+        <div id="run-answer" class="answer"></div>
+        <div id="run-citations" class="citations"></div>
+        <div id="run-links"></div>
+    </section>
+}
 else if (area == "record")
 {
     if (Guid.TryParse(Request.Query["id"], out var id) && int.TryParse(Request.Query["version"], out var v)
@@ -153,6 +265,31 @@ else if (area == "record")
             @if (item.Kind == Kind.Group)
             {
                 <p class="note">Эта работа объединяет другие исследования. У неё нет собственного запуска. Откройте дочернюю работу, чтобы увидеть метод и результат.</p>
+            }
+            @if (item.Document is DocumentInfo docInfo)
+            {
+                <p>Документ · @docInfo.Mime · @docInfo.Size байт · SHA-256 @docInfo.Sha256[..12]… · @docInfo.Origin</p>
+                <p><a href="/api/documents/@item.Key.Id/@item.Key.Version/content" target="_blank" rel="noopener">Открыть оригинал ↗</a></p>
+            }
+            @if (item.Citations.Length > 0)
+            {
+                <section class="citations">
+                    <strong>Цитаты</strong>
+                    <ol>
+                        @foreach (var citation in item.Citations)
+                        {
+                            var docGuid = Guid.TryParse(citation.DocId.StartsWith("doc:") ? citation.DocId[4..] : citation.DocId, out var parsedDoc) ? parsedDoc : Guid.Empty;
+                            if (index.TryGetValue(new Address(docGuid, citation.DocVersion), out var cited))
+                            {
+                                <li>[<a href="@UrlFor(new Address(docGuid, citation.DocVersion))">@citation.N</a>] @cited.Text · @citation.Section · стр. @citation.Page</li>
+                            }
+                            else
+                            {
+                                <li>[@citation.N] @citation.Title · @citation.Section · стр. @citation.Page (версия @citation.DocVersion)</li>
+                            }
+                        }
+                    </ol>
+                </section>
             }
             @if (outgoing.Length > 0)
             {

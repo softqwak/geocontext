@@ -52,6 +52,10 @@
   href: docs/adr/0011-interface-shell.md
 - name: Выбор версий и редактирование
   href: docs/adr/0012-version-pickers.md
+- name: Реализация RAG на .NET
+  href: docs/adr/0013-rag-dotnet-implementation.md
+- name: Приватный доступ через Tailscale
+  href: docs/adr/0014-private-tailscale.md
 - name: Безопасность
   href: SECURITY.md
 - name: HTTP

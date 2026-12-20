@@ -1,0 +1,63 @@
+using System.Text.Json;
+using GeoContext;
+
+internal static class RagEndpoints
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    internal static void MapRag(this WebApplication app, string cookie)
+    {
+        var group = app.MapGroup("/api/rag");
+        group.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            var db = http.RequestServices.GetRequiredService<Store>();
+            var ticket = db.Read(http.Request.Cookies[cookie], DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            if (ticket == null) return Results.Unauthorized();
+            http.Items["user"] = ticket;
+            return await next(context);
+        });
+        static Ticket Owner(HttpContext http) => (Ticket)http.Items["user"]!;
+
+        group.MapPost("/search", (RagSearchProposal proposal, HttpContext http, KnowledgeService service) =>
+        {
+            try { return Results.Ok(service.Search(Owner(http), proposal)); }
+            catch (KnowledgeException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }
+        });
+
+        group.MapPost("/runs", async (RagRunProposal proposal, HttpContext http, KnowledgeService service) =>
+        {
+            http.Response.ContentType = "application/x-ndjson; charset=utf-8";
+            http.Response.Headers.CacheControl = "no-store";
+            async Task Emit(KnowledgeEvent item)
+            {
+                object payload = item.Type switch
+                {
+                    "sources" => new { type = "sources", sources = item.Sources },
+                    "token" => new { type = "token", text = item.Text },
+                    "done" => new { type = "done", run = item.Run, result = item.Result, citations = item.Citations },
+                    _ => (object)new { type = "error", run = item.Run, code = item.Code, message = item.Message }
+                };
+                await http.Response.WriteAsync(JsonSerializer.Serialize(payload, Json) + "\n", http.RequestAborted);
+                await http.Response.Body.FlushAsync(http.RequestAborted);
+            }
+            try
+            {
+                await service.RunAsync(Owner(http), proposal, Emit, http.RequestAborted);
+            }
+            catch (KnowledgeException e) when (!http.Response.HasStarted)
+            {
+                http.Response.ContentType = "application/json; charset=utf-8";
+                http.Response.StatusCode = e.Status;
+                await http.Response.WriteAsync(JsonSerializer.Serialize(new { error = e.Message }, Json));
+            }
+            catch (OperationCanceledException)
+            {
+                // Разрыв соединения уже обработан сервисом как сбой запуска без результата.
+            }
+        });
+    }
+}
