@@ -6,7 +6,7 @@
   }],
   "build": {
     "content": [
-      {"files": ["*.md", "toc.yml", "docs/*.md", "docs/adr/*.md", "api/**.yml"]}
+      {"files": ["*.md", "toc.yml", "docs/*.md", "docs/adr/*.md", "docs/rag/*.md", "api/**.yml"]}
     ],
     "dest": "site",
     "template": ["default", "modern"],

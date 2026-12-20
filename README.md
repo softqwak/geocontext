@@ -6,7 +6,7 @@
 
 **Перед обновлением** сохраните копию томов. Приложение добавит в geo.db таблицу версий и сохранит прежние записи. [Схему SQLite 3](docs/adr/0006-local-research.md) старый исполняемый файл открыть не сможет.
 
-[Концепция](CONCEPT.md) · [Архитектура](ARCHITECTURE.md) · [Участие](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [Изменения](CHANGELOG.md)
+[Концепция](CONCEPT.md) · [Архитектура](ARCHITECTURE.md) · [RAG (проект)](docs/rag/README.md) · [Участие](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [Изменения](CHANGELOG.md)
 
 Собственный код распространяется по MIT. Copyright (c) 2026 Valentin Kuzichev Cybercore. [Сторонние компоненты](THIRD-PARTY-NOTICES.md) сохраняют свои условия.
 
@@ -55,10 +55,10 @@
 
 Нужны Docker Desktop с Linux-контейнерами и Compose, PowerShell и свободные локальные порты 80 и 443. Для первого скачивания образов и сборки потребуется сеть. Для двух тестовых агентов разместите исходники cybercore-agent (проверена ревизия 06fa010) рядом с GeoContext. При подключении существующего внешнего агента пропустите установку cybercore-agents.
 
-Скопируйте шаблоны один раз в **отсутствующие** соседние каталоги. Последующие обновления каждого узла выполняйте отдельно в его собственной папке.
+Скопируйте шаблоны один раз в **отсутствующие** соседние каталоги. Исходная конфигурация локального шлюза лежит в `gateway/`; изменения вносите туда и переносите в рабочую копию `../cybercore-gateway`. Последующие обновления каждого узла выполняйте отдельно в его собственной папке.
 
 ```powershell
-Copy-Item deploy/standalone/cybercore-gateway .. -Recurse
+Copy-Item gateway ../cybercore-gateway -Recurse
 Copy-Item deploy/standalone/cybercore-agents .. -Recurse
 & { Push-Location ../cybercore-gateway; try { ./start.ps1 -Initialize } finally { Pop-Location } }
 & { Push-Location ../cybercore-agents; try { ./start.ps1 -Initialize } finally { Pop-Location } }

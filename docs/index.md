@@ -9,5 +9,6 @@
 - [Хранение версий и обновление базы](docs/adr/0006-local-research.md)
 - [Устройство узла](ARCHITECTURE.md)
 - [HTTP API входа и исследований](docs/http.md)
+- [RAG (проект): архитектура и план](docs/rag/README.md)
 - [Справочник .NET](api/GeoContext.yml)
 - [Планы развития](ROADMAP.md)

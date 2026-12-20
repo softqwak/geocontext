@@ -34,10 +34,24 @@
   href: docs/adr/0003-research.md
 - name: Двунаправленные связи объектов
   href: docs/adr/0004-links.md
+- name: RAG (проект)
+  href: docs/rag/README.md
+- name: Архитектура RAG
+  href: docs/rag/architecture.md
+- name: Разработка RAG
+  href: docs/rag/development.md
+- name: Этапы RAG
+  href: docs/rag/roadmap.md
+- name: RAG как внутренний сервис
+  href: docs/adr/0008-rag-service.md
+- name: Документы и RAG-запуски
+  href: docs/adr/0009-documents-and-rag-runs.md
+- name: Шлюз и фильтрация трафика
+  href: docs/adr/0010-rag-edge.md
 - name: Адаптивная оболочка интерфейса
-  href: docs/adr/0008-interface-shell.md
+  href: docs/adr/0011-interface-shell.md
 - name: Выбор версий и редактирование
-  href: docs/adr/0009-version-pickers.md
+  href: docs/adr/0012-version-pickers.md
 - name: Безопасность
   href: SECURITY.md
 - name: HTTP
