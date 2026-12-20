@@ -30,7 +30,7 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
         Database.EnsureCreated();
         using var tx = Database.BeginTransaction();
         var version = Database.SqlQueryRaw<int>("PRAGMA user_version").AsEnumerable().Single();
-        if (version > 3) throw new InvalidOperationException("Unsupported session schema");
+        if (version > 4) throw new InvalidOperationException("Unsupported session schema");
         if (version < 2)
         {
             Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_Tickets_Expires ON Tickets(Expires)");
@@ -46,6 +46,16 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
                     Body TEXT NOT NULL, PRIMARY KEY(Owner, ObjectId, Version))
                 """);
             Database.ExecuteSqlRaw("PRAGMA user_version=3");
+        }
+        if (version < 4)
+        {
+            Database.ExecuteSqlRaw("""
+                CREATE TABLE IF NOT EXISTS DocumentIndex(
+                    Owner TEXT NOT NULL, ObjectId TEXT NOT NULL, Version INTEGER NOT NULL,
+                    State TEXT NOT NULL, JobId TEXT NULL, IndexVersion TEXT NULL, Error TEXT NULL,
+                    Updated TEXT NOT NULL, PRIMARY KEY(Owner, ObjectId, Version))
+                """);
+            Database.ExecuteSqlRaw("PRAGMA user_version=4");
         }
         tx.Commit();
     }

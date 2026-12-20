@@ -8,6 +8,8 @@ internal static class WorkspaceNavigation
         ["data"] = "Материалы",
         ["run"] = "Запуски",
         ["results"] = "Результаты",
-        ["claim"] = "Утверждения"
+        ["claim"] = "Утверждения",
+        ["documents"] = "Документы",
+        ["knowledge"] = "Смысловой поиск"
     };
 }

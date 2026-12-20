@@ -6,7 +6,8 @@
         ? $"{row.Text} · версия {row.Key.Version} · {row.Key.Id.ToString()[..6]}" : row.Text;
     var names = new Dictionary<string, string> {
         ["data"]="Материал", ["problem"]="Задача", ["context"]="Контекст",
-        ["run"]="Запуск", ["group"]="Составное исследование", ["claim"]="Утверждение"
+        ["run"]="Запуск", ["group"]="Составное исследование", ["claim"]="Утверждение",
+        ["document"]="Документ"
     };
     var help = new Dictionary<string, (string Tip, string Sample)> {
         ["data"]=("Материал — отдельный источник, например план парка или расписание работ. Его можно включить в несколько контекстов. Укажите дату, единицы измерения и откуда взялись сведения.", "По плану парка дорожка идёт от 20 до 80 м."),
@@ -65,7 +66,7 @@
                 <input type="search" class="narrow" aria-label="Фильтр доступных версий" placeholder="Найти версию по тексту" />
                 <fieldset>
                     <legend>@(kind == "claim" ? "Отметьте хотя бы один результат" : "Материалы и вложенные контексты")</legend>
-                    @foreach (var row in rows.Where(x => kind == "claim" ? x.ProducedBy != null : x.Kind is "data" or "context" or "claim"))
+                    @foreach (var row in rows.Where(x => kind == "claim" ? x.ProducedBy != null : x.Kind is "data" or "context" or "claim" or "document"))
                     {
                         <label><input type="checkbox" name="links" value="@System.Text.Json.JsonSerializer.Serialize(row.Key)" />@Label(row)</label>
                     }

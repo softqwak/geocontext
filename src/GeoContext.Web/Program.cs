@@ -28,6 +28,22 @@ builder.Services.AddDbContext<AuditStore>(o => o.UseSqlite($"Data Source={Path.C
 builder.Services.AddScoped<Journal>();
 builder.Services.AddScoped<IResearchStore, ResearchStore>();
 builder.Services.AddScoped<ResearchService>();
+var ragSettings = new RagSettings
+{
+    Enabled = bool.TryParse(builder.Configuration["Rag:Enabled"], out var ragEnabled) && ragEnabled,
+    BaseUrl = builder.Configuration["Rag:BaseUrl"] ?? "http://rag:8000",
+    SecretFile = builder.Configuration["Rag:SecretFile"] ?? "",
+    TokenTtlSeconds = int.TryParse(builder.Configuration["Rag:TokenTtlSeconds"], out var ttl) ? ttl : 60,
+    MaxUploadBytes = long.TryParse(builder.Configuration["Rag:MaxUploadBytes"], out var maxUpload)
+        ? maxUpload : 25 * 1024 * 1024,
+    RequestTimeoutSeconds = int.TryParse(builder.Configuration["Rag:RequestTimeoutSeconds"], out var timeout)
+        ? timeout : 150
+};
+builder.Services.AddSingleton(ragSettings);
+builder.Services.AddSingleton<IRagClient, HttpRagClient>();
+builder.Services.AddSingleton<IDocumentStorage>(_ => new DocumentFileStorage(storage.Data));
+builder.Services.AddScoped<IDocumentIndexStore, DocumentIndexStore>();
+builder.Services.AddScoped<KnowledgeService>();
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(o =>
 {
@@ -50,4 +66,6 @@ app.Lifetime.ApplicationStarted.Register(() => log.LogInformation(1000, "Started
 app.Lifetime.ApplicationStopping.Register(() => log.LogInformation(1001, "Stopping {Version} {CorrelationId}", Journal.Version, Guid.NewGuid()));
 app.Use(Journal.Observe);
 app.MapViewer(did, deployment);
+app.MapDocuments("__Host-geo");
+app.MapRag("__Host-geo");
 app.Run();

@@ -237,3 +237,14 @@ html[data-size=small]{font-size:87.5%}
 }
 
 .account [hidden],.list [hidden]{display:none}
+
+/* Документы, смысловой поиск и цитаты RAG */
+#documents-page form, #knowledge-page form { display: grid; gap: .6rem; margin: 1rem 0; max-width: 46rem; }
+#documents-page form label, #knowledge-page form label { display: grid; gap: .25rem; }
+.document-list { display: grid; gap: .75rem; }
+.document-card, .fragment { border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: .6rem; padding: .75rem 1rem; }
+.document-card header, .fragment header { display: grid; gap: .2rem; margin-bottom: .4rem; }
+.document-card nav { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
+.fragment mark { background: color-mix(in srgb, #f5c400 55%, transparent); color: inherit; padding: 0 .1em; }
+.answer { white-space: pre-wrap; margin: 1rem 0; padding: .75rem 1rem; border-left: 3px solid currentColor; }
+.citations p { margin: .25rem 0; }

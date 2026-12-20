@@ -144,6 +144,7 @@ function initializeContent() {
         field.form.addEventListener('reset', () => setTimeout(() => field.oninput(), 0));
     }
     if (find('.list')) initializeCatalog();
+    if (typeof window.initializeKnowledge === 'function') window.initializeKnowledge();
     if (find('#import')) find('#import').onchange = async event => {
         const input = event.target;
         const file = input.files[0];
