@@ -11,8 +11,9 @@ class RagDeploy(unittest.TestCase):
         caddy = (ROOT / "gateway/Caddyfile").read_text(encoding="utf-8")
         self.assertNotIn("rag:8000", caddy)
         self.assertNotIn("qdrant:", caddy)
-        self.assertNotIn("11434", caddy)
-        self.assertNotIn("8081", caddy)
+        # Проверяем порты как отдельные числа: loopback-порт Tailscale 18081 не является 8081.
+        self.assertNotRegex(caddy, r"(?<!\d)11434(?!\d)")
+        self.assertNotRegex(caddy, r"(?<!\d)8081(?!\d)")
         self.assertIn("docs.geocontext.localhost", caddy)
         self.assertIn("geocontext.localhost", caddy)
         self.assertIn("agent1.localhost", caddy)

@@ -29,35 +29,15 @@
     header_up -X-Forwarded-For
     header_up -X-Forwarded-Host
     header_up -X-Forwarded-Proto
+    # За шлюзом приложение и агенты всегда видны как HTTPS: локально TLS завершает Caddy,
+    # для приватного контура TLS завершает Tailscale Serve и передаёт запрос по loopback.
+    header_up X-Forwarded-Proto https
     header_up X-Request-ID {http.request.uuid}
     header_down X-Request-ID {http.request.uuid}
 }
 
-docs.geocontext.localhost {
-    tls internal
-    log {
-        output stdout
-        format json
-    }
-    import edge
-    route {
-        reverse_proxy docs:8080 {
-            import upstream
-            transport http {
-                read_timeout 60s
-                response_header_timeout 60s
-            }
-        }
-    }
-}
-
-geocontext.localhost {
-    tls internal
-    log {
-        output stdout
-        format json
-    }
-    import edge
+# Маршруты приложения: одинаковы для локального имени и приватного адреса Tailscale.
+(app) {
     route {
         # Загрузка документов: отдельный лимит тела, остальные API — 16 КиБ.
         @documents path /api/documents /api/documents/*
@@ -111,6 +91,34 @@ geocontext.localhost {
     }
 }
 
+docs.geocontext.localhost {
+    tls internal
+    log {
+        output stdout
+        format json
+    }
+    import edge
+    route {
+        reverse_proxy docs:8080 {
+            import upstream
+            transport http {
+                read_timeout 60s
+                response_header_timeout 60s
+            }
+        }
+    }
+}
+
+geocontext.localhost {
+    tls internal
+    log {
+        output stdout
+        format json
+    }
+    import edge
+    import app
+}
+
 agent1.localhost {
     tls internal
     log {
@@ -127,6 +135,43 @@ agent1.localhost {
 
 agent2.localhost {
     tls internal
+    log {
+        output stdout
+        format json
+    }
+    import edge
+    route {
+        reverse_proxy agent-2:8080 {
+            import upstream
+        }
+    }
+}
+
+# Приватный контур Tailscale Serve. Слушают только loopback-порты 127.0.0.1:18080-18082
+# (проброшены в compose), TLS завершает Tailscale; наружу в интернет не публикуются.
+:18080 {
+    log {
+        output stdout
+        format json
+    }
+    import edge
+    import app
+}
+
+:18081 {
+    log {
+        output stdout
+        format json
+    }
+    import edge
+    route {
+        reverse_proxy agent-1:8080 {
+            import upstream
+        }
+    }
+}
+
+:18082 {
     log {
         output stdout
         format json

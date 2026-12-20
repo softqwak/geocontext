@@ -31,7 +31,7 @@ services:
       dockerfile: ../cybercore-agents/Agent.Dockerfile
     environment:
       <<: *env
-      BaseUrl: https://agent1.localhost
+      BaseUrl: ${AGENT1_BASE_URL:-https://agent1.localhost}
       CYBERCORE_AGENT_NAME: Geo One
     volumes: [first:/app/data]
     secrets:
@@ -41,7 +41,7 @@ services:
     <<: *agent
     environment:
       <<: *env
-      BaseUrl: https://agent2.localhost
+      BaseUrl: ${AGENT2_BASE_URL:-https://agent2.localhost}
       CYBERCORE_AGENT_NAME: Geo Two
     volumes: [second:/app/data]
     secrets:

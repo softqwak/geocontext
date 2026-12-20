@@ -7,6 +7,7 @@
 - `rag` и `qdrant` не публикуют порты на хост и подключены только к внутренней сети `cybercore-rag-net`;
 - `geocontext` входит в `cybercore-apps-net` и `cybercore-rag-net`, обращается к RAG по `http://rag:8000`;
 - шлюз Caddy не имеет маршрутов к `rag`, Qdrant, Ollama и реранкеру;
+- `rag-relay` (Caddy, файл `relay.Caddyfile`) входит в `cybercore-rag-net` и отдельную сеть `cybercore-rag-egress` и пропускает только фиксированные пути к Ollama (`/api/embed`, `/api/chat`, `/api/tags`) и реранкеру (`/rerank`, `/v1/rerank`, `/health`); RAG обращается к нему как `http://rag-relay:11434` и `http://rag-relay:8081`;
 - том оригиналов `database` монтируется в `rag` только для чтения как `/originals` (оригиналы лежат в `/originals/documents/<sha256>`);
 - секрет scope-токена передаётся файлом (bind-mount `/run/secrets/rag_scope_secret`), в репозитории только `scope_secret.example`.
 
@@ -34,14 +35,13 @@ docker compose --profile rag up -d --build --wait geocontext rag qdrant
 ## Связка с нативными Ollama и реранкером
 
 Ollama (`127.0.0.1:11434`) и реранкер `llama-server` (`127.0.0.1:8081`) слушают только loopback.
-Выбранный вариант — **host-relay**: небольшой relay на интерфейсе, видимом Docker, проксирует
-только два эндпоинта на loopback, правило брандмауэра Windows разрешает входящие только из подсети
-Docker. Ollama и реранкер остаются на `127.0.0.1`, из локальной сети порты недоступны.
-Конфигурация контейнера ожидает их как `host.docker.internal:11434` и `host.docker.internal:8081`.
-
-Скрипт-заготовка relay и правило брандмауэра: `scripts/rag/30-host-relay.ps1` (запуск от администратора
-для правила брандмауэра). **На этом ПК сетевой путь контейнер → Ollama/реранкер в рамках текущей
-сессии не проверялся** (Docker и Ollama не запущены); до проверки используйте нативный режим разработки:
+Контейнер `rag-relay` (профиль `rag`) проксирует к ним только фиксированные пути и подставляет
+`Host: 127.0.0.1:11434` для Ollama. На Docker Desktop это обходит недоступность хоста из
+внутренней сети `cybercore-rag-net` без открытия портов Ollama в локальную сеть; сам RAG остаётся
+только во внутренней сети. Адреса upstream можно переопределить переменными
+`RAG_OLLAMA_UPSTREAM` и `RAG_RERANKER_UPSTREAM` (по умолчанию `host.docker.internal:11434` и
+`:8081`). Скрипт-заготовка `scripts/rag/30-host-relay.ps1` для relay на хосте не нужен, если
+используется контейнер `rag-relay`. Нативный режим разработки:
 
 - RAG: `dotnet run --project rag/GeoContext.Rag -- --config rag/rag.config.example.json` с `providers.mode=fake` или `real` и loopback-адресами Ollama/Qdrant;
 - Qdrant для разработки: `scripts/rag/20-qdrant-start.ps1` (порт только `127.0.0.1:6333`);

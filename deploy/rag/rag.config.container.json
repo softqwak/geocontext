@@ -18,14 +18,14 @@
     "mode": "real"
   },
   "ollama": {
-    "url": "http://host.docker.internal:11434",
+    "url": "http://rag-relay:11434",
     "embed_model": "bge-m3",
     "embed_dim": 1024,
     "embed_batch_size": 16,
     "keep_alive": "2m"
   },
   "reranker": {
-    "url": "http://host.docker.internal:8081",
+    "url": "http://rag-relay:8081",
     "model": "bge-reranker-v2-m3",
     "timeout_sec": 30,
     "score_threshold": -1.0,

@@ -17,12 +17,19 @@ x-rag-health: &rag-health
 services:
   geocontext:
     logging: *logs
+    restart: unless-stopped
     build: .
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       Logging__LogLevel__Default: Warning
-      AllowedHosts: "geocontext.localhost;localhost"
+      AllowedHosts: "${GEO_ALLOWED_HOSTS:-geocontext.localhost;localhost}"
+      LocalOrigin: "${GEO_LOCAL_ORIGIN:-https://geocontext.localhost}"
+      PrivateNetwork: "${GEO_PRIVATE_NETWORK:-false}"
+      LocalAgents__0__Name: "${GEO_AGENT1_NAME:-Север}"
+      LocalAgents__0__Url: "${GEO_AGENT1_URL:-https://agent1.localhost}"
+      LocalAgents__1__Name: "${GEO_AGENT2_NAME:-Вега}"
+      LocalAgents__1__Url: "${GEO_AGENT2_URL:-https://agent2.localhost}"
       Rag__Enabled: "${RAG_ENABLED:-false}"
       Rag__BaseUrl: "http://rag:8000"
       Rag__SecretFile: "/run/secrets/rag_scope_secret"
@@ -36,6 +43,7 @@ services:
   rag:
     profiles: [rag]
     logging: *logs
+    restart: unless-stopped
     build:
       context: .
       dockerfile: rag/Dockerfile
@@ -48,12 +56,27 @@ services:
       - ./deploy/rag/rag.config.container.json:/etc/geocontext-rag/config.json:ro
       - ${RAG_SCOPE_SECRET_FILE:-./deploy/rag/scope_secret.example}:/run/secrets/rag_scope_secret:ro
     networks: [rag]
-    depends_on: [qdrant]
-    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on: [qdrant, rag-relay]
     healthcheck: *rag-health
+  # Узкий канал к нативным Ollama (127.0.0.1:11434) и реранкеру (127.0.0.1:8081):
+  # RAG остаётся только во внутренней сети, relay пропускает лишь известные пути.
+  rag-relay:
+    profiles: [rag]
+    logging: *logs
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    command: ["caddy", "run", "--config", "/etc/caddy/relay.Caddyfile", "--adapter", "caddyfile"]
+    environment:
+      OLLAMA_UPSTREAM: "${RAG_OLLAMA_UPSTREAM:-host.docker.internal:11434}"
+      RERANKER_UPSTREAM: "${RAG_RERANKER_UPSTREAM:-host.docker.internal:8081}"
+    volumes:
+      - ./deploy/rag/relay.Caddyfile:/etc/caddy/relay.Caddyfile:ro
+    networks: [rag, rag-egress]
+    extra_hosts: ["host.docker.internal:host-gateway"]
   qdrant:
     profiles: [rag]
     logging: *logs
+    restart: unless-stopped
     image: qdrant/qdrant:v1.20.4
     mem_limit: 3g
     environment:
@@ -91,3 +114,6 @@ networks:
   rag:
     internal: true
     name: cybercore-rag-net
+  # Сеть только для relay, которому нужен доступ к Ollama и реранкеру на хосте.
+  rag-egress:
+    name: cybercore-rag-egress

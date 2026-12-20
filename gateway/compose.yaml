@@ -10,7 +10,13 @@ services:
     restart: unless-stopped
     networks: [agents, apps]
     image: caddy:2.10-alpine
-    ports: ["127.0.0.1:80:80", "127.0.0.1:443:443"]
+    ports:
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+      # Приватный контур Tailscale Serve (только loopback, см. gateway/README.md).
+      - "127.0.0.1:18080:18080"
+      - "127.0.0.1:18081:18081"
+      - "127.0.0.1:18082:18082"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - tls:/data

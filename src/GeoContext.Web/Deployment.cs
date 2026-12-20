@@ -16,7 +16,7 @@ internal sealed record Deployment(bool Public, string Origin, IReadOnlyList<Loca
         if (mode == "Local" && auth is null or "LocalTest" && origin is null or local)
         {
             var effective = config["LocalOrigin"] ?? local;
-            if (!IsLocalOrigin(effective))
+            if (!IsLocalOrigin(effective) && !IsPrivateNetworkOrigin(effective, config))
                 throw new InvalidOperationException("Недопустимый локальный адрес.");
             return new(false, effective, ReadAgents(config));
         }
@@ -39,6 +39,20 @@ internal sealed record Deployment(bool Public, string Origin, IReadOnlyList<Loca
             !(uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
               uri.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase) ||
               IPAddress.TryParse(uri.Host, out var ip) && IPAddress.IsLoopback(ip)))
+            return false;
+        return string.Equals(value, uri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Частная наложенная сеть (например, Tailscale): адрес доступен только устройствам владельца.
+    // Включается явно, чтобы локальный вход версии 1 нельзя было случайно открыть в интернет.
+    private static bool IsPrivateNetworkOrigin(string value, IConfiguration config)
+    {
+        if (!bool.TryParse(config["PrivateNetwork"], out var enabled) || !enabled)
+            return false;
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo != "" ||
+            uri.PathAndQuery != "/" || uri.Fragment != "" || uri.IsUnc ||
+            IPAddress.TryParse(uri.Host, out _))
             return false;
         return string.Equals(value, uri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
     }

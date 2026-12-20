@@ -16,18 +16,24 @@ def config(directory):
 class Isolation(unittest.TestCase):
     def test_application_does_not_manage_agents(self):
         model = config(ROOT)
-        self.assertEqual(set(model["services"]), {"geocontext", "rag", "qdrant", "docs", "tests"})
+        self.assertEqual(set(model["services"]), {"geocontext", "rag", "qdrant", "docs", "tests", "rag-relay"})
         self.assertEqual(set(model["volumes"]), {"database", "audit", "keys", "rag-data", "rag-qdrant-data"})
         self.assertFalse(model.get("secrets"))
         self.assertEqual(model["networks"]["default"]["name"], "cybercore-apps-net")
         self.assertEqual(model["networks"]["rag"]["name"], "cybercore-rag-net")
         self.assertTrue(model["networks"]["rag"]["internal"])
+        self.assertEqual(model["networks"]["rag-egress"]["name"], "cybercore-rag-egress")
+        self.assertFalse(model["networks"]["rag-egress"].get("internal"))
         self.assertEqual(model["services"]["rag"]["profiles"], ["rag"])
         self.assertEqual(model["services"]["qdrant"]["profiles"], ["rag"])
         for name in ("rag", "qdrant"):
             service = model["services"][name]
             self.assertFalse(service.get("ports"))
             self.assertEqual(set(service["networks"]), {"rag"})
+        relay = model["services"]["rag-relay"]
+        self.assertEqual(relay["profiles"], ["rag"])
+        self.assertFalse(relay.get("ports"))
+        self.assertEqual(set(relay["networks"]), {"rag", "rag-egress"})
         self.assertEqual(set(model["services"]["geocontext"]["networks"]), {"default", "rag"})
         self.assertEqual(model["services"]["geocontext"]["environment"]["Rag__Enabled"], "false")
 
