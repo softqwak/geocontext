@@ -63,6 +63,7 @@ const tips = [
     ['#walkthrough','Ход работы','Нажмите на запись, чтобы увидеть её связи с другими шагами.'],
     ['#versions','Поиск в разделе','Введите текст или код, выберите период и источник. Кнопка i открывает сведения о версии.'],
     ['#compact-toggle','Плотность списка','Компактный вид скрывает описания и показывает больше записей. Выбор сохраняется в браузере.'],
+    ['.picker-list','Выбор и просмотр','Ищите по названию и содержимому, фильтруйте вид и источник. Кнопка i открывает состав контекста или основания результата.'],
     ['.record','Карточка версии','Ссылки ведут к связанным объектам. Адрес карточки можно сохранить, он всегда указывает на эту версию.'],
     ['#compact','Вид каталога','Включите компактный режим, чтобы видеть больше записей без прокрутки.'],
     ['#history','История','Проверьте время последних входов и выходов в своём часовом поясе.'],
@@ -107,24 +108,251 @@ function selectStep(kind) {
     }
     history.replaceState(null, '', '#' + kind);
 }
+const pickerKindLabels = {
+    problem: 'Задача', context: 'Контекст', data: 'Материал',
+    claim: 'Утверждение', run: 'Запуск', group: 'Составное исследование'
+};
+function createPickItem(row, mode, checked) {
+    const value = JSON.stringify(row.key);
+    const title = row.text;
+    const sourceName = row.example ? 'Учебный пример' : 'Моя запись';
+    const kindLabel = row.producedBy ? 'Результат' : (pickerKindLabels[row.kind] || row.kind);
+    const item = document.createElement('div');
+    item.className = 'pick-item' + (mode === 'single' ? ' pick-option' : '');
+    if (mode === 'single') {
+        item.setAttribute('role', 'option');
+        item.setAttribute('aria-selected', 'false');
+    }
+    item.dataset.value = value;
+    item.dataset.kind = row.kind;
+    item.dataset.source = row.example ? 'example' : 'own';
+    item.dataset.search = [title, row.kind, kindLabel, sourceName].join(' ').toLowerCase();
+    const body = document.createElement('span');
+    body.className = 'pick-body';
+    const titleEl = document.createElement('span');
+    titleEl.className = 'pick-title';
+    titleEl.textContent = title;
+    const meta = document.createElement('span');
+    meta.className = 'pick-meta';
+    const kindBadge = document.createElement('span');
+    kindBadge.className = 'badge badge-soft';
+    kindBadge.textContent = kindLabel;
+    const sourceBadge = document.createElement('span');
+    sourceBadge.className = 'badge ' + (row.example ? 'badge-warm' : 'badge-own');
+    sourceBadge.textContent = sourceName;
+    const versionEl = document.createElement('span');
+    versionEl.className = 'pick-version';
+    versionEl.textContent = 'v' + row.key.version;
+    meta.append(kindBadge, sourceBadge, versionEl);
+    body.append(titleEl, meta);
+    if (mode === 'single') {
+        const select = document.createElement('button');
+        select.type = 'button';
+        select.className = 'pick-select';
+        select.append(body);
+        item.append(select);
+    } else {
+        const label = document.createElement('label');
+        label.className = 'pick-check';
+        const input = document.createElement('input');
+        Object.assign(input, {type: 'checkbox', name: 'links', value, checked});
+        label.append(input, body);
+        item.append(label);
+    }
+    const preview = document.createElement('button');
+    preview.type = 'button';
+    preview.className = 'pick-preview';
+    preview.title = 'Посмотреть содержимое';
+    preview.setAttribute('aria-label', 'Посмотреть содержимое: ' + title);
+    preview.textContent = 'i';
+    item.append(preview);
+    const template = document.createElement('template');
+    template.className = 'preview-template';
+    const card = document.createElement('div');
+    card.className = 'preview-card';
+    const previewMeta = document.createElement('div');
+    previewMeta.className = 'preview-meta';
+    const previewKind = document.createElement('span');
+    previewKind.className = 'badge';
+    previewKind.textContent = kindLabel;
+    const previewSource = document.createElement('span');
+    previewSource.className = sourceBadge.className;
+    previewSource.textContent = sourceName;
+    previewMeta.append(previewKind, previewSource);
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    card.append(previewMeta, heading);
+    if (row.links && row.links.length) {
+        const note = document.createElement('p');
+        note.className = 'preview-note';
+        note.textContent = (row.kind === 'context' ? 'Состав: ' : 'Связи: ') + row.links.length + ' версий.';
+        card.append(note);
+    }
+    template.content.append(card);
+    item.append(template);
+    return item;
+}
+function applyPickerFilters(scope) {
+    const query = (scope.querySelector('.picker-search')?.value || '').trim().toLowerCase();
+    const source = scope.querySelector('.picker-source')?.value || '';
+    const kind = scope.querySelector('.picker-kind')?.value || '';
+    const items = [...scope.querySelectorAll('.pick-item')];
+    let visible = 0;
+    for (const item of items) {
+        const show = (!query || (item.dataset.search || '').toLowerCase().includes(query))
+            && (!source || item.dataset.source === source)
+            && (!kind || item.dataset.kind === kind);
+        item.hidden = !show;
+        if (show) visible++;
+    }
+    const count = scope.querySelector('.picker-count');
+    if (count) count.textContent = 'Показано ' + visible + ' из ' + items.length;
+    const empty = scope.querySelector('.picker-empty');
+    if (empty) empty.hidden = visible !== 0;
+}
+function updateRunSummary() {
+    const summary = find('#run-summary');
+    if (!summary) return;
+    const problem = find('#run select[name=problem]');
+    const context = find('#run select[name=context]');
+    const valueOf = select => select?.value ? (select.selectedOptions[0]?.textContent?.trim() || 'Выбрано') : '';
+    const rows = [['Задача', valueOf(problem), 'Не выбрана'], ['Контекст', valueOf(context), 'Не выбран']];
+    summary.replaceChildren(...rows.map(([label, value, empty]) => {
+        const item = document.createElement('div');
+        item.className = 'summary-item' + (value ? '' : ' empty');
+        const eyebrow = document.createElement('span');
+        eyebrow.className = 'eyebrow';
+        eyebrow.textContent = label;
+        const text = document.createElement('strong');
+        text.textContent = value || empty;
+        item.append(eyebrow, text);
+        return item;
+    }));
+}
+function selectPicker(scope, value) {
+    const select = scope.querySelector('.picker-native');
+    if (!select) return;
+    select.value = value;
+    for (const item of scope.querySelectorAll('.pick-option')) {
+        const selected = item.dataset.value === value;
+        item.classList.toggle('selected', selected);
+        item.setAttribute('aria-selected', String(selected));
+    }
+    const picked = scope.querySelector('[data-picked]');
+    if (picked) {
+        picked.textContent = value ? (select.selectedOptions[0]?.textContent?.trim() || 'Выбрано') : 'Не выбрано';
+        picked.classList.toggle('is-set', !!value);
+    }
+    updateRunSummary();
+}
+function updateChoiceSummary(kind) {
+    const step = document.getElementById(kind);
+    if (!step) return;
+    const fieldset = step.querySelector('.picker-choice');
+    if (!fieldset) return;
+    const selected = [...fieldset.querySelectorAll('input[name=links]')].filter(input => input.checked);
+    for (const count of step.querySelectorAll('[data-selected-count]')) count.textContent = String(selected.length);
+    const summary = document.getElementById(kind + '-selected');
+    if (!summary) return;
+    summary.replaceChildren();
+    if (!selected.length) {
+        const empty = document.createElement('p');
+        empty.className = 'aside-empty';
+        empty.textContent = kind === 'claim'
+            ? 'Отметьте один или несколько результатов слева.'
+            : 'Пока ничего не выбрано. Отметьте материалы или вложенные контексты слева.';
+        summary.append(empty);
+        return;
+    }
+    for (const input of selected) {
+        const item = input.closest('.pick-item');
+        const row = document.createElement('div');
+        row.className = 'selected-item';
+        const badge = document.createElement('span');
+        badge.className = 'badge badge-soft';
+        badge.textContent = item?.dataset.kind ? (pickerKindLabels[item.dataset.kind] || item.dataset.kind) : 'Версия';
+        const title = document.createElement('span');
+        title.textContent = item?.querySelector('.pick-title')?.textContent || input.value;
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'selected-remove';
+        remove.title = 'Убрать из выбора';
+        remove.setAttribute('aria-label', 'Убрать из выбора: ' + title.textContent);
+        remove.textContent = '×';
+        remove.onclick = () => {
+            input.checked = false;
+            input.dispatchEvent(new Event('change', {bubbles: true}));
+        };
+        row.append(badge, title, remove);
+        summary.append(row);
+    }
+}
+function initializePickers() {
+    for (const scope of document.querySelectorAll('.picker-choice, .picker-field')) {
+        for (const control of scope.querySelectorAll('.picker-search, .picker-kind, .picker-source')) {
+            control.oninput = () => applyPickerFilters(scope);
+            control.onchange = () => applyPickerFilters(scope);
+        }
+        applyPickerFilters(scope);
+        scope.addEventListener('click', event => {
+            const preview = event.target.closest('.pick-preview');
+            if (preview) {
+                event.preventDefault();
+                const template = preview.closest('.pick-item')?.querySelector('.preview-template');
+                const body = find('#preview-body');
+                const dialog = find('#preview');
+                if (template && body && dialog) {
+                    body.replaceChildren(template.content.cloneNode(true));
+                    dialog.showModal();
+                }
+                return;
+            }
+            if (scope.classList.contains('picker-field')) {
+                const button = event.target.closest('.pick-select');
+                if (button) {
+                    const option = button.closest('.pick-option');
+                    if (option) selectPicker(scope, option.dataset.value);
+                }
+            }
+        });
+        if (scope.classList.contains('picker-choice')) {
+            scope.addEventListener('change', event => {
+                if (event.target.matches('input[name=links]')) updateChoiceSummary(scope.dataset.choice);
+            });
+        } else {
+            const select = scope.querySelector('.picker-native');
+            if (select) selectPicker(scope, select.value);
+        }
+    }
+    for (const kind of ['context', 'claim']) if (document.getElementById(kind)) updateChoiceSummary(kind);
+    updateRunSummary();
+}
 // Добавляем именно сохранённую версию, не сбрасывая выбор на других этапах.
 function continueResearch(row) {
     const {id, version} = row.key;
     const value = JSON.stringify(row.key);
-    const title = row.text;
     const saved = document.createElement('a');
     saved.href = '/workspace?id=' + id + '&version=' + version;
     saved.textContent = 'Открыть сохранённую версию ↗';
     find('#saved').replaceChildren('Сохранено. ', saved);
     if (row.kind === 'data') {
-        const input = document.createElement('input');
-        Object.assign(input, {type:'checkbox', name:'links', value, checked:true});
-        const label = document.createElement('label');
-        label.append(input, title);
-        find('#context legend').after(label);
-    } else {
-        const select = find('#run select[name=' + row.kind + ']');
-        select.add(new Option(title, value, false, true), 1);
+        const fieldset = find('#context .picker-choice');
+        const list = fieldset?.querySelector('.picker-list');
+        if (list) {
+            list.prepend(createPickItem(row, 'multi', true));
+            applyPickerFilters(fieldset);
+            updateChoiceSummary('context');
+        }
+    } else if (row.kind === 'problem' || row.kind === 'context') {
+        const scope = find('#run .picker-field[data-picker="' + row.kind + '"]');
+        const select = scope?.querySelector('.picker-native');
+        if (select) {
+            select.add(new Option(row.text, value, false, true), 1);
+            const list = scope.querySelector('.picker-list');
+            if (list) list.prepend(createPickItem(row, 'single', false));
+            applyPickerFilters(scope);
+            selectPicker(scope, value);
+        }
     }
     selectStep({problem:'data', data:'context', context:'run'}[row.kind]);
 }
@@ -178,17 +406,6 @@ function initializeContent() {
     };
     applyCompact();
 
-    for (const field of document.querySelectorAll('.narrow')) {
-        field.oninput = () => {
-            const query = field.value.trim().toLowerCase();
-            const select = field.dataset.select;
-            const options = field.form.querySelectorAll(select ? 'select[name=' + select + '] option' : 'fieldset label');
-            for (const option of options) {
-                option.hidden = option.value !== '' && !option.textContent.toLowerCase().includes(query);
-            }
-        };
-        field.form.addEventListener('reset', () => setTimeout(() => field.oninput(), 0));
-    }
     if (find('.list')) initializeCatalog();
     if (find('#import')) find('#import').onchange = async event => {
         const input = event.target;
@@ -225,28 +442,49 @@ function initializeContent() {
         }
         selectStep(buttons.find(b => '#' + b.dataset.step === location.hash)?.dataset.step || 'problem');
     }
+    initializePickers();
 
     document.querySelectorAll('form[data-kind]').forEach(form => {
         form.onsubmit = async event => {
             event.preventDefault();
             const fields = new FormData(form);
             const kind = form.dataset.kind;
+            const create = find('#create');
+            const editId = create?.dataset.editId;
+            const editVersion = Number(create?.dataset.editVersion);
+            const editKind = create?.dataset.editKind;
+            const isEditing = Boolean(editId && editKind === kind);
+            const message = form.querySelector('[role=alert]');
+            message.textContent = '';
             const body = {kind, text:fields.get('text'), links:fields.getAll('links').map(x => JSON.parse(x))};
+            if (isEditing) body.previous = {id: editId, version: editVersion};
             if (kind === 'claim' && !body.links.length) {
-                form.querySelector('[role=alert]').textContent = 'Отметьте хотя бы один результат для обоснования.';
+                message.textContent = 'Отметьте хотя бы один результат для обоснования.';
                 return;
             }
             if (kind === 'run') {
-                body.question = {problem:JSON.parse(fields.get('problem')), context:JSON.parse(fields.get('context'))};
+                const problem = fields.get('problem');
+                const context = fields.get('context');
+                if (!problem || !context) {
+                    message.textContent = 'Выберите задачу и контекст.';
+                    return;
+                }
+                body.question = {problem:JSON.parse(problem), context:JSON.parse(context)};
                 Object.assign(body, {method:'Ручная проверка', methodVersion:'1', parameters:fields.get('parameters')});
             }
-            const button = form.querySelector('button');
+            const button = form.querySelector('.form-actions button');
             button.disabled = true;
             try {
                 const rows = await (await post('/api/research', body)).json();
                 if (!form.isConnected) return;
+                if (isEditing) {
+                    const {id, version} = rows[0].key;
+                    navigate(new URL('/workspace?id=' + id + '&version=' + version, location.origin));
+                    return;
+                }
                 if (['problem','data','context'].includes(kind)) {
                     form.reset();
+                    if (kind === 'context') updateChoiceSummary('context');
                     button.disabled = false;
                     continueResearch(rows[0]);
                     return;
@@ -255,7 +493,7 @@ function initializeContent() {
                 navigate(new URL('/workspace?id=' + id + '&version=' + version, location.origin));
             } catch {
                 button.disabled = false;
-                form.querySelector('[role=alert]').textContent = 'Не удалось сохранить. Проверьте текст, основания, размер запроса и срок сессии.';
+                message.textContent = 'Не удалось сохранить. Проверьте текст, основания, размер запроса и срок сессии.';
             }
         };
     });

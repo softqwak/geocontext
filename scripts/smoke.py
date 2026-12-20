@@ -86,7 +86,8 @@ def login(n):
     assert all(field in search for field in (b'id="scope"', b'id="period"', b'id="source"', b'class="info"'))
     assert b'id="compact-toggle"' in send(geo, "/workspace/research")
     assert b'v@' not in search
-    assert b'id="import"' in send(geo, "/workspace/new")
+    new_page = send(geo, "/workspace/new")
+    assert b'id="import"' in new_page and b'id="preview"' in new_page and b'picker-choice' in new_page
     assert b'id="compound"' in send(geo, "/workspace/example")
     assert b'id="walkthrough"' in send(geo, "/workspace/example?lesson=park")
     assert b'id="retry"' in send(geo, "/workspace/example?lesson=sensor")

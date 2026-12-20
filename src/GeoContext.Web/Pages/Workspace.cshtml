@@ -4,18 +4,6 @@
 @{
     var area = RouteData.Values["catalog"]?.ToString() ?? "home";
     if (Request.Query.ContainsKey("id")) area = "record";
-    var title = area switch
-    {
-        "home" => "Рабочее пространство",
-        "record" => "Карточка объекта",
-        "search" => "Поиск",
-        "example" => "Учебные примеры",
-        "new" => "Новое исследование",
-        "research" => "Мои исследования",
-        _ => WorkspaceNavigation.Catalogs.GetValueOrDefault(area)
-    };
-    if (title == null) { Response.StatusCode = 404; return; }
-    ViewData["Title"] = title;
     var user=(GeoContext.Ticket)HttpContext.Items["user"]!;
     var rows = Research.Workspace(user).Reverse().ToArray();
     var lesson = Request.Query["lesson"].ToString() switch
@@ -34,6 +22,37 @@
     };
     string TypeName(Revision row) => row.ProducedBy != null ? "Результат"
         : row.Execution != null ? "Элементарное исследование" : names[row.Kind];
+    bool CanEdit(Revision row) => !row.Example && row.ProducedBy == null
+        && row.Kind is Kind.Data or Kind.Problem or Kind.Context or Kind.Claim;
+    Revision? editing = null;
+    string? editError = null;
+    if (area == "new" && (Request.Query.ContainsKey("edit") || Request.Query.ContainsKey("version")))
+    {
+        if (Guid.TryParse(Request.Query["edit"], out var editId)
+            && int.TryParse(Request.Query["version"], out var editVersion)
+            && index.TryGetValue(new Address(editId, editVersion), out var candidate))
+        {
+            if (candidate.Example)
+                editError = "Учебный пример доступен только для просмотра. Его нельзя редактировать — откройте карточку или создайте собственную запись.";
+            else if (!CanEdit(candidate))
+                editError = "Эта запись неизменяема: запуски, результаты и составные исследования не редактируются. Изменения сохраняются новой редакцией материалов, задач, контекстов и самостоятельных утверждений.";
+            else
+                editing = candidate;
+        }
+        else editError = "Версия для редактирования не найдена.";
+    }
+    var title = area switch
+    {
+        "home" => "Рабочее пространство",
+        "record" => "Карточка объекта",
+        "search" => "Поиск",
+        "example" => "Учебные примеры",
+        "new" => editing != null ? "Редактирование · " + names[editing.Kind] : "Новое исследование",
+        "research" => "Мои исследования",
+        _ => WorkspaceNavigation.Catalogs.GetValueOrDefault(area)
+    };
+    if (title == null) { Response.StatusCode = 404; return; }
+    ViewData["Title"] = title;
     IEnumerable<(string, Address)> Relations(Revision r)
     {
         if (r.Previous is Address prev) yield return ("Предыдущая версия", prev);
@@ -104,7 +123,7 @@
 }
 else if (area == "new")
 {
-    @await Html.PartialAsync("/Pages/_Create.cshtml", rows)
+    @await Html.PartialAsync("/Pages/_Create.cshtml", new CreateModel(rows, editing, editError))
 }
 else if (area == "record")
 {
@@ -116,7 +135,11 @@ else if (area == "record")
             && r.Key != item.ProducedBy && r.Key != item.Execution?.Result).ToArray();
         <section class="record">
             <button type="button" class="info" aria-label="Информация об объекте" title="Информация" data-id="@item.Key.Id" data-version="@item.Key.Version" data-created="@item.Created.ToString("O")" data-kind="@TypeName(item)">i</button>
-            <p class="eyebrow">@TypeName(item)</p>
+            <div class="record-meta">
+                <span class="badge badge-soft">@TypeName(item)</span>
+                <span class="badge @(item.Example ? "badge-warm" : "badge-own")">@(item.Example ? "Учебный пример · только просмотр" : "Моя запись")</span>
+                <span class="badge badge-soft">версия @item.Key.Version</span>
+            </div>
             <h2>@item.Text</h2>
             @if (item.Execution is Execution run)
             {
@@ -159,9 +182,13 @@ else if (area == "record")
                 </div>
             }
             <div class="record-actions">
+                @if (CanEdit(item))
+                {
+                    <a class="button-link primary-link" href="/workspace/new?edit=@item.Key.Id&version=@item.Key.Version">Редактировать →</a>
+                }
                 @if (item.ProducedBy != null)
                 {
-                    <a class="button-link primary-link" href="/workspace/new?basis=@item.Key.Id#claim">Сформулировать утверждение →</a>
+                    <a class="button-link @(CanEdit(item) ? "" : "primary-link")" href="/workspace/new?basis=@item.Key.Id#claim">Сформулировать утверждение →</a>
                 }
                 @if (item.Example) { <a class="button-link" href="/workspace/example?lesson=@(item.Lesson ?? "park")">К учебному примеру</a> }
                 <a class="button-link" href="/workspace/research">Мои исследования</a>
@@ -322,7 +349,7 @@ else
                     <div class="card-meta">
                         @if (area == "search") { <span class="badge">@TypeName(row)</span> }
                         @if (area == "research" && row.Kind == Kind.Group) { <span class="badge badge-soft">Составное · @row.Links.Length работы</span> }
-                        @if (row.Example) { <span class="badge badge-warm">Учебный</span> }
+                        @if (row.Example) { <span class="badge badge-warm">Учебный</span> } else { <span class="badge badge-own">Моё</span> }
                     </div>
                     <a class="card-title" href="@UrlFor(row.Key)">@(area == "run" ? row.Execution!.Method : row.Text)</a>
                     @if (area == "run" && row.Execution is Execution execution)
