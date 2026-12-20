@@ -48,6 +48,8 @@
   href: docs/adr/0009-documents-and-rag-runs.md
 - name: Шлюз и фильтрация трафика
   href: docs/adr/0010-rag-edge.md
+- name: Реализация RAG на .NET
+  href: docs/adr/0011-rag-dotnet-implementation.md
 - name: Безопасность
   href: SECURITY.md
 - name: HTTP

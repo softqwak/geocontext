@@ -9,8 +9,10 @@ RUN dotnet restore src/GeoContext.Infrastructure
 COPY src/GeoContext.Web/*.csproj src/GeoContext.Web/
 RUN dotnet restore src/GeoContext.Web
 COPY src src
+COPY rag/GeoContext.Rag/GeoContext.Rag.csproj rag/GeoContext.Rag/
 RUN dotnet publish src/GeoContext.Web --no-restore -c Release -o /out
 FROM build AS tests
+COPY rag/GeoContext.Rag rag/GeoContext.Rag
 COPY tests tests
 RUN dotnet restore GeoContext.slnx
 ENTRYPOINT ["dotnet","test","GeoContext.slnx","--no-restore","-c","Release"]

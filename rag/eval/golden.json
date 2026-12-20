@@ -1,0 +1,41 @@
+{
+  "description": "Синтетический эталонный набор для проверки формата оценки RAG. Реальные вопросы владельца в Git не добавляются.",
+  "corpus": [
+    { "source": "reglament.md", "title": "Регламент дежурного", "doc_id": "doc:synthetic-reglament", "version": 1 },
+    { "source": "safety.md", "title": "Инструкция по охране труда", "doc_id": "doc:synthetic-safety", "version": 1 },
+    { "source": "schedule.md", "title": "График смен", "doc_id": "doc:synthetic-schedule", "version": 1 }
+  ],
+  "threshold": -1.0,
+  "questions": [
+    { "id": "q01", "question": "Когда дежурный обязан проверить журнал смены?", "answerable": true, "sources": ["reglament.md"], "section": "Обязанности" },
+    { "id": "q02", "question": "Кому передаётся ключ от периметра в конце смены?", "answerable": true, "sources": ["reglament.md"], "section": "Передача смены" },
+    { "id": "q03", "question": "Что делать при обнаружении открытой двери на складе?", "answerable": true, "sources": ["reglament.md", "safety.md"] },
+    { "id": "q04", "question": "Каков срок хранения журнала инструктажа?", "answerable": true, "sources": ["safety.md"], "section": "Документация" },
+    { "id": "q05", "question": "Средства индивидуальной защиты при работе на высоте?", "answerable": true, "sources": ["safety.md"], "section": "Средства защиты" },
+    { "id": "q06", "question": "Кто отвечает за допуск к опасным работам?", "answerable": true, "sources": ["safety.md"] },
+    { "id": "q07", "question": "Во сколько начинается дневная смена?", "answerable": true, "sources": ["schedule.md"], "section": "Смены" },
+    { "id": "q08", "question": "Сколько длится ночная смена?", "answerable": true, "sources": ["schedule.md"], "section": "Смены" },
+    { "id": "q09", "question": "Как согласовать перенос отпуска?", "answerable": true, "sources": ["schedule.md"], "section": "Отпуска" },
+    { "id": "q10", "question": "В какие сроки проводится повторный инструктаж?", "answerable": true, "sources": ["safety.md"] },
+    { "id": "q11", "question": "Как оформить обход территории?", "answerable": true, "sources": ["reglament.md"], "section": "Обход" },
+    { "id": "q12", "question": "Что указать в акте о происшествии?", "answerable": true, "sources": ["safety.md", "reglament.md"] },
+    { "id": "q13", "question": "Какие действия запрещены при пожаре?", "answerable": true, "sources": ["safety.md"] },
+    { "id": "q14", "question": "Когда выставляется охрана у ворот?", "answerable": true, "sources": ["reglament.md"] },
+    { "id": "q15", "question": "Кто замещает дежурного во время обеда?", "answerable": true, "sources": ["schedule.md"] },
+    { "id": "q16", "question": "Как часто проверяется связь с диспетчером?", "answerable": true, "sources": ["reglament.md", "safety.md"] },
+    { "id": "q17", "question": "Какой минимальный состав аптечки?", "answerable": true, "sources": ["safety.md"] },
+    { "id": "q18", "question": "Можно ли передать смену по телефону?", "answerable": true, "sources": ["reglament.md"] },
+    { "id": "q19", "question": "Где хранится резервная копия ключей?", "answerable": true, "sources": ["reglament.md", "safety.md"] },
+    { "id": "q20", "question": "Как учитываются переработки?", "answerable": true, "sources": ["schedule.md"] },
+    { "id": "q21", "question": "Что делать при травме на рабочем месте?", "answerable": true, "sources": ["safety.md"] },
+    { "id": "q22", "question": "Какая ставка аренды вертолётной площадки?", "answerable": false, "sources": [] },
+    { "id": "q23", "question": "Сколько вагонов в сутки принимает терминал?", "answerable": false, "sources": [] },
+    { "id": "q24", "question": "Какие скидки предусмотрены для пенсионеров?", "answerable": false, "sources": [] },
+    { "id": "q25", "question": "Кто подписывает договор с подрядчиком?", "answerable": false, "sources": [] },
+    { "id": "q26", "question": "Какой код бюджетной классификации использовать?", "answerable": false, "sources": [] },
+    { "id": "q27", "question": "Сколько дней отпуска положено за вредность?", "answerable": false, "sources": [] },
+    { "id": "q28", "question": "Какие пароли используются для Wi-Fi?", "answerable": false, "sources": [] },
+    { "id": "q29", "question": "Какова стоимость питания в столовой?", "answerable": false, "sources": [] },
+    { "id": "q30", "question": "Когда приезжает комиссия из министерства?", "answerable": false, "sources": [] }
+  ]
+}

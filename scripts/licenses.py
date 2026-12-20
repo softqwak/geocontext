@@ -52,7 +52,7 @@ def scan(project):
 
 def main():
     packages = {}
-    for folder in ("src", "tests"):
+    for folder in ("src", "tests", "rag"):
         for project in sorted((ROOT / folder).rglob("*.csproj")):
             for name, version, license_id, direct in scan(project):
                 key = (name, version, license_id)

@@ -3,6 +3,7 @@
 | Package | Version | License | Direct |
 |---|---|---|---|
 | Microsoft.CodeCoverage | 17.14.1 | MIT | no |
+| Microsoft.Data.Sqlite | 10.0.9 | MIT | yes |
 | Microsoft.Data.Sqlite.Core | 10.0.9 | MIT | no |
 | Microsoft.EntityFrameworkCore | 10.0.9 | MIT | no |
 | Microsoft.EntityFrameworkCore.Abstractions | 10.0.9 | MIT | no |

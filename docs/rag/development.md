@@ -1,6 +1,6 @@
 # Организация разработки RAG
 
-**Статус:** проект, не реализовано. Связанные решения — [ADR 0008](../adr/0008-rag-service.md), [ADR 0009](../adr/0009-documents-and-rag-runs.md), [ADR 0010](../adr/0010-rag-edge.md).
+**Статус:** реализовано на .NET 10 ([ADR 0011](../adr/0011-rag-dotnet-implementation.md)); приведённая ниже исходная структура Python/FastAPI заменена на `rag/GeoContext.Rag` и `tests/GeoContext.Rag.Tests`. Связанные решения — [ADR 0008](../adr/0008-rag-service.md), [ADR 0009](../adr/0009-documents-and-rag-runs.md), [ADR 0010](../adr/0010-rag-edge.md), [ADR 0011](../adr/0011-rag-dotnet-implementation.md). Проверки: `dotnet test GeoContext.slnx -c Release`, `python -m unittest discover -s tests`, `python scripts/licenses.py`.
 
 ## 1. Принцип: разрабатывать по частям, не разделяя фронтенд и бэкенд
 
