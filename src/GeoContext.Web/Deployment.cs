@@ -21,6 +21,18 @@ internal sealed record Deployment(bool Public, string Origin, IReadOnlyList<Loca
             return new(false, effective, ReadAgents(config));
         }
 
+        // Полный функционал за внешним шлюзом с обязательной проверкой на периметре
+        // (Basic Auth или клиентский сертификат). Включается только явно: DeploymentMode=Edge,
+        // EdgeAuth=true и канонический публичный HTTPS-origin (IP или DNS-имя).
+        if (mode == "Edge")
+        {
+            if (!(auth is null or "LocalTest") ||
+                !bool.TryParse(config["EdgeAuth"], out var edgeAuth) || !edgeAuth ||
+                !IsEdgeOrigin(origin) || !AllowedHostsContain(config, origin!))
+                throw new InvalidOperationException("Недопустимая конфигурация защищённого шлюзом узла.");
+            return new(false, origin!, ReadAgents(config));
+        }
+
         // Публичный запуск требует явного отключения протокола первой версии.
         if (mode != "Public" || auth != "Disabled" ||
             !Uri.TryCreate(origin, UriKind.Absolute, out var uri) ||
@@ -55,6 +67,39 @@ internal sealed record Deployment(bool Public, string Origin, IReadOnlyList<Loca
             IPAddress.TryParse(uri.Host, out _))
             return false;
         return string.Equals(value, uri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Публичный адрес полного узла за шлюзом с проверкой на периметре: только HTTPS,
+    // стандартный порт 443, публичный IPv4 или DNS-имя (не localhost/локальные зоны).
+    private static bool IsEdgeOrigin(string? value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo != "" ||
+            uri.PathAndQuery != "/" || uri.Fragment != "" || uri.IsUnc || !uri.IsDefaultPort ||
+            !string.Equals(value, uri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (IPAddress.TryParse(uri.Host, out var ip))
+        {
+            if (ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) return false;
+            var b = ip.GetAddressBytes();
+            return !(b[0] == 10 || b[0] == 127 || b[0] == 0 || b[0] >= 224 ||
+                     b[0] == 172 && b[1] is >= 16 and <= 31 ||
+                     b[0] == 192 && b[1] == 168 ||
+                     b[0] == 169 && b[1] == 254 ||
+                     b[0] == 100 && b[1] is >= 64 and <= 127);
+        }
+        var host = uri.IdnHost.TrimEnd('.');
+        return host.Contains('.') && !host.Equals("localhost", StringComparison.OrdinalIgnoreCase) &&
+               !host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase) &&
+               !host.EndsWith(".local", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool AllowedHostsContain(IConfiguration config, string origin)
+    {
+        var host = new Uri(origin).IdnHost;
+        return (config["AllowedHosts"] ?? "")
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(x => x == "*" || x.Equals(host, StringComparison.OrdinalIgnoreCase));
     }
 
     private static IReadOnlyList<LocalAgent> ReadAgents(IConfiguration config)

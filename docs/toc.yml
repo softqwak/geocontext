@@ -18,6 +18,8 @@
   href: docs/adr/0007-portable-windows.md
 - name: Публикация по IP
   href: docs/production.md
+- name: Публичный доступ без Tailscale (эксперимент)
+  href: docs/public-edge.md
 - name: Изоляция публичного узла
   href: docs/adr/0005-public.md
 - name: Проект протокола входа
@@ -56,6 +58,8 @@
   href: docs/adr/0013-rag-dotnet-implementation.md
 - name: Приватный доступ через Tailscale
   href: docs/adr/0014-private-tailscale.md
+- name: Публичный шлюз с Basic Auth (эксперимент)
+  href: docs/adr/0015-public-edge-auth.md
 - name: Безопасность
   href: SECURITY.md
 - name: HTTP

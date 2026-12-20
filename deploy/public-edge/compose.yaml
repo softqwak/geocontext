@@ -1,0 +1,71 @@
+# Публичный шлюз Caddy с HTTPS и обязательным Basic Auth (экспериментальная ветка).
+# Запускается поверх корневого compose.yaml:
+#   docker compose -f compose.yaml -f deploy/public-edge/compose.yaml --profile rag --profile acme ...
+# Управление сертификатом и запуск — через deploy/public-edge/manage.py.
+
+services:
+  geocontext:
+    environment:
+      DeploymentMode: Edge
+      AuthenticationMode: LocalTest
+      EdgeAuth: "true"
+      PublicOrigin: "https://${PUBLIC_HOST:?}"
+      AllowedHosts: "${PUBLIC_HOST};localhost"
+      LocalAgents__0__Name: "Север"
+      LocalAgents__0__Url: "https://${PUBLIC_HOST}:${AGENT_PORT:-8443}"
+      LocalAgents__1__Name: "Вега (только локально)"
+      LocalAgents__1__Url: "https://agent2.localhost"
+
+  edge:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    command: ["caddy", "run", "--config", "/etc/caddy/sites/${SITE:-bootstrap}", "--adapter", "caddyfile"]
+    environment:
+      PUBLIC_HOST: "${PUBLIC_HOST:?}"
+    volumes:
+      # Пути относительны корня проекта (первого compose-файла), а не этого каталога.
+      - ./deploy/public-edge/caddy:/etc/caddy/sites:ro
+      - ./deploy/public-edge/.local/basic-auth.caddy:/etc/caddy/basic-auth.caddy:ro
+      - challenge:/challenge:ro
+      - certificates:/etc/letsencrypt:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [default, edge-agents]
+    ports:
+      - "${BIND_IP:?}:${HTTP_PORT:-80}:80"
+      - "${BIND_IP:?}:${HTTPS_PORT:-443}:443"
+      - "${BIND_IP:?}:${AGENT_HTTPS_PORT:-${AGENT_PORT:-8443}}:8443"
+    depends_on: [geocontext]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/apps/http/servers/"]
+      interval: 10s
+      timeout: 4s
+      start_period: 10s
+
+  certbot:
+    profiles: [acme]
+    image: certbot/certbot:v5.4.0@sha256:c23159d30afdd9c97960578aa4654f5901de6cae394958f894074dedd55e599d
+    networks: [acme]
+    volumes:
+      - challenge:/challenge
+      - certificates:/etc/letsencrypt
+    tmpfs:
+      - /var/log/letsencrypt
+      - /var/lib/letsencrypt
+
+networks:
+  edge-agents:
+    external: true
+    name: cybercore-agents-net
+  acme: {}
+
+volumes:
+  challenge:
+  certificates:
+  caddy-data:
+  caddy-config:

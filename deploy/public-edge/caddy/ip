@@ -1,0 +1,140 @@
+{
+    auto_https off
+    log {
+        level ERROR
+    }
+    servers {
+        timeouts {
+            read_body 60s
+            read_header 10s
+            idle 2m
+        }
+    }
+}
+
+(edge_headers) {
+    header {
+        -Server
+        -X-Powered-By
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy no-referrer
+    }
+}
+
+# Очистка входящих Forwarded-* и удаление Basic Auth перед приложением/агентом.
+(upstream) {
+    header_up -Forwarded
+    header_up -X-Forwarded-For
+    header_up -X-Forwarded-Host
+    header_up -X-Forwarded-Proto
+    header_up -Authorization
+    header_up X-Forwarded-Proto https
+}
+
+(edge_auth) {
+    import /etc/caddy/basic-auth.caddy
+}
+
+(app_routes) {
+    route {
+        @wrong_host not host {$PUBLIC_HOST}
+        handle @wrong_host {
+            respond 404
+        }
+        @documents path /api/documents /api/documents/*
+        handle @documents {
+            request_body {
+                max_size 26MB
+            }
+            reverse_proxy geocontext:8080 {
+                import upstream
+                transport http {
+                    read_timeout 60s
+                    response_header_timeout 60s
+                }
+            }
+        }
+        @rag_runs path /api/rag/runs
+        handle @rag_runs {
+            reverse_proxy geocontext:8080 {
+                import upstream
+                flush_interval -1
+                transport http {
+                    read_timeout 180s
+                    write_timeout 180s
+                    response_header_timeout 180s
+                }
+            }
+        }
+        @api path /api/*
+        handle @api {
+            request_body {
+                max_size 16KB
+            }
+            reverse_proxy geocontext:8080 {
+                import upstream
+                transport http {
+                    read_timeout 60s
+                    response_header_timeout 60s
+                }
+            }
+        }
+        handle {
+            reverse_proxy geocontext:8080 {
+                import upstream
+                transport http {
+                    read_timeout 60s
+                    response_header_timeout 60s
+                }
+            }
+        }
+    }
+}
+
+# HTTP: обслуживание ACME-проверки и перенаправление остального на HTTPS.
+:80 {
+    handle /.well-known/acme-challenge/* {
+        root * /challenge
+        file_server
+    }
+    handle {
+        redir https://{host}{uri} permanent
+    }
+}
+
+# Слушаем :443 без привязки к имени в адресе сайта: браузеры не отправляют SNI для IP-адреса.
+# Точный Host проверяется внутри app_routes.
+:443 {
+    tls /etc/letsencrypt/live/geo-{$PUBLIC_HOST}/fullchain.pem /etc/letsencrypt/live/geo-{$PUBLIC_HOST}/privkey.pem
+    log {
+        output stdout
+        format json
+    }
+    import edge_headers
+    import edge_auth
+    import app_routes
+}
+
+# Агент входа доступен на отдельном порту (по умолчанию 8443), тоже за Basic Auth.
+:8443 {
+    tls /etc/letsencrypt/live/geo-{$PUBLIC_HOST}/fullchain.pem /etc/letsencrypt/live/geo-{$PUBLIC_HOST}/privkey.pem
+    log {
+        output stdout
+        format json
+    }
+    import edge_headers
+    import edge_auth
+    route {
+        @wrong_host not host {$PUBLIC_HOST}
+        handle @wrong_host {
+            respond 404
+        }
+        handle {
+            reverse_proxy agent-1:8080 {
+                import upstream
+            }
+        }
+    }
+}

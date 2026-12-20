@@ -1,0 +1,18 @@
+{
+    auto_https off
+    log {
+        level ERROR
+        output discard
+    }
+}
+
+# Временный режим до получения сертификата: только HTTP-01 для Certbot.
+:80 {
+    handle /.well-known/acme-challenge/* {
+        root * /challenge
+        file_server
+    }
+    handle {
+        respond 404
+    }
+}
