@@ -56,8 +56,12 @@
    ```powershell
    tailscale serve --bg --https=443 http://127.0.0.1:18080
    tailscale serve --bg --https=8443 http://127.0.0.1:18081
+   tailscale serve --bg --http=80 http://127.0.0.1:18083
    tailscale serve status
    ```
+
+   Порт 80 перенаправляет на HTTPS (loopback-слушатель Caddy `:18083`), чтобы адрес
+   открывался и без явной схемы `https://`.
 
 6. Откройте с телефона или другого устройства tailnet `https://<узел>` и войдите через агента
    «Север» (`https://<узел>:8443`). Пароль агента-1 лежит в

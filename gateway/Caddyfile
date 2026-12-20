@@ -183,3 +183,9 @@ agent2.localhost {
         }
     }
 }
+
+# Редирект HTTP→HTTPS для Tailscale Serve на порту 80 (только loopback).
+# Сервер не завершает TLS и не отдаёт приложение по HTTP — только перенаправляет.
+:18083 {
+    redir https://{host}{uri} permanent
+}

@@ -27,8 +27,9 @@ Copy-Item gateway ../cybercore-gateway -Recurse
 | `agent1.localhost`, `agent2.localhost` | Тестовые агенты |
 | `127.0.0.1:18080` | Приложение для приватного контура Tailscale Serve (TLS завершает Tailscale) |
 | `127.0.0.1:18081`, `127.0.0.1:18082` | Агенты для приватного контура Tailscale Serve |
+| `127.0.0.1:18083` | Редирект HTTP→HTTPS для `tailscale serve --http=80` |
 
-Дополнительные порты `18080–18082` слушают только loopback и не публикуются в сеть. Наружу в
+Дополнительные порты `18080–18083` слушают только loopback и не публикуются в сеть. Наружу в
 tailnet их отдаёт `tailscale serve` (без Funnel); см. [приватный доступ](../docs/private-tailscale.md)
 и [ADR 0014](../docs/adr/0014-private-tailscale.md). Сервис RAG, Qdrant, Ollama, реранкер и
 `rag-relay` не маршрутизируются шлюзом и не публикуют порты. Правила фильтрации трафика и сетевой
