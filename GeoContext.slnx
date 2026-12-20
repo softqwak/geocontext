@@ -3,6 +3,8 @@
   <Project Path="src/GeoContext.Application/GeoContext.Application.csproj" />
   <Project Path="src/GeoContext.Infrastructure/GeoContext.Infrastructure.csproj" />
   <Project Path="src/GeoContext.Web/GeoContext.Web.csproj" />
+  <Project Path="rag/GeoContext.Rag/GeoContext.Rag.csproj" />
   <Project Path="tests/GeoContext.UnitTests/GeoContext.UnitTests.csproj" />
   <Project Path="tests/GeoContext.IntegrationTests/GeoContext.IntegrationTests.csproj" />
+  <Project Path="tests/GeoContext.Rag.Tests/GeoContext.Rag.Tests.csproj" />
 </Solution>
