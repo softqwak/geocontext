@@ -24,7 +24,7 @@ class Isolation(unittest.TestCase):
     def test_standalone_templates(self):
         base = ROOT / "deploy/standalone"
         agents = config(base / "cybercore-agents")
-        gateway = config(base / "cybercore-gateway")
+        gateway = config(ROOT / "gateway")
         self.assertEqual(set(agents["services"]), {"agent-1", "agent-2"})
         self.assertEqual(set(gateway["services"]), {"gateway"})
         self.assertEqual(agents["networks"]["default"]["name"], "cybercore-agents-net")
