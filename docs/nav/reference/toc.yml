@@ -1,5 +1,7 @@
 - name: HTTP
   href: ../../../docs/http.md
+- name: Новый кабинет и контракт API
+  href: ../../../docs/frontend.md
 - name: Проект протокола входа
   href: ../../../docs/viewer-v2.md
 - name: Справочник .NET
