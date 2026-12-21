@@ -1,0 +1,12 @@
+- name: Разработка
+  href: ../../../CONTRIBUTING.md
+- name: Изменения
+  href: ../../../CHANGELOG.md
+- name: Программа развития
+  href: ../../../ROADMAP.md
+- name: Лицензии
+  href: ../../../THIRD-PARTY-NOTICES.md
+- name: Адаптивная оболочка интерфейса
+  href: ../../../docs/adr/0011-interface-shell.md
+- name: Выбор версий и редактирование
+  href: ../../../docs/adr/0012-version-pickers.md

@@ -1,15 +1,24 @@
+---
+_layout: landing
+---
+
 # Геоконтекст
 
-На локальном стенде можно пройти путь от вопроса и исходных материалов до результата и обоснованного вывода. В учебных примерах показаны одиночная проверка, составное исследование и повтор после сбоя.
+<div class="start-box">
+<strong>Быстрый старт</strong>
+<p>Запустите локальный узел и откройте пример с маяком. Проследите, как результаты трёх проверок складываются в общий вывод.</p>
 
-- [Первый запуск](README.md)
-- [Переносимая версия для Windows](docs/portable.md)
-- [Ручное исследование](docs/research.md)
-- [Предметная модель](docs/domain-model.md)
-- [Хранение версий и обновление базы](docs/adr/0006-local-research.md)
-- [Устройство узла](ARCHITECTURE.md)
-- [HTTP API входа и исследований](docs/http.md)
-- [RAG: архитектура и план](docs/rag/README.md)
-- [Реализация RAG на .NET и миграция geo.db](docs/adr/0013-rag-dotnet-implementation.md)
-- [Справочник .NET](api/GeoContext.yml)
-- [Планы развития](ROADMAP.md)
+[Установка](README.md) · [Пример с маяком](https://geocontext.localhost/workspace/example) · [Первое исследование](docs/research.md)
+
+</div>
+
+## Разделы документации
+
+<div class="sections">
+<a href="docs/research.md"><i class="bi bi-journal-text" aria-hidden="true"></i><strong>Руководство</strong><span>Как задать вопрос, связать объекты и сохранить вывод.</span></a>
+<a href="README.md"><i class="bi bi-hdd-stack" aria-hidden="true"></i><strong>Развёртывание</strong><span>Установка на Windows, запуск в Docker и доступ к узлу.</span></a>
+<a href="ARCHITECTURE.md"><i class="bi bi-diagram-3" aria-hidden="true"></i><strong>Архитектура</strong><span>Компоненты узла, границы доверия и проектные решения.</span></a>
+<a href="docs/rag/README.md"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><strong>RAG</strong><span>Работа с документами, смысловой поиск и проверка цитат.</span></a>
+<a href="docs/http.md"><i class="bi bi-braces" aria-hidden="true"></i><strong>API</strong><span>HTTP-запросы, протокол входа и справочник классов .NET.</span></a>
+<a href="CONTRIBUTING.md"><i class="bi bi-code-slash" aria-hidden="true"></i><strong>Разработка</strong><span>Сборка, тесты, история изменений и планы проекта.</span></a>
+</div>

@@ -1,0 +1,14 @@
+- name: Архитектура
+  href: ../../../ARCHITECTURE.md
+- name: Cybercore
+  href: ../../../docs/architecture.md
+- name: Безопасность
+  href: ../../../SECURITY.md
+- name: Решения
+  href: ../../../docs/adr/0001-audit.md
+- name: Независимый шлюз
+  href: ../../../docs/adr/0002-gateway.md
+- name: Единая модель и рекурсивное исследование
+  href: ../../../docs/adr/0003-research.md
+- name: Двунаправленные связи объектов
+  href: ../../../docs/adr/0004-links.md

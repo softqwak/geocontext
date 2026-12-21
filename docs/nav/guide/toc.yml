@@ -1,0 +1,8 @@
+- name: Ручное исследование
+  href: ../../../docs/research.md
+- name: Концепция
+  href: ../../../CONCEPT.md
+- name: Предметная модель
+  href: ../../../docs/domain-model.md
+- name: Хранение версий
+  href: ../../../docs/adr/0006-local-research.md

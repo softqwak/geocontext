@@ -1,0 +1,51 @@
+:root {
+    --accent: #08786f;
+}
+[data-bs-theme="dark"] {
+    --accent: #69ddca;
+}
+#logo { width: 32px; margin-right: .4rem; }
+.start-box, .sections a {
+    padding: 1.4rem;
+    border-radius: 14px;
+    border: 1px solid var(--bs-border-color);
+}
+.start-box {
+    margin: 1.5rem 0 2rem;
+    background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.start-box strong, .sections strong { font-size: 1.2rem; }
+.start-box p { margin: .55rem 0; }
+.start-box a { color: var(--accent); font-weight: 600; }
+.sections {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin: 1rem 0 3rem;
+}
+.sections a {
+    display: grid;
+    align-content: start;
+    gap: .55rem;
+    color: inherit;
+    text-decoration: none;
+}
+.sections i { font-size: 1.5rem; color: var(--accent); }
+.sections span { color: var(--bs-secondary-color); }
+.sections a:is(:hover, :focus-visible) {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+@media (max-width: 991px) {
+    .sections { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 575px) {
+    .sections { grid-template-columns: 1fr; }
+}
+@media (min-width: 768px) and (max-width: 1279px) {
+    #autocollapse .container-xxl { flex-wrap: wrap; }
+    #autocollapse button[data-bs-target="#navpanel"] { display: block !important; }
+    #autocollapse #navpanel { flex-basis: 100%; }
+    #autocollapse #navpanel.collapse:not(.show) { display: none !important; }
+    #autocollapse #navpanel.show, #autocollapse .navbar-nav { flex-direction: column; }
+}

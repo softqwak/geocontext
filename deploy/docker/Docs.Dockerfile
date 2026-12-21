@@ -8,6 +8,8 @@ COPY src src
 RUN dotnet build src/GeoContext.Web
 COPY *.md ./
 COPY docs docs
+COPY deploy/rag/README.md deploy/rag/
+COPY rag/openapi.yaml rag/
 RUN mv docs/docfx.json docs/index.md docs/toc.yml . && /tools/docfx docfx.json --warningsAsErrors && test -s /work/site/index.html && test -s /work/site/api/GeoContext.Viewer.html
 FROM caddy:2-alpine
 COPY --from=generator /work/site /srv

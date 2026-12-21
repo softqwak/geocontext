@@ -6,11 +6,15 @@
   }],
   "build": {
     "content": [
-      {"files": ["*.md", "toc.yml", "docs/*.md", "docs/adr/*.md", "docs/rag/*.md", "api/**.yml"]}
+      {"files": ["*.md", "toc.yml", "docs/*.md", "docs/nav/*/toc.yml", "docs/adr/*.md", "docs/rag/*.md", "deploy/rag/README.md", "api/**.yml"]}
+    ],
+    "resource": [
+      {"files": ["rag/openapi.yaml"]}
     ],
     "dest": "site",
-    "template": ["default", "modern"],
+    "template": ["default", "modern", "docs/theme"],
     "globalMetadata": {
+      "_appFooter": "Геоконтекст · Документация",
       "_appTitle": "Геоконтекст",
       "_appName": "Геоконтекст",
       "_disableContribution": true,

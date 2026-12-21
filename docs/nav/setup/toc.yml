@@ -1,0 +1,14 @@
+- name: Установка
+  href: ../../../README.md
+- name: Переносимая версия Windows
+  href: ../../../docs/portable.md
+- name: Эксплуатация
+  href: ../../../docs/operations.md
+- name: Приватный доступ через Tailscale
+  href: ../../../docs/adr/0014-private-tailscale.md
+- name: Публикация по IP
+  href: ../../../docs/production.md
+- name: Изоляция публичного узла
+  href: ../../../docs/adr/0005-public.md
+- name: Перенос без Docker
+  href: ../../../docs/adr/0007-portable-windows.md

@@ -1,72 +1,14 @@
-- name: Начало
+- name: Главная
   href: index.md
-- name: Концепция
-  href: CONCEPT.md
-- name: Предметная модель
-  href: docs/domain-model.md
-- name: Ручное исследование
-  href: docs/research.md
-- name: Хранение версий
-  href: docs/adr/0006-local-research.md
-- name: Установка
-  href: README.md
-- name: Эксплуатация
-  href: docs/operations.md
-- name: Переносимая версия Windows
-  href: docs/portable.md
-- name: Перенос без Docker
-  href: docs/adr/0007-portable-windows.md
-- name: Публикация по IP
-  href: docs/production.md
-- name: Изоляция публичного узла
-  href: docs/adr/0005-public.md
-- name: Проект протокола входа
-  href: docs/viewer-v2.md
+- name: Руководство
+  href: docs/nav/guide/
+- name: Развёртывание
+  href: docs/nav/setup/
 - name: Архитектура
-  href: ARCHITECTURE.md
-- name: Cybercore
-  href: docs/architecture.md
-- name: Решения
-  href: docs/adr/0001-audit.md
-- name: Независимый шлюз
-  href: docs/adr/0002-gateway.md
-- name: Единая модель и рекурсивное исследование
-  href: docs/adr/0003-research.md
-- name: Двунаправленные связи объектов
-  href: docs/adr/0004-links.md
-- name: RAG (проект)
-  href: docs/rag/README.md
-- name: Архитектура RAG
-  href: docs/rag/architecture.md
-- name: Разработка RAG
-  href: docs/rag/development.md
-- name: Этапы RAG
-  href: docs/rag/roadmap.md
-- name: RAG как внутренний сервис
-  href: docs/adr/0008-rag-service.md
-- name: Документы и RAG-запуски
-  href: docs/adr/0009-documents-and-rag-runs.md
-- name: Шлюз и фильтрация трафика
-  href: docs/adr/0010-rag-edge.md
-- name: Адаптивная оболочка интерфейса
-  href: docs/adr/0011-interface-shell.md
-- name: Выбор версий и редактирование
-  href: docs/adr/0012-version-pickers.md
-- name: Реализация RAG на .NET
-  href: docs/adr/0013-rag-dotnet-implementation.md
-- name: Приватный доступ через Tailscale
-  href: docs/adr/0014-private-tailscale.md
-- name: Безопасность
-  href: SECURITY.md
-- name: HTTP
-  href: docs/http.md
-- name: .NET API
-  href: api/
+  href: docs/nav/architecture/
+- name: RAG
+  href: docs/nav/rag/
+- name: API
+  href: docs/nav/reference/
 - name: Разработка
-  href: CONTRIBUTING.md
-- name: Лицензии
-  href: THIRD-PARTY-NOTICES.md
-- name: Программа развития
-  href: ROADMAP.md
-- name: Изменения
-  href: CHANGELOG.md
+  href: docs/nav/dev/

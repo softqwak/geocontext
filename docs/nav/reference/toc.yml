@@ -1,0 +1,6 @@
+- name: HTTP
+  href: ../../../docs/http.md
+- name: Проект протокола входа
+  href: ../../../docs/viewer-v2.md
+- name: Справочник .NET
+  href: ../../../api/GeoContext.yml

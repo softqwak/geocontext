@@ -1,0 +1,18 @@
+- name: Обзор RAG
+  href: ../../../docs/rag/README.md
+- name: Архитектура RAG
+  href: ../../../docs/rag/architecture.md
+- name: Развёртывание RAG
+  href: ../../../deploy/rag/README.md
+- name: Разработка RAG
+  href: ../../../docs/rag/development.md
+- name: Этапы RAG
+  href: ../../../docs/rag/roadmap.md
+- name: RAG как внутренний сервис
+  href: ../../../docs/adr/0008-rag-service.md
+- name: Документы и RAG-запуски
+  href: ../../../docs/adr/0009-documents-and-rag-runs.md
+- name: Шлюз и фильтрация трафика
+  href: ../../../docs/adr/0010-rag-edge.md
+- name: Реализация RAG на .NET
+  href: ../../../docs/adr/0013-rag-dotnet-implementation.md
