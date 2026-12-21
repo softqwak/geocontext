@@ -257,6 +257,21 @@ internal static class FoundationEndpoints
             return Results.Json(response);
         });
 
+        // Утверждения как самостоятельные подписанные информационные объекты.
+        group.MapGet("/statements", (HttpContext http, FoundationService service, string? q, string? scope,
+                string? cursor, int? limit) =>
+            Results.Json(service.ListStatements(Owner(http).Subject, q, scope ?? "accessible", cursor,
+                limit ?? 20)));
+        group.MapPost("/statements", (CreateStatementInput input, HttpContext http, FoundationService service) =>
+            Idempotent(http, service, "statement.create", input, 201, () =>
+            {
+                var view = service.CreateStatement(Owner(http).Subject, input);
+                return (view, $"/api/v2/statements/{view.Key.Id}/{view.Key.Version}");
+            }));
+        group.MapGet("/statements/{id:guid}/{version:int}", (Guid id, int version, HttpContext http,
+                FoundationService service) =>
+            Json(http, service.GetTyped(Owner(http).Subject, ObjectTypes.Statement, new(id, version))));
+
         // Явное наполнение синтетического набора (обычно выполняется при первом чтении).
         group.MapPost("/demo/seed", (HttpContext http, FoundationService service) =>
             Results.Json(service.EnsureSyntheticData(Owner(http).Subject)));

@@ -61,7 +61,7 @@ public sealed class SyntheticDatasetSeeder : ISyntheticDatasetSeeder
         var added = service.AddQuestionToResearch(agentDid, research.Key,
             new AddQuestionInput("Какие объекты попадают в охранную зону на схеме?", [geo.Key]), research.Etag);
         research = added.Research;
-        service.RunResearch(agentDid, research.Key);
+        var outcomeA = service.RunResearch(agentDid, research.Key);
         service.CreateTemplateFromResearch(agentDid, research.Key, new CreateTemplateInput("Шаблон прибрежной зоны"));
 
         // Исследование контрагента B: доступно для чтения, использования и создания производных.
@@ -82,7 +82,16 @@ public sealed class SyntheticDatasetSeeder : ISyntheticDatasetSeeder
         questionB = service.AttachMaterial(didB, questionB.Key, new AttachMaterialInput(geoB.Key), questionB.Etag);
         var researchB = service.UpdateResearch(didB, startedB.Research.Key,
             new UpdateResearchInput(Questions: [questionB.Key]), startedB.Research.Etag);
-        service.RunResearch(didB, researchB.Key);
+        var outcomeB = service.RunResearch(didB, researchB.Key);
+
+        // Утверждение по результатам двух исследований с разными политиками.
+        service.CreateStatement(agentDid, new CreateStatementInput(
+            "Синтетическое утверждение: охранная зона и наблюдения за рекой",
+            "Охранная зона прибрежного участка составляет 50 метров; по наблюдениям контрагента уровень реки поднялся на 25 сантиметров.",
+            [
+                new StatementResultInput(outcomeA.Report!.Key, question.Key, outcomeA.Run.Key, research.Key),
+                new StatementResultInput(outcomeB.Report!.Key, questionB.Key, outcomeB.Run.Key, researchB.Key)
+            ]));
 
         // Скрытое исследование контрагента C: факт существования не раскрывается.
         var hiddenPolicy = new PolicySpec(new Dictionary<string, bool>
@@ -104,8 +113,9 @@ public sealed class SyntheticDatasetSeeder : ISyntheticDatasetSeeder
         var addedObjects = after.Length - before;
         var runs = after.Count(v => v.Type == ObjectTypes.Run);
         var reports = after.Count(v => v.Type == ObjectTypes.Report);
+        var statements = after.Count(v => v.Type == ObjectTypes.Statement);
         store.SetMetadata(marker, DateTimeOffset.UtcNow.ToString("O"));
-        return new SeedResult(false, [agentDid, didB, didC], addedObjects, runs, reports);
+        return new SeedResult(false, [agentDid, didB, didC], addedObjects, runs, reports, statements);
     }
 
     private static JsonElement GeoJson(double buffer)

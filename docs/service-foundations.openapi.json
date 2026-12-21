@@ -520,6 +520,47 @@
         }
       }
     },
+    "/api/v2/statements": {
+      "get": {
+        "summary": "Доступные последние версии утверждений",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "scope", "in": "query", "schema": { "type": "string", "enum": ["accessible", "own", "counterparties"], "default": "accessible" } },
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectPage" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "post": {
+        "summary": "Принять предложение и подписать утверждение либо создать его новую версию",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateStatementInput" } } } },
+        "responses": {
+          "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" }, "Location": { "$ref": "#/components/headers/Location" } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/statements/{id}/{version}": {
+      "get": {
+        "summary": "Прочитать подписанное утверждение точной версии",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
     "/api/v2/demo/seed": {
       "post": {
         "summary": "Явно создать синтетический набор для текущего агента",
@@ -644,7 +685,7 @@
         "required": ["key", "type", "status", "homeDid", "content", "policy", "rights", "authors", "signatures", "createdAt", "updatedAt", "links", "etag"],
         "properties": {
           "key": { "$ref": "#/components/schemas/Address" },
-          "type": { "type": "string", "enum": ["research", "question", "material", "template", "run", "report"] },
+          "type": { "type": "string", "enum": ["research", "question", "material", "template", "run", "report", "statement"] },
           "status": { "type": "string", "const": "signed" },
           "homeDid": { "type": "string" },
           "content": { "type": "object" },
@@ -754,12 +795,53 @@
           "clearAdditionalFields": { "type": "boolean" }
         }
       },
+      "StatementResearchLink": {
+        "type": "object",
+        "required": ["research", "title"],
+        "properties": {
+          "research": { "$ref": "#/components/schemas/Address" },
+          "title": { "type": "string" }
+        }
+      },
+      "StatementContext": {
+        "type": "object",
+        "required": ["id", "version", "title", "text", "researchLinks"],
+        "description": "Лёгкий контекст утверждения в вопросе: только содержание и ссылки на исследования, без результатов и доказательств.",
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "version": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string" },
+          "text": { "type": "string" },
+          "researchLinks": { "type": "array", "items": { "$ref": "#/components/schemas/StatementResearchLink" } }
+        }
+      },
+      "StatementResultInput": {
+        "type": "object",
+        "properties": {
+          "result": { "$ref": "#/components/schemas/Address" },
+          "question": { "$ref": "#/components/schemas/Address" },
+          "run": { "$ref": "#/components/schemas/Address" },
+          "research": { "$ref": "#/components/schemas/Address" }
+        }
+      },
+      "CreateStatementInput": {
+        "type": "object",
+        "required": ["title", "text", "results"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1 },
+          "text": { "type": "string", "minLength": 1 },
+          "results": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/StatementResultInput" } },
+          "basedOn": { "$ref": "#/components/schemas/Address" },
+          "policy": { "$ref": "#/components/schemas/PolicySpec" }
+        }
+      },
       "AddQuestionInput": {
         "type": "object",
         "required": ["text"],
         "properties": {
           "text": { "type": "string" },
           "materials": { "type": "array", "items": { "$ref": "#/components/schemas/Address" } },
+          "statements": { "type": "array", "items": { "$ref": "#/components/schemas/StatementContext" } },
           "policy": { "$ref": "#/components/schemas/PolicySpec" }
         }
       },
@@ -775,8 +857,10 @@
       },
       "UpdateQuestionInput": {
         "type": "object",
-        "required": ["text"],
-        "properties": { "text": { "type": "string" } }
+        "properties": {
+          "text": { "type": "string" },
+          "statements": { "type": "array", "items": { "$ref": "#/components/schemas/StatementContext" } }
+        }
       },
       "AttachMaterialInput": {
         "type": "object",
@@ -900,13 +984,14 @@
       },
       "SeedResult": {
         "type": "object",
-        "required": ["alreadyPresent", "agents", "objects", "runs", "reports"],
+        "required": ["alreadyPresent", "agents", "objects", "runs", "reports", "statements"],
         "properties": {
           "alreadyPresent": { "type": "boolean" },
           "agents": { "type": "array", "items": { "type": "string" } },
           "objects": { "type": "integer" },
           "runs": { "type": "integer" },
-          "reports": { "type": "integer" }
+          "reports": { "type": "integer" },
+          "statements": { "type": "integer" }
         }
       }
     }

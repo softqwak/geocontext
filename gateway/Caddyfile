@@ -79,9 +79,9 @@
                 }
             }
         }
-        # Рабочая сборка кабинета ждёт API v1; до интеграции стенд открывает учебное демо.
+        # Production-сборка кабинета; API обслуживает geocontext.
         handle {
-            reverse_proxy geocontext-demo:5173 {
+            reverse_proxy geocontext-frontend:8080 {
                 import upstream
                 transport http {
                     read_timeout 60s

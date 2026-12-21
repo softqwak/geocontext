@@ -1,0 +1,238 @@
+using System.Net;
+using System.Text.Json;
+using GeoContext;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+
+internal static class CompatibilityEndpoints
+{
+    private const string SessionCookie = "__Host-geo";
+    private const string AttemptCookie = "__Host-attempt";
+
+    internal static void MapCompatibility(this WebApplication app, string did)
+    {
+        var deployment = app.Services.GetRequiredService<Deployment>();
+        if (deployment.Public) return;
+
+        static long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        static CookieOptions Cookie(int seconds) => new()
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Lax,
+            Path = "/",
+            MaxAge = TimeSpan.FromSeconds(seconds)
+        };
+
+        app.MapGet("/api/v1/session", (HttpContext ctx, Store db) =>
+        {
+            if (db.Read(ctx.Request.Cookies[SessionCookie], Now()) is not Ticket ticket)
+                return Results.Unauthorized();
+            return Results.Ok(new
+            {
+                agent = new { id = ticket.Subject, name = ShortDid(ticket.Subject) },
+                expiresAt = DateTimeOffset.FromUnixTimeSeconds(ticket.Expires).UtcDateTime.ToString("O"),
+                capabilities = new
+                {
+                    viewNode = false,
+                    manageNode = false,
+                    manageRag = false,
+                    manageKeys = false
+                },
+                demo = false
+            });
+        });
+        app.MapDelete("/api/v1/session", (HttpContext ctx, Store db, Journal journal) =>
+        {
+            var ticket = db.Read(ctx.Request.Cookies[SessionCookie], Now());
+            if (ticket != null && db.Tickets.Where(t => t.Id == ticket.Id).ExecuteDelete() == 1)
+                journal.Write(ctx, AuditEvent.SignedOut, ticket.Subject);
+            else journal.Write(ctx, AuditEvent.NoSession);
+            ctx.Response.Cookies.Delete(SessionCookie, Cookie(0));
+            ctx.Response.Cookies.Delete(AttemptCookie, Cookie(0));
+            return Results.NoContent();
+        });
+        app.MapGet("/api/v1/session/login", (HttpContext ctx, Store db, Journal journal, string? agent) =>
+        {
+            if (string.IsNullOrWhiteSpace(agent))
+            {
+                var items = string.Join("", deployment.Agents.Select(a =>
+                    $"<li><a href=\"/api/v1/session/login?agent={Uri.EscapeDataString(a.Url)}\">" +
+                    $"{WebUtility.HtmlEncode(a.Name)}</a> <small>{WebUtility.HtmlEncode(a.Url)}</small></li>"));
+                return Results.Content($$"""
+                    <!doctype html>
+                    <html lang="ru">
+                    <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+                    <title>Вход в Геоконтекст</title></head>
+                    <body>
+                    <main>
+                    <h1>Выберите агента для входа</h1>
+                    <ul>{{items}}</ul>
+                    </main>
+                    </body>
+                    </html>
+                    """, "text/html; charset=utf-8");
+            }
+            var chosen = deployment.Agents.FirstOrDefault(a => string.Equals(a.Url, agent, StringComparison.Ordinal));
+            if (chosen == null) return Results.BadRequest();
+            var state = Store.Token();
+            var browser = Store.Token();
+            if (!db.Begin(state, browser, Now())) return Results.StatusCode(429);
+            ctx.Response.Cookies.Append(AttemptCookie, browser, Cookie(300));
+            var callback = deployment.Origin + "/auth/callback?state=" + state;
+            var url = QueryHelpers.AddQueryString(chosen.Url.TrimEnd('/') + "/api/viewer/open",
+                new Dictionary<string, string?>
+                {
+                    ["aud"] = did,
+                    ["url"] = callback,
+                    ["path"] = Viewer.Path,
+                    ["ttlSeconds"] = "60"
+                });
+            return Results.Redirect(url);
+        });
+
+        // Совместимость со старыми разделами библиотеки кабинета: материалы API v2
+        // отдаются в форме контракта /api/v1.
+        var materials = app.MapGroup("/api/v1/materials");
+        materials.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            var db = http.RequestServices.GetRequiredService<Store>();
+            var ticket = db.Read(http.Request.Cookies[SessionCookie], Now());
+            if (ticket == null) return Results.Unauthorized();
+            http.Items["user"] = ticket;
+            return await next(context);
+        });
+
+        materials.MapGet("/", (HttpContext http, FoundationService service, string? cursor, int? limit) =>
+        {
+            var ticket = (Ticket)http.Items["user"]!;
+            var page = service.Search(ticket.Subject, null, ObjectTypes.Material, "own", cursor, limit ?? 100);
+            return Results.Ok(new
+            {
+                items = page.Items.Select(MaterialView).ToArray(),
+                nextCursor = page.NextCursor
+            });
+        });
+        materials.MapPost("/search", (HttpContext http, FoundationService service, JsonElement body) =>
+        {
+            var ticket = (Ticket)http.Items["user"]!;
+            var query = body.TryGetProperty("query", out var q) && q.ValueKind == JsonValueKind.String ? q.GetString() : null;
+            var cursor = body.TryGetProperty("cursor", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+            var page = service.Search(ticket.Subject, query, ObjectTypes.Material, "own", cursor, 100);
+            return Results.Ok(new
+            {
+                items = page.Items.Select(view => new { material = MaterialView(view), excerpt = Excerpt(view) }).ToArray(),
+                nextCursor = page.NextCursor
+            });
+        });
+        materials.MapGet("/{id:guid}/versions", (Guid id, HttpContext http, FoundationService service,
+            IFoundationStore store) =>
+        {
+            var ticket = (Ticket)http.Items["user"]!;
+            var items = store.FindById(id)
+                .Where(v => v.Type == ObjectTypes.Material)
+                .OrderByDescending(v => v.Key.Version)
+                .Select(v =>
+                {
+                    try { return MaterialView(service.GetTyped(ticket.Subject, ObjectTypes.Material, v.Key)); }
+                    catch (FoundationException) { return null; }
+                })
+                .Where(item => item != null)
+                .Take(100)
+                .ToArray();
+            return Results.Ok(new { items, nextCursor = (string?)null });
+        });
+        materials.MapGet("/{id:guid}/{version:int}", (Guid id, int version, HttpContext http, FoundationService service) =>
+        {
+            var ticket = (Ticket)http.Items["user"]!;
+            return Results.Ok(MaterialView(service.GetTyped(ticket.Subject, ObjectTypes.Material, new Address(id, version))));
+        });
+        materials.MapGet("/{id:guid}/{version:int}/content", (Guid id, int version, HttpContext http,
+            FoundationService service) =>
+        {
+            var ticket = (Ticket)http.Items["user"]!;
+            var view = service.GetTyped(ticket.Subject, ObjectTypes.Material, new Address(id, version));
+            var type = ContentString(view, "mediaType", "text/plain");
+            if (view.Content.TryGetProperty("geoJson", out var geo) && geo.ValueKind != JsonValueKind.Null &&
+                geo.ValueKind != JsonValueKind.Undefined)
+                return Results.Text(geo.GetRawText(), "application/geo+json");
+            return Results.Text(ContentString(view, "text", ""), type);
+        });
+        materials.MapPost("/", async (HttpContext http, FoundationService service) =>
+        {
+            var ticket = (Ticket)http.Items["user"]!;
+            if (!http.Request.HasFormContentType) return Results.UnprocessableEntity();
+            try
+            {
+                var form = await http.Request.ReadFormAsync(http.RequestAborted);
+                var file = form.Files.GetFile("file") ?? form.Files.FirstOrDefault();
+                if (file == null) return Results.UnprocessableEntity();
+                if (file.Length > 25 * 1024 * 1024) return Results.StatusCode(413);
+                var name = Path.GetFileName(file.FileName);
+                var geo = name.EndsWith(".geojson", StringComparison.OrdinalIgnoreCase);
+                JsonElement? geoJson = null;
+                string? text = null;
+                if (geo)
+                {
+                    await using var stream = file.OpenReadStream();
+                    using var document = await JsonDocument.ParseAsync(stream, cancellationToken: http.RequestAborted);
+                    if (document.RootElement.ValueKind != JsonValueKind.Object) return Results.UnprocessableEntity();
+                    geoJson = document.RootElement.Clone();
+                }
+                else
+                {
+                    using var reader = new StreamReader(file.OpenReadStream());
+                    text = await reader.ReadToEndAsync(http.RequestAborted);
+                }
+                var media = string.IsNullOrWhiteSpace(file.ContentType)
+                    ? (geo ? "application/geo+json" : "text/plain") : file.ContentType;
+                var view = service.CreateMaterial(ticket.Subject, new MaterialInput(
+                    geo ? "geojson" : "document", name, media, text, geoJson));
+                return Results.Json(MaterialView(view), statusCode: 201);
+            }
+            catch (JsonException)
+            {
+                return Results.UnprocessableEntity();
+            }
+            catch (FoundationException ex)
+            {
+                return Results.Json(new { code = ex.Code, status = ex.Status, detail = ex.Message },
+                    statusCode: ex.Status, contentType: "application/problem+json");
+            }
+        }).DisableAntiforgery();
+    }
+
+    private static string ShortDid(string did) => did.Length <= 24 ? did : did[..16] + "…" + did[^4..];
+
+    private static string ContentString(ObjectView view, string name, string fallback) =>
+        view.Content.ValueKind == JsonValueKind.Object && view.Content.TryGetProperty(name, out var value) &&
+        value.ValueKind == JsonValueKind.String ? value.GetString() ?? fallback : fallback;
+
+    private static object MaterialView(ObjectView view)
+    {
+        var kind = ContentString(view, "kind", "document");
+        return new
+        {
+            key = new { id = view.Key.Id, version = view.Key.Version },
+            name = ContentString(view, "title", view.Key.Id.ToString()),
+            createdAt = view.CreatedAt,
+            kind,
+            mediaType = ContentString(view, "mediaType",
+                kind == "geojson" ? "application/geo+json" : "text/plain"),
+            indexStatus = kind == "geojson" ? "excluded" : "indexed"
+        };
+    }
+
+    private static string Excerpt(ObjectView view)
+    {
+        var text = ContentString(view, "text", "");
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            var title = ContentString(view, "title", "");
+            return title.Length <= 160 ? title : title[..160] + "…";
+        }
+        var compact = text.Trim().Replace("\r", " ").Replace("\n", " ");
+        return compact.Length <= 160 ? compact : compact[..160] + "…";
+    }
+}

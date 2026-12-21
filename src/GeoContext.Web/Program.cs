@@ -71,6 +71,7 @@ app.Lifetime.ApplicationStarted.Register(() => log.LogInformation(1000, "Started
 app.Lifetime.ApplicationStopping.Register(() => log.LogInformation(1001, "Stopping {Version} {CorrelationId}", Journal.Version, Guid.NewGuid()));
 app.Use(Journal.Observe);
 app.MapViewer(did, deployment);
+app.MapCompatibility(did);
 app.MapDocuments("__Host-geo");
 app.MapRag("__Host-geo");
 app.Run();

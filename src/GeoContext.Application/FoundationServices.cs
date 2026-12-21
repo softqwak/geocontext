@@ -31,11 +31,19 @@ public interface IObjectSignatureService
 /// <param name="GeoJson">GeoJSON.</param>
 public sealed record RunnerMaterial(Address Material, string Title, string Kind, string? Text, JsonElement? GeoJson);
 
+/// <summary>Утверждение-контекст, переданное исполнителю без результатов и доказательств.</summary>
+/// <param name="Statement">Адрес версии утверждения.</param>
+/// <param name="Title">Заголовок утверждения.</param>
+/// <param name="Text">Содержание утверждения.</param>
+public sealed record RunnerStatement(Address Statement, string Title, string Text);
+
 /// <summary>Вопрос снимка, переданный исполнителю.</summary>
 /// <param name="Question">Адрес версии вопроса.</param>
 /// <param name="Text">Формулировка.</param>
 /// <param name="Materials">Материалы вопроса.</param>
-public sealed record RunnerQuestion(Address Question, string Text, ImmutableArray<RunnerMaterial> Materials);
+/// <param name="Statements">Утверждения-контексты вопроса.</param>
+public sealed record RunnerQuestion(Address Question, string Text, ImmutableArray<RunnerMaterial> Materials,
+    ImmutableArray<RunnerStatement> Statements = default);
 
 /// <summary>Фрагмент доказательства, найденный исполнителем.</summary>
 /// <param name="Material">Адрес версии материала.</param>
@@ -83,16 +91,28 @@ public sealed class DeterministicResearchRunner : IResearchRunner
             }
             if (evidence.Count == 0)
             {
+                var statement = question.Statements.IsDefaultOrEmpty
+                    ? null : question.Statements.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s.Text));
+                if (statement != null)
+                {
+                    var snippet = Trim(statement.Text, 280);
+                    var title = string.IsNullOrWhiteSpace(statement.Title) ? "утверждению" : $"утверждению «{statement.Title}»";
+                    answers.Add(new RunnerAnswer(ReportStatuses.Answered, 0.5,
+                        "Уверенность 0.50: ответ построен по содержанию утверждения-контекста без собственных материалов вопроса (учебный исполнитель).",
+                        $"По {title}: {snippet}", []));
+                    continue;
+                }
                 answers.Add(new RunnerAnswer(ReportStatuses.InsufficientData, 0.2,
-                    "Уверенность 0.2: в привязанных материалах нет текста или геометрии для ответа (учебный исполнитель).",
-                    "В привязанных материалах недостаточно данных для содержательного ответа.", []));
+                    "Уверенность 0.2: в привязанных материалах и утверждениях-контекстах нет данных для ответа (учебный исполнитель).",
+                    "В привязанных материалах и утверждениях-контекстах недостаточно данных для содержательного ответа.", []));
                 continue;
             }
             var first = question.Materials.First(m => m.Material == evidence[0].Material);
             var text = $"По материалу «{first.Title}»: {evidence[0].Fragment}";
             var confidence = Math.Round(Math.Clamp(0.5 + 0.1 * Math.Min(evidence.Count, 3), 0, 0.9), 2);
+            var contextNote = question.Statements.IsDefaultOrEmpty ? "" : $" и контекстных утверждений: {question.Statements.Length}";
             answers.Add(new RunnerAnswer(ReportStatuses.Answered, confidence,
-                $"Уверенность {confidence:0.00}: ответ собран из {evidence.Count} привязанных материалов учебным детерминированным исполнителем.",
+                $"Уверенность {confidence:0.00}: ответ собран из {evidence.Count} привязанных материалов{contextNote} учебным детерминированным исполнителем.",
                 text, evidence.ToImmutable()));
         }
         return new RunnerResult(answers.ToImmutable());

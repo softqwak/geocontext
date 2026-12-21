@@ -21,6 +21,8 @@ public static class ObjectTypes
     public const string Run = "run";
     /// <summary>Отчёт запуска.</summary>
     public const string Report = "report";
+    /// <summary>Подписанное утверждение на основе результатов исследований.</summary>
+    public const string Statement = "statement";
 }
 
 /// <summary>Имена прав матрицы политики.</summary>
@@ -125,7 +127,7 @@ public sealed class ObjectTypeCatalog : IObjectTypeCatalog
     {
         var catalog = new ObjectTypeCatalog();
         foreach (var type in new[] { ObjectTypes.Research, ObjectTypes.Question, ObjectTypes.Material,
-                     ObjectTypes.Template, ObjectTypes.Run, ObjectTypes.Report })
+                     ObjectTypes.Template, ObjectTypes.Run, ObjectTypes.Report, ObjectTypes.Statement })
             catalog.Register(new ObjectTypeDefinition(type));
         return catalog;
     }

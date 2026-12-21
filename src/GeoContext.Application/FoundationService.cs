@@ -215,14 +215,23 @@ public sealed class FoundationService
         IEnumerable<Address> links = type switch
         {
             ObjectTypes.Research => FoundationContent.Parse<ResearchContent>(content).Questions,
-            ObjectTypes.Question => FoundationContent.Parse<QuestionContent>(content).Materials,
+            ObjectTypes.Question => QuestionLinks(FoundationContent.Parse<QuestionContent>(content)),
             ObjectTypes.Template => FoundationContent.Parse<TemplateContent>(content).Questions,
             ObjectTypes.Material => [],
             ObjectTypes.Run => RunLinks(FoundationContent.Parse<RunContent>(content)),
             ObjectTypes.Report => ReportLinks(FoundationContent.Parse<ReportContent>(content)),
+            ObjectTypes.Statement => StatementLinks(FoundationContent.Parse<StatementContent>(content)),
             _ => []
         };
         return [.. links.Distinct()];
+    }
+
+    private static IEnumerable<Address> QuestionLinks(QuestionContent question)
+    {
+        foreach (var material in question.Materials) yield return material;
+        if (question.Statements == null) yield break;
+        foreach (var statement in question.Statements)
+            yield return new Address(statement.Id, statement.Version);
     }
 
     private static IEnumerable<Address> RunLinks(RunContent run)
@@ -232,8 +241,23 @@ public sealed class FoundationService
         {
             yield return question.Question;
             foreach (var material in question.Materials) yield return material.Material;
+            if (question.Statements == null) continue;
+            foreach (var statement in question.Statements)
+                yield return new Address(statement.Id, statement.Version);
         }
         if (run.Report is { } report) yield return report;
+    }
+
+    private static IEnumerable<Address> StatementLinks(StatementContent statement)
+    {
+        foreach (var source in statement.Results)
+        {
+            yield return new Address(source.Research.Id, source.Research.Version);
+            yield return new Address(source.Question.Id, source.Question.Version);
+            yield return new Address(source.Run.Id, source.Run.Version);
+            yield return new Address(source.Result.Id, source.Result.Version);
+            foreach (var evidence in source.Evidence) yield return evidence.Material;
+        }
     }
 
     private static IEnumerable<Address> ReportLinks(ReportContent report)
@@ -262,6 +286,10 @@ public sealed class FoundationService
                 var questionContent = FoundationContent.Parse<QuestionContent>(content);
                 foreach (var material in questionContent.Materials)
                     access.RequireUse(access.Require(material, ObjectTypes.Material));
+                if (questionContent.Statements != null)
+                    foreach (var statement in questionContent.Statements)
+                        access.RequireUse(access.Require(new Address(statement.Id, statement.Version),
+                            ObjectTypes.Statement));
                 break;
             case ObjectTypes.Template:
                 var template = FoundationContent.Parse<TemplateContent>(content);
@@ -540,6 +568,28 @@ public sealed class FoundationService
         return new Page<ObjectView>(page.Items.Select(v => ToView(v, access)).ToList(), page.NextCursor);
     }
 
+    /// <summary>Список доступных последних версий утверждений.</summary>
+    /// <param name="did">DID сеанса.</param>
+    /// <param name="query">Поисковая строка по содержимому утверждения.</param>
+    /// <param name="scope">accessible, own или counterparties.</param>
+    /// <param name="cursor">Курсор.</param>
+    /// <param name="limit">Лимит.</param>
+    /// <returns>Страница утверждений.</returns>
+    public Page<ObjectView> ListStatements(string did, string? query = null, string scope = "accessible",
+        string? cursor = null, int limit = DefaultLimit)
+    {
+        EnsureSeed(did);
+        var access = Access(did);
+        if (scope is not ("accessible" or "own" or "counterparties"))
+            throw FoundationException.BadRequest("Некорректная область выборки.");
+        var items = LatestVisible(access, scope == "own", false)
+            .Where(v => v.Type == ObjectTypes.Statement && MatchesQuery(v, query))
+            .Where(v => scope != "counterparties" || !access.IsOwn(v))
+            .OrderByDescending(v => v.UpdatedAt).ThenBy(v => v.Key.Id).ThenByDescending(v => v.Key.Version);
+        var page = PageOf(items, cursor, limit);
+        return new Page<ObjectView>(page.Items.Select(v => ToView(v, access)).ToList(), page.NextCursor);
+    }
+
     /// <summary>Поиск по доступным объектам своих и связанных контрагентов.</summary>
     /// <param name="did">DID сеанса.</param>
     /// <param name="query">Строка поиска по содержимому.</param>
@@ -600,8 +650,8 @@ public sealed class FoundationService
     public ObjectView CreateObject(string did, GenericObjectInput input)
     {
         if (!catalog.IsKnown(input.Type)) throw FoundationException.Validation("Неизвестный вид объекта.");
-        if (input.Type is ObjectTypes.Run or ObjectTypes.Report)
-            throw FoundationException.Validation("Запуск и отчёт создаются только операциями запуска.");
+        if (input.Type is ObjectTypes.Run or ObjectTypes.Report or ObjectTypes.Statement)
+            throw FoundationException.Validation("Запуск, отчёт и утверждение создаются только штатными операциями.");
         ValidateContentOrThrow(input.Type, input.Content);
         var access = Access(did);
         ValidateContentReferences(access, input.Type, input.Content);
@@ -685,6 +735,160 @@ public sealed class FoundationService
         var content = FoundationContent.ToElement(next);
         ValidateContentOrThrow(ObjectTypes.Material, content);
         var version = MakeNextVersion(current, content, [], did, SignatureRoles.Editor, DateTimeOffset.UtcNow);
+        store.Append(version);
+        return ToView(version, Access(did));
+    }
+
+    // ---------------- Утверждения ----------------
+
+    private static StatementContext StatementContextOf(InformationObjectVersion statement, StatementContent content)
+    {
+        var links = new List<StatementResearchLink>();
+        var seen = new HashSet<Guid>();
+        foreach (var source in content.Results)
+        {
+            if (!seen.Add(source.Research.Id)) continue;
+            links.Add(new StatementResearchLink(new Address(source.Research.Id, source.Research.Version),
+                source.Research.Title));
+        }
+        return new StatementContext(statement.Key.Id, statement.Key.Version, content.Title, content.Text, links);
+    }
+
+    private List<StatementContext> ResolveStatementContexts(FoundationAccess access,
+        List<StatementContext>? requested)
+    {
+        if (requested == null || requested.Count == 0) return [];
+        var result = new List<StatementContext>();
+        var seen = new HashSet<Guid>();
+        foreach (var item in requested)
+        {
+            if (item == null || item.Id == Guid.Empty || item.Version < 1)
+                throw FoundationException.Validation("Некорректная ссылка на утверждение-контекст.");
+            if (!seen.Add(item.Id)) continue;
+            var statement = access.Require(new Address(item.Id, item.Version), ObjectTypes.Statement);
+            access.RequireUse(statement);
+            var content = FoundationContent.Parse<StatementContent>(statement.Content);
+            result.Add(StatementContextOf(statement, content));
+        }
+        return result;
+    }
+
+    private int RunNumber(Address research, Address runKey)
+    {
+        var runs = store.ReadObjects()
+            .Where(v => v.Type == ObjectTypes.Run)
+            .Select(v => (Version: v, Content: FoundationContent.Parse<RunContent>(v.Content)))
+            .Where(x => x.Content.Research.Id == research.Id)
+            .OrderBy(x => x.Content.StartedAt).ThenBy(x => x.Version.Key.Id)
+            .ToList();
+        var index = runs.FindIndex(x => x.Version.Key == runKey);
+        return index >= 0 ? index + 1 : Math.Max(1, runs.Count);
+    }
+
+    private StatementResultSource BuildStatementResultSource(FoundationAccess access, StatementResultInput input)
+    {
+        if (input == null || input.Result is not Address resultAddress || input.Question is not Address questionAddress ||
+            resultAddress.Id == Guid.Empty || resultAddress.Version < 1 || questionAddress.Id == Guid.Empty ||
+            questionAddress.Version < 1)
+            throw FoundationException.Validation("Не указаны точные ссылки на результат и вопрос утверждения.");
+        var reportVersion = store.Find(resultAddress);
+        if (reportVersion == null || reportVersion.Type != ObjectTypes.Report || !CanViewReport(access, reportVersion))
+            throw FoundationException.NotFound();
+        var report = FoundationContent.Parse<ReportContent>(reportVersion.Content);
+        if (input.Run != null && input.Run != report.Run)
+            throw FoundationException.Validation("Ссылка на запуск не соответствует результату утверждения.");
+        if (input.Research != null && input.Research != report.Research)
+            throw FoundationException.Validation("Ссылка на исследование не соответствует результату утверждения.");
+        var answer = report.Answers.FirstOrDefault(a => a.Question == questionAddress);
+        if (answer == null)
+            throw FoundationException.Validation("Результат не содержит ответа на указанный вопрос утверждения.");
+        var researchVersion = store.Find(report.Research);
+        var runVersion = store.Find(report.Run);
+        var questionVersion = store.Find(questionAddress);
+        if (researchVersion == null || researchVersion.Type != ObjectTypes.Research ||
+            runVersion == null || runVersion.Type != ObjectTypes.Run ||
+            questionVersion == null || questionVersion.Type != ObjectTypes.Question)
+            throw FoundationException.NotFound();
+        access.RequireUse(reportVersion);
+        access.RequireUse(runVersion);
+        access.RequireUse(researchVersion);
+        access.RequireUse(questionVersion);
+        var researchContent = FoundationContent.Parse<ResearchContent>(researchVersion.Content);
+        var runContent = FoundationContent.Parse<RunContent>(runVersion.Content);
+        var reportSignature = reportVersion.Signatures.FirstOrDefault(s =>
+                                  s.Role is SignatureRoles.Author or SignatureRoles.Coauthor) ??
+                              reportVersion.Signatures.FirstOrDefault();
+        var runExecutor = new StatementAgentRef(runContent.ExecutorDid);
+        var resultExecutor = new StatementAgentRef(report.ExecutorDid);
+        var evidenceList = ImmutableArray.CreateBuilder<StatementEvidenceRecord>();
+        foreach (var evidence in answer.Evidence)
+        {
+            var materialVersion = store.Find(evidence.Material);
+            if (materialVersion == null || materialVersion.Type != ObjectTypes.Material)
+                throw FoundationException.NotFound();
+            access.RequireUse(materialVersion);
+            var materialContent = FoundationContent.Parse<MaterialContent>(materialVersion.Content);
+            var materialSignature = materialVersion.Signatures.FirstOrDefault(s =>
+                                        s.Role is SignatureRoles.Author or SignatureRoles.Coauthor) ??
+                                    materialVersion.Signatures.First();
+            var author = materialVersion.Authors.FirstOrDefault(a => a.Role == SignatureRoles.Author) ??
+                         materialVersion.Authors.First();
+            evidenceList.Add(new StatementEvidenceRecord(evidence.Fragment, materialVersion.Key,
+                materialContent.Title, materialContent.Kind, materialVersion.Authors, author.Did, materialSignature,
+                materialVersion.Policy));
+        }
+        return new StatementResultSource(
+            new StatementResearchSource(researchVersion.Key.Id, researchVersion.Key.Version, researchContent.Title,
+                researchVersion.Policy),
+            new StatementQuestionSource(questionAddress.Id, questionAddress.Version, answer.QuestionText,
+                answer.Authors),
+            new StatementRunSource(runVersion.Key.Id, runVersion.Key.Version, RunNumber(researchVersion.Key, runVersion.Key),
+                runContent.StartedAt, runContent.CompletedAt, runContent.ExecutorDid, runExecutor),
+            new StatementResultInfo(reportVersion.Key.Id, reportVersion.Key.Version, reportVersion.CreatedAt,
+                report.ExecutorDid, resultExecutor, reportSignature),
+            answer.Status, answer.Confidence, answer.ConfidenceExplanation, answer.Answer, evidenceList.ToImmutable());
+    }
+
+    /// <summary>Принимает предложение и подписывает утверждение либо создаёт его новую версию.</summary>
+    /// <param name="did">DID агента сеанса.</param>
+    /// <param name="input">Заголовок, содержание, ссылки на результаты и, для обновления, предыдущая версия.</param>
+    /// <returns>Подписанная версия утверждения.</returns>
+    public ObjectView CreateStatement(string did, CreateStatementInput input)
+    {
+        var access = Access(did);
+        var fieldErrors = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(input.Title)) fieldErrors["title"] = "title_required";
+        if (string.IsNullOrWhiteSpace(input.Text)) fieldErrors["text"] = "text_required";
+        if (input.Results == null || input.Results.Count == 0) fieldErrors["results"] = "results_required";
+        if (fieldErrors.Count != 0)
+            throw FoundationException.Validation("Нарушены правила утверждения.", fieldErrors);
+        var sources = new List<StatementResultSource>();
+        var seen = new HashSet<(Guid Result, int ResultVersion, Guid Question, int QuestionVersion)>();
+        foreach (var item in input.Results!)
+        {
+            var source = BuildStatementResultSource(access, item);
+            var key = (source.Result.Id, source.Result.Version, source.Question.Id, source.Question.Version);
+            if (seen.Add(key)) sources.Add(source);
+        }
+        var content = FoundationContent.ToElement(new StatementContent(input.Title!.Trim(), input.Text!.Trim(),
+            [.. sources]));
+        ValidateContentOrThrow(ObjectTypes.Statement, content);
+        var now = DateTimeOffset.UtcNow;
+        InformationObjectVersion version;
+        if (input.BasedOn is Address basedOn)
+        {
+            var current = access.Require(basedOn, ObjectTypes.Statement);
+            access.RequireSupplement(current);
+            version = MakeNextVersion(current, content, ExtractLinks(ObjectTypes.Statement, content), did,
+                SignatureRoles.Editor, now);
+        }
+        else
+        {
+            var policy = ResolvePolicyForNew(did, input.Policy, null, null, "inherited", now);
+            var key = new Address(Guid.NewGuid(), 1);
+            version = MakeSignedVersion(key, ObjectTypes.Statement, did, content, policy, [], null, null,
+                ExtractLinks(ObjectTypes.Statement, content), did, SignatureRoles.Author, now);
+        }
         store.Append(version);
         return ToView(version, Access(did));
     }
@@ -775,7 +979,7 @@ public sealed class FoundationService
                 newMaterials.Add(newMaterialAddress);
             }
             var questionContent = FoundationContent.ToElement(new QuestionContent(sourceContent.Text, newMaterials,
-                sourceContent.Position));
+                sourceContent.Position, sourceContent.Statements));
             ValidateContentOrThrow(ObjectTypes.Question, questionContent);
             var questionPolicy = PolicyDocument.Create(sourceQuestion.Policy.Permissions, sourceQuestion.Policy.AuthorDid,
                 new PolicyOrigin("derived", sourceQuestion.Key), now);
@@ -894,16 +1098,18 @@ public sealed class FoundationService
         var now = DateTimeOffset.UtcNow;
         var materials = input.Materials ?? [];
         foreach (var material in materials) access.RequireUse(access.Require(material, ObjectTypes.Material));
+        var statements = ResolveStatementContexts(access, input.Statements);
         var questionPolicy = input.Policy?.Permissions != null
             ? PolicyDocument.Create(input.Policy.Permissions, did, new PolicyOrigin("author_explicit", research.Key), now)
             : PolicyDocument.Create(research.Policy.Permissions, research.Policy.AuthorDid,
                 new PolicyOrigin("inherited", research.Key), now);
         var questionKey = new Address(Guid.NewGuid(), 1);
         var questionContent = FoundationContent.ToElement(new QuestionContent(input.Text, [.. materials],
-            researchContent.Questions.Count));
+            researchContent.Questions.Count, statements));
         ValidateContentOrThrow(ObjectTypes.Question, questionContent);
+        var questionLinks = materials.Concat(statements.Select(s => new Address(s.Id, s.Version))).ToImmutableArray();
         var question = MakeSignedVersion(questionKey, ObjectTypes.Question, did, questionContent, questionPolicy, [],
-            null, null, [.. materials], did, SignatureRoles.Author, now);
+            null, null, questionLinks, did, SignatureRoles.Author, now);
         var newQuestions = new List<Address>(researchContent.Questions) { questionKey };
         var newContent = FoundationContent.ToElement(new ResearchContent(researchContent.Title, newQuestions,
             researchContent.AdditionalFields));
@@ -951,7 +1157,8 @@ public sealed class FoundationService
     {
         var access = Access(did);
         var current = access.Require(key);
-        if (current.Type is not (ObjectTypes.Research or ObjectTypes.Question or ObjectTypes.Material))
+        if (current.Type is not (ObjectTypes.Research or ObjectTypes.Question or ObjectTypes.Material or
+            ObjectTypes.Statement))
             throw FoundationException.Forbidden("Для этого вида объекта соавторство не поддерживается.");
         access.RequireSupplement(current);
         CheckIfMatch(current, ifMatch);
@@ -961,10 +1168,10 @@ public sealed class FoundationService
         return ToView(version, Access(did));
     }
 
-    /// <summary>Изменяет текст вопроса; политика и материалы сохраняются.</summary>
+    /// <summary>Изменяет текст вопроса и/или утверждения-контексты; политика и материалы сохраняются.</summary>
     /// <param name="did">DID сеанса.</param>
     /// <param name="key">Текущая версия вопроса.</param>
-    /// <param name="input">Новый текст.</param>
+    /// <param name="input">Новый текст и/или список утверждений-контекстов.</param>
     /// <param name="ifMatch">ETag текущей версии.</param>
     /// <returns>Новая версия вопроса.</returns>
     public ObjectView UpdateQuestion(string did, Address key, UpdateQuestionInput input, string? ifMatch)
@@ -974,9 +1181,14 @@ public sealed class FoundationService
         access.RequireSupplement(current);
         CheckIfMatch(current, ifMatch);
         var old = FoundationContent.Parse<QuestionContent>(current.Content);
-        var content = FoundationContent.ToElement(new QuestionContent(input.Text, old.Materials, old.Position));
+        var statements = input.Statements != null
+            ? ResolveStatementContexts(access, input.Statements)
+            : old.Statements;
+        var content = FoundationContent.ToElement(new QuestionContent(input.Text ?? old.Text, old.Materials,
+            old.Position, statements));
         ValidateContentOrThrow(ObjectTypes.Question, content);
-        var version = MakeNextVersion(current, content, [.. old.Materials], did, SignatureRoles.Editor,
+        var links = old.Materials.Concat((statements ?? []).Select(s => new Address(s.Id, s.Version))).ToImmutableArray();
+        var version = MakeNextVersion(current, content, links, did, SignatureRoles.Editor,
             DateTimeOffset.UtcNow);
         store.Append(version);
         return ToView(version, Access(did));
@@ -1000,10 +1212,11 @@ public sealed class FoundationService
         if (content.Materials.Any(x => x.Id == input.Material.Id))
             throw FoundationException.Validation("Материал уже привязан к вопросу; используйте явное обновление версии.");
         var materials = new List<Address>(content.Materials) { input.Material };
-        var nextContent = FoundationContent.ToElement(new QuestionContent(content.Text, materials, content.Position));
+        var nextContent = FoundationContent.ToElement(new QuestionContent(content.Text, materials, content.Position,
+            content.Statements));
         ValidateContentOrThrow(ObjectTypes.Question, nextContent);
-        var next = MakeNextVersion(question, nextContent, [.. materials], did, SignatureRoles.Editor,
-            DateTimeOffset.UtcNow);
+        var next = MakeNextVersion(question, nextContent,
+            ExtractLinks(ObjectTypes.Question, nextContent), did, SignatureRoles.Editor, DateTimeOffset.UtcNow);
         store.Append(next);
         return ToView(next, Access(did));
     }
@@ -1031,10 +1244,11 @@ public sealed class FoundationService
         if (index < 0) throw FoundationException.NotFound();
         var materials = new List<Address>(content.Materials);
         materials[index] = input.Material;
-        var nextContent = FoundationContent.ToElement(new QuestionContent(content.Text, materials, content.Position));
+        var nextContent = FoundationContent.ToElement(new QuestionContent(content.Text, materials, content.Position,
+            content.Statements));
         ValidateContentOrThrow(ObjectTypes.Question, nextContent);
-        var next = MakeNextVersion(question, nextContent, [.. materials], did, SignatureRoles.Editor,
-            DateTimeOffset.UtcNow);
+        var next = MakeNextVersion(question, nextContent,
+            ExtractLinks(ObjectTypes.Question, nextContent), did, SignatureRoles.Editor, DateTimeOffset.UtcNow);
         store.Append(next);
         return ToView(next, Access(did));
     }
@@ -1054,10 +1268,11 @@ public sealed class FoundationService
         var content = FoundationContent.Parse<QuestionContent>(question.Content);
         if (!content.Materials.Any(x => x.Id == materialId)) throw FoundationException.NotFound();
         var materials = content.Materials.Where(x => x.Id != materialId).ToList();
-        var nextContent = FoundationContent.ToElement(new QuestionContent(content.Text, materials, content.Position));
+        var nextContent = FoundationContent.ToElement(new QuestionContent(content.Text, materials, content.Position,
+            content.Statements));
         ValidateContentOrThrow(ObjectTypes.Question, nextContent);
-        var next = MakeNextVersion(question, nextContent, [.. materials], did, SignatureRoles.Editor,
-            DateTimeOffset.UtcNow);
+        var next = MakeNextVersion(question, nextContent,
+            ExtractLinks(ObjectTypes.Question, nextContent), did, SignatureRoles.Editor, DateTimeOffset.UtcNow);
         store.Append(next);
         return ToView(next, Access(did));
     }
@@ -1077,7 +1292,7 @@ public sealed class FoundationService
             access.RequireUse(access.Require(material, ObjectTypes.Material));
         var now = DateTimeOffset.UtcNow;
         var content = FoundationContent.ToElement(new QuestionContent(input.Text ?? sourceContent.Text,
-            sourceContent.Materials, sourceContent.Position));
+            sourceContent.Materials, sourceContent.Position, sourceContent.Statements));
         ValidateContentOrThrow(ObjectTypes.Question, content);
         var policy = PolicyDocument.Create(source.Policy.Permissions, source.Policy.AuthorDid,
             new PolicyOrigin("derived", source.Key), now);
@@ -1085,7 +1300,7 @@ public sealed class FoundationService
         var role = inherited.IsEmpty || inherited.Any(a => a.Did == did) ? SignatureRoles.Author : SignatureRoles.Coauthor;
         var key = new Address(Guid.NewGuid(), 1);
         var question = MakeSignedVersion(key, ObjectTypes.Question, did, content, policy, inherited, null, source.Key,
-            [.. sourceContent.Materials], did, role, now);
+            ExtractLinks(ObjectTypes.Question, content), did, role, now);
         store.Append(question);
         return ToView(question, Access(did));
     }
@@ -1272,7 +1487,8 @@ public sealed class FoundationService
             var questionContent = FoundationContent.Parse<QuestionContent>(question.Content);
             if (string.IsNullOrWhiteSpace(questionContent.Text))
                 errors[$"questions[{i}].text"] = "question_text_required";
-            if (questionContent.Materials.Count == 0)
+            if (questionContent.Materials.Count == 0 &&
+                (questionContent.Statements == null || questionContent.Statements.Count == 0))
                 errors[$"questions[{i}].materials"] = "material_required";
             questionVersions.Add((question, questionContent));
         }
@@ -1303,9 +1519,13 @@ public sealed class FoundationService
                     materialContent.Text, materialContent.GeoJson));
             }
             var snapshot = new RunQuestionSnapshot(question.Key, i, questionContent.Text, question.Authors,
-                question.Policy, [.. materialSnapshots]);
+                question.Policy, [.. materialSnapshots], questionContent.Statements);
             snapshots.Add((snapshot, materialVersions));
-            runnerQuestions.Add(new RunnerQuestion(question.Key, questionContent.Text, [.. runnerMaterials]));
+            var runnerStatements = (questionContent.Statements ?? [])
+                .Select(s => new RunnerStatement(new Address(s.Id, s.Version), s.Title, s.Text))
+                .ToImmutableArray();
+            runnerQuestions.Add(new RunnerQuestion(question.Key, questionContent.Text, [.. runnerMaterials],
+                runnerStatements));
         }
 
         var runId = Guid.NewGuid();

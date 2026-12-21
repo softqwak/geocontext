@@ -58,11 +58,27 @@ public sealed class FoundationException(string code, int status, string message,
 public sealed record ResearchContent(string Title, List<Address> Questions,
     Dictionary<string, JsonElement>? AdditionalFields = null);
 
-/// <summary>Содержимое вопроса: текст и привязанные версии материалов.</summary>
+/// <summary>Лёгкая ссылка на утверждение-контекст другого исследования.</summary>
+/// <param name="Research">Точная версия исследования, из которого получено утверждение.</param>
+/// <param name="Title">Название исследования на момент формирования утверждения.</param>
+public sealed record StatementResearchLink(Address Research, string Title);
+
+/// <summary>Утверждение как контекст вопроса: только содержание и ссылки на исследования.</summary>
+/// <param name="Id">Идентификатор утверждения.</param>
+/// <param name="Version">Точная версия утверждения.</param>
+/// <param name="Title">Заголовок утверждения.</param>
+/// <param name="Text">Содержание утверждения.</param>
+/// <param name="ResearchLinks">Уникальные ссылки на исследования-основания.</param>
+public sealed record StatementContext(Guid Id, int Version, string Title, string Text,
+    List<StatementResearchLink> ResearchLinks);
+
+/// <summary>Содержимое вопроса: текст, привязанные версии материалов и утверждения-контексты.</summary>
 /// <param name="Text">Формулировка вопроса.</param>
 /// <param name="Materials">Привязанные версии материалов.</param>
 /// <param name="Position">Позиция при создании; итоговый порядок задаёт исследование.</param>
-public sealed record QuestionContent(string Text, List<Address> Materials, int Position = 0);
+/// <param name="Statements">Лёгкие утверждения-контексты без результатов и доказательств.</param>
+public sealed record QuestionContent(string Text, List<Address> Materials, int Position = 0,
+    List<StatementContext>? Statements = null);
 
 /// <summary>Содержимое материала: документ или GeoJSON.</summary>
 /// <param name="Kind">document или geojson.</param>
@@ -106,13 +122,15 @@ public sealed record RunMaterialSnapshot(
 /// <param name="Authors">Авторы вопроса.</param>
 /// <param name="Policy">Политика вопроса.</param>
 /// <param name="Materials">Версии материалов, привязанные к вопросу.</param>
+/// <param name="Statements">Утверждения-контексты вопроса без результатов и доказательств.</param>
 public sealed record RunQuestionSnapshot(
     Address Question,
     int Position,
     string Text,
     ImmutableArray<AuthorRecord> Authors,
     PolicyDocument Policy,
-    ImmutableArray<RunMaterialSnapshot> Materials);
+    ImmutableArray<RunMaterialSnapshot> Materials,
+    List<StatementContext>? Statements = null);
 
 /// <summary>Снимок запуска: версия исследования, вопросы, авторы, политики и материалы.</summary>
 /// <param name="Research">Точная версия исследования.</param>
@@ -189,6 +207,79 @@ public sealed record ReportContent(
     string ResearchTitle,
     string ExecutorDid,
     ImmutableArray<ReportQuestionAnswer> Answers);
+
+/// <summary>Краткая ссылка на агента-исполнителя в утверждении.</summary>
+/// <param name="Did">DID агента.</param>
+/// <param name="Name">Необязательное отображаемое имя.</param>
+public sealed record StatementAgentRef(string Did, string? Name = null);
+
+/// <summary>Ссылка утверждения на исследование-основание.</summary>
+/// <param name="Id">Идентификатор исследования.</param>
+/// <param name="Version">Точная версия исследования.</param>
+/// <param name="Title">Название исследования.</param>
+/// <param name="Policy">Политика исследования без смешивания с политиками других источников.</param>
+public sealed record StatementResearchSource(Guid Id, int Version, string Title, PolicyDocument Policy);
+
+/// <summary>Ссылка утверждения на вопрос-основание.</summary>
+/// <param name="Id">Идентификатор вопроса.</param>
+/// <param name="Version">Точная версия вопроса.</param>
+/// <param name="Text">Формулировка вопроса.</param>
+/// <param name="Authors">Авторы вопроса на момент результата.</param>
+public sealed record StatementQuestionSource(Guid Id, int Version, string Text,
+    ImmutableArray<AuthorRecord> Authors);
+
+/// <summary>Ссылка утверждения на запуск-основание.</summary>
+/// <param name="Id">Идентификатор запуска.</param>
+/// <param name="Version">Точная версия запуска.</param>
+/// <param name="Number">Порядковый номер запуска в исследовании.</param>
+/// <param name="StartedAt">Время начала запуска.</param>
+/// <param name="CompletedAt">Время завершения запуска.</param>
+/// <param name="ExecutorDid">DID исполнителя запуска.</param>
+/// <param name="Executor">Краткая ссылка на исполнителя.</param>
+public sealed record StatementRunSource(Guid Id, int Version, int Number, DateTimeOffset StartedAt,
+    DateTimeOffset? CompletedAt, string ExecutorDid, StatementAgentRef? Executor = null);
+
+/// <summary>Ссылка утверждения на результат запуска.</summary>
+/// <param name="Id">Идентификатор результата (отчёта).</param>
+/// <param name="Version">Точная версия результата.</param>
+/// <param name="CreatedAt">Время создания результата.</param>
+/// <param name="ExecutorDid">DID исполнителя результата.</param>
+/// <param name="Executor">Краткая ссылка на исполнителя.</param>
+/// <param name="Signature">Подпись результата.</param>
+public sealed record StatementResultInfo(Guid Id, int Version, DateTimeOffset CreatedAt, string ExecutorDid,
+    StatementAgentRef? Executor = null, SignatureRecord? Signature = null);
+
+/// <summary>Материал-доказательство в основании утверждения со своей политикой.</summary>
+/// <param name="Fragment">Фрагмент материала.</param>
+/// <param name="Material">Точная версия материала.</param>
+/// <param name="Title">Название материала.</param>
+/// <param name="Kind">Вид материала.</param>
+/// <param name="Authors">Авторы материала.</param>
+/// <param name="AuthorDid">DID основного автора материала.</param>
+/// <param name="Signature">Подпись материала.</param>
+/// <param name="Policy">Собственная политика материала.</param>
+public sealed record StatementEvidenceRecord(string Fragment, Address Material, string Title, string Kind,
+    ImmutableArray<AuthorRecord> Authors, string AuthorDid, SignatureRecord Signature, PolicyDocument Policy);
+
+/// <summary>Результат исследования в основании утверждения с сохранённым снимком источника.</summary>
+/// <param name="Research">Исследование с его политикой.</param>
+/// <param name="Question">Вопрос с авторами.</param>
+/// <param name="Run">Запуск.</param>
+/// <param name="Result">Результат запуска и его подпись.</param>
+/// <param name="Status">Статус ответа из результата.</param>
+/// <param name="Confidence">Уверенность от 0 до 1.</param>
+/// <param name="ConfidenceExplanation">Пояснение к уверенности.</param>
+/// <param name="Answer">Текст ответа.</param>
+/// <param name="Evidence">Материалы-основания с индивидуальными политиками.</param>
+public sealed record StatementResultSource(StatementResearchSource Research, StatementQuestionSource Question,
+    StatementRunSource Run, StatementResultInfo Result, string Status, double Confidence,
+    string ConfidenceExplanation, string Answer, ImmutableArray<StatementEvidenceRecord> Evidence);
+
+/// <summary>Содержимое подписанного утверждения.</summary>
+/// <param name="Title">Заголовок утверждения.</param>
+/// <param name="Text">Неизменяемое содержание утверждения.</param>
+/// <param name="Results">Результаты-основания из одного или разных исследований.</param>
+public sealed record StatementContent(string Title, string Text, ImmutableArray<StatementResultSource> Results);
 
 /// <summary>Сводка отчёта для списков и шапки.</summary>
 /// <param name="QuestionCount">Число вопросов.</param>
@@ -397,15 +488,18 @@ public sealed record UpdateResearchInput(string? Title = null, List<Address>? Qu
 /// <param name="Text">Текст вопроса.</param>
 /// <param name="Materials">Привязанные версии материалов.</param>
 /// <param name="Policy">Политика нового вопроса; по умолчанию наследуется от исследования.</param>
-public sealed record AddQuestionInput(string Text, List<Address>? Materials = null, PolicySpec? Policy = null);
+/// <param name="Statements">Утверждения-контексты; сервер сохраняет только их содержание и ссылки.</param>
+public sealed record AddQuestionInput(string Text, List<Address>? Materials = null, PolicySpec? Policy = null,
+    List<StatementContext>? Statements = null);
 
 /// <summary>Запрос добавления существующей версии вопроса по ссылке.</summary>
 /// <param name="Question">Версия вопроса.</param>
 public sealed record LinkQuestionInput(Address Question);
 
-/// <summary>Запрос изменения текста вопроса.</summary>
-/// <param name="Text">Новый текст.</param>
-public sealed record UpdateQuestionInput(string Text);
+/// <summary>Запрос изменения текста вопроса и/или утверждений-контекстов.</summary>
+/// <param name="Text">Новый текст; null сохраняет прежний.</param>
+/// <param name="Statements">Новый список утверждений-контекстов; null сохраняет прежний.</param>
+public sealed record UpdateQuestionInput(string? Text = null, List<StatementContext>? Statements = null);
 
 /// <summary>Запрос привязки материала к вопросу.</summary>
 /// <param name="Material">Точная версия материала.</param>
@@ -429,6 +523,23 @@ public sealed record DeriveQuestionInput(string? Text = null);
 /// <summary>Запрос сохранения шаблона из версии исследования.</summary>
 /// <param name="Title">Название-заготовка; null берёт название исследования.</param>
 public sealed record CreateTemplateInput(string? Title = null);
+
+/// <summary>Ссылка на результат-основание в запросе утверждения.</summary>
+/// <param name="Result">Точная версия результата (отчёта).</param>
+/// <param name="Question">Точная версия вопроса из результата.</param>
+/// <param name="Run">Точная версия запуска; проверяется по результату.</param>
+/// <param name="Research">Точная версия исследования; проверяется по результату.</param>
+public sealed record StatementResultInput(Address? Result = null, Address? Question = null, Address? Run = null,
+    Address? Research = null);
+
+/// <summary>Запрос принятия и подписи утверждения либо его новой версии.</summary>
+/// <param name="Title">Заголовок утверждения.</param>
+/// <param name="Text">Содержание утверждения.</param>
+/// <param name="Results">Результаты-основания; полный снимок строится сервером по ссылкам.</param>
+/// <param name="BasedOn">Предыдущая версия утверждения для обновления.</param>
+/// <param name="Policy">Политика нового утверждения до фиксации подписью.</param>
+public sealed record CreateStatementInput(string? Title = null, string? Text = null,
+    List<StatementResultInput>? Results = null, Address? BasedOn = null, PolicySpec? Policy = null);
 
 /// <summary>Запрос создания объекта расширяемого вида.</summary>
 /// <param name="Type">Зарегистрированный вид объекта.</param>
@@ -468,7 +579,9 @@ public sealed record DefaultPolicyInput(Dictionary<string, bool> Permissions);
 /// <param name="Objects">Число созданных подписанных версий.</param>
 /// <param name="Runs">Число запусков.</param>
 /// <param name="Reports">Число отчётов.</param>
-public sealed record SeedResult(bool AlreadyPresent, IReadOnlyList<string> Agents, int Objects, int Runs, int Reports);
+/// <param name="Statements">Число утверждений.</param>
+public sealed record SeedResult(bool AlreadyPresent, IReadOnlyList<string> Agents, int Objects, int Runs,
+    int Reports, int Statements = 0);
 
 /// <summary>Проверка и разбор содержимого по видам объектов.</summary>
 public static class FoundationContent
@@ -524,6 +637,7 @@ public static class FoundationContent
                         if (question.Materials.Select(x => x.Id).Distinct().Count() != question.Materials.Count)
                             errors.Add("Материал может быть привязан к вопросу только одной версией.");
                     }
+                    ValidateStatementContexts(question.Statements, errors);
                     break;
                 case ObjectTypes.Material:
                     var material = Parse<MaterialContent>(content);
@@ -555,6 +669,10 @@ public static class FoundationContent
                     var report = Parse<ReportContent>(content);
                     ValidateReport(report, errors);
                     break;
+                case ObjectTypes.Statement:
+                    var statement = Parse<StatementContent>(content);
+                    ValidateStatement(statement, errors);
+                    break;
                 default:
                     if (definition.Validate != null) errors.AddRange(definition.Validate(content));
                     break;
@@ -579,8 +697,11 @@ public static class FoundationContent
                 if (question.Question.Id == Guid.Empty || question.Question.Version < 1)
                     errors.Add("Некорректная ссылка на вопрос в снимке.");
                 if (question.Text == null) errors.Add("Пустая формулировка в снимке.");
-                if (question.Materials == null || question.Materials.Length == 0)
-                    errors.Add("В снимке вопроса нет материалов.");
+                var hasMaterials = question.Materials != null && question.Materials.Length > 0;
+                var hasStatements = question.Statements != null && question.Statements.Count > 0;
+                if (!hasMaterials && !hasStatements)
+                    errors.Add("В снимке вопроса нет материалов или утверждений-контекстов.");
+                ValidateStatementContexts(question.Statements, errors);
             }
         if (run.State == RunStates.Failed && string.IsNullOrWhiteSpace(run.Failure))
             errors.Add("У сбойного запуска должна быть причина.");
@@ -623,5 +744,95 @@ public static class FoundationContent
                             errors.Add("Не указан автор материала в доказательстве.");
                     }
             }
+    }
+
+    private static void ValidateStatementContexts(List<StatementContext>? statements, List<string> errors)
+    {
+        if (statements == null) return;
+        if (statements.Any(x => x == null))
+            errors.Add("Утверждение-контекст не задано.");
+        else if (statements.Select(x => x!.Id).Distinct().Count() != statements.Count)
+            errors.Add("Утверждение может входить в вопрос только одной версией.");
+        foreach (var statement in statements)
+        {
+            if (statement == null) continue;
+            if (statement.Id == Guid.Empty || statement.Version < 1)
+                errors.Add("Некорректная ссылка на утверждение-контекст.");
+            if (statement.Title == null || statement.Text == null)
+                errors.Add("У утверждения-контекста не указаны заголовок или содержание.");
+            if (statement.ResearchLinks == null)
+                errors.Add("У утверждения-контекста не указан список исследований.");
+            else if (statement.ResearchLinks.Any(link => link.Research.Id == Guid.Empty || link.Research.Version < 1))
+                errors.Add("Некорректная ссылка на исследование в утверждении-контексте.");
+        }
+    }
+
+    private static void ValidateStatement(StatementContent statement, List<string> errors)
+    {
+        if (string.IsNullOrWhiteSpace(statement.Title)) errors.Add("Не указан заголовок утверждения.");
+        if (string.IsNullOrWhiteSpace(statement.Text)) errors.Add("Не указано содержание утверждения.");
+        if (statement.Results == null || statement.Results.Length == 0)
+        {
+            errors.Add("У утверждения нет результатов-оснований.");
+            return;
+        }
+        foreach (var source in statement.Results)
+        {
+            if (source == null)
+            {
+                errors.Add("Основание утверждения не задано.");
+                continue;
+            }
+            if (source.Research == null || source.Question == null || source.Run == null || source.Result == null)
+            {
+                errors.Add("В основании утверждения не указаны ссылки на исследование, вопрос, запуск или результат.");
+                continue;
+            }
+            if (source.Research.Id == Guid.Empty || source.Research.Version < 1 || source.Research.Title == null ||
+                source.Research.Policy == null)
+                errors.Add("Некорректная ссылка на исследование в основании утверждения.");
+            if (source.Question.Id == Guid.Empty || source.Question.Version < 1 || source.Question.Text == null ||
+                source.Question.Authors == null)
+                errors.Add("Некорректная ссылка на вопрос в основании утверждения.");
+            if (source.Run.Id == Guid.Empty || source.Run.Version < 1 || source.Run.Number < 1 ||
+                string.IsNullOrWhiteSpace(source.Run.ExecutorDid))
+                errors.Add("Некорректная ссылка на запуск в основании утверждения.");
+            if (source.Result.Id == Guid.Empty || source.Result.Version < 1 ||
+                string.IsNullOrWhiteSpace(source.Result.ExecutorDid))
+                errors.Add("Некорректная ссылка на результат в основании утверждения.");
+            if (!ReportStatuses.IsValid(source.Status)) errors.Add("Недопустимый статус результата в утверждении.");
+            if (double.IsNaN(source.Confidence) || double.IsInfinity(source.Confidence) ||
+                source.Confidence < 0 || source.Confidence > 1)
+                errors.Add("Уверенность результата в утверждении должна быть числом от 0 до 1.");
+            if (string.IsNullOrWhiteSpace(source.ConfidenceExplanation))
+                errors.Add("Не указано пояснение к уверенности в утверждении.");
+            if (source.Answer == null) errors.Add("Не указан текст ответа в утверждении.");
+            if (source.Status is ReportStatuses.Answered or ReportStatuses.Partial &&
+                string.IsNullOrWhiteSpace(source.Answer))
+                errors.Add("Содержательный статус требует текста ответа в утверждении.");
+            if (source.Evidence == null)
+            {
+                errors.Add("Не указан список доказательств в основании утверждения.");
+                continue;
+            }
+            foreach (var evidence in source.Evidence)
+            {
+                if (evidence == null)
+                {
+                    errors.Add("Доказательство утверждения не задано.");
+                    continue;
+                }
+                if (evidence.Material.Id == Guid.Empty || evidence.Material.Version < 1)
+                    errors.Add("Некорректная ссылка на материал в основании утверждения.");
+                if (evidence.Fragment == null) errors.Add("Не указан фрагмент доказательства в утверждении.");
+                if (string.IsNullOrWhiteSpace(evidence.Title)) errors.Add("Не указано название материала в утверждении.");
+                if (evidence.Kind is not ("document" or "geojson"))
+                    errors.Add("Недопустимый вид материала в утверждении.");
+                if (string.IsNullOrWhiteSpace(evidence.AuthorDid))
+                    errors.Add("Не указан автор материала в утверждении.");
+                if (evidence.Signature == null) errors.Add("Не указана подпись материала в утверждении.");
+                if (evidence.Policy == null) errors.Add("Не указана политика материала в утверждении.");
+            }
+        }
     }
 }

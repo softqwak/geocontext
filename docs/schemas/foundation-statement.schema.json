@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:geocontext:service-foundations:statement-content:1",
+  "title": "Содержимое подписанного утверждения GeoContext (API v2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "text", "results"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1 },
+    "text": { "type": "string", "minLength": 1 },
+    "results": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/StatementResultSource" }
+    }
+  },
+  "$defs": {
+    "Address": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+      }
+    },
+    "PolicyOrigin": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["author_default", "author_explicit", "inherited", "derived"] },
+        "from": { "oneOf": [{ "$ref": "#/$defs/Address" }, { "type": "null" }] }
+      }
+    },
+    "PolicyDocument": {
+      "type": "object",
+      "required": ["id", "version", "permissions", "authorDid", "origin", "fixed"],
+      "properties": {
+        "id": { "type": "string" },
+        "version": { "type": "integer", "minimum": 1 },
+        "permissions": { "type": "object", "additionalProperties": { "type": "boolean" } },
+        "authorDid": { "type": "string" },
+        "origin": { "$ref": "#/$defs/PolicyOrigin" },
+        "fixed": { "type": "boolean" },
+        "fixedAt": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "AuthorRecord": {
+      "type": "object",
+      "required": ["did", "role", "since", "firstVersion", "origin"],
+      "properties": {
+        "did": { "type": "string" },
+        "role": { "type": "string", "enum": ["author", "coauthor"] },
+        "since": { "type": "string", "format": "date-time" },
+        "firstVersion": { "type": "integer", "minimum": 1 },
+        "origin": { "type": "string", "enum": ["signature", "inherited"] },
+        "from": { "oneOf": [{ "$ref": "#/$defs/Address" }, { "type": "null" }] }
+      }
+    },
+    "SignatureRecord": {
+      "type": "object",
+      "required": ["signerDid", "role", "signedAt", "algorithm", "keyId", "scheme", "payloadHash", "signature", "verified"],
+      "properties": {
+        "signerDid": { "type": "string" },
+        "role": { "type": "string", "enum": ["author", "coauthor", "editor"] },
+        "signedAt": { "type": "string", "format": "date-time" },
+        "algorithm": { "type": "string", "const": "ES256" },
+        "keyId": { "type": "string" },
+        "scheme": { "type": "string", "enum": ["did:cybercore", "session-attested"] },
+        "payloadHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "signature": { "type": "string" },
+        "verified": { "type": "boolean" }
+      }
+    },
+    "AgentRef": {
+      "type": "object",
+      "required": ["did"],
+      "properties": {
+        "did": { "type": "string" },
+        "name": { "type": ["string", "null"] }
+      }
+    },
+    "ResearchSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "title", "policy"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "version": { "type": "integer", "minimum": 1 },
+        "title": { "type": "string" },
+        "policy": { "$ref": "#/$defs/PolicyDocument" }
+      }
+    },
+    "QuestionSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "text", "authors"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "version": { "type": "integer", "minimum": 1 },
+        "text": { "type": "string" },
+        "authors": { "type": "array", "items": { "$ref": "#/$defs/AuthorRecord" } }
+      }
+    },
+    "RunSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "number", "startedAt", "executorDid"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "version": { "type": "integer", "minimum": 1 },
+        "number": { "type": "integer", "minimum": 1 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": ["string", "null"], "format": "date-time" },
+        "executorDid": { "type": "string", "minLength": 1 },
+        "executor": { "$ref": "#/$defs/AgentRef" }
+      }
+    },
+    "ResultInfo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "createdAt", "executorDid"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "version": { "type": "integer", "minimum": 1 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "executorDid": { "type": "string", "minLength": 1 },
+        "executor": { "$ref": "#/$defs/AgentRef" },
+        "signature": { "$ref": "#/$defs/SignatureRecord" }
+      }
+    },
+    "Evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fragment", "material", "title", "kind", "authors", "authorDid", "signature", "policy"],
+      "properties": {
+        "fragment": { "type": "string" },
+        "material": { "$ref": "#/$defs/Address" },
+        "title": { "type": "string" },
+        "kind": { "type": "string", "enum": ["document", "geojson"] },
+        "authors": { "type": "array", "items": { "$ref": "#/$defs/AuthorRecord" } },
+        "authorDid": { "type": "string", "minLength": 1 },
+        "signature": { "$ref": "#/$defs/SignatureRecord" },
+        "policy": { "$ref": "#/$defs/PolicyDocument" }
+      }
+    },
+    "StatementResultSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["research", "question", "run", "result", "status", "confidence", "confidenceExplanation", "answer", "evidence"],
+      "properties": {
+        "research": { "$ref": "#/$defs/ResearchSource" },
+        "question": { "$ref": "#/$defs/QuestionSource" },
+        "run": { "$ref": "#/$defs/RunSource" },
+        "result": { "$ref": "#/$defs/ResultInfo" },
+        "status": { "type": "string", "enum": ["answered", "partial", "insufficient_data", "no_answer", "failed"] },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "confidenceExplanation": { "type": "string", "minLength": 1 },
+        "answer": { "type": "string" },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/Evidence" } }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "enum": ["answered", "partial"] } }, "required": ["status"] },
+          "then": { "properties": { "answer": { "minLength": 1 } } }
+        }
+      ]
+    }
+  }
+}

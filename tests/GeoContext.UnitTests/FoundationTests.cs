@@ -538,7 +538,218 @@ public class FoundationTests
             new GenericObjectInput("note", JsonSerializer.SerializeToElement(new { wrong = 1 })))).Status);
     }
 
-    /// <summary>Синтетический набор создаётся один раз, содержит геослои, контрагентов, запуски и скрытые данные.</summary>
+    /// <summary>Утверждение ссылается на результаты разных исследований, хранит политики источников и версионируется.</summary>
+    [Fact]
+    public void StatementLinksResultsWithDifferentPoliciesAndCreatesNewVersion()
+    {
+        using var world = new TestWorld();
+        var service = world.Service;
+        var shared = Policy(view: true, use: true, derive: true, supplement: false);
+        var (materialA, questionA, researchA) = ReadyResearch(world, world.A, "Исследование А",
+            "Вопрос А?", "Материал А", "Ответ А: 42.", Policy(view: true, use: true, derive: false, supplement: true));
+        var (materialB, questionB, researchB) = ReadyResearch(world, world.B, "Исследование Б",
+            "Вопрос Б?", "Материал Б", "Ответ Б: 25.", shared);
+        var outcomeA = service.RunResearch(world.A, researchA.Key);
+        var outcomeB = service.RunResearch(world.B, researchB.Key);
+        service.AddCounterparty(world.A, world.B);
+
+        var created = service.CreateStatement(world.A, new CreateStatementInput(
+            "Совместное утверждение", "Ответ А и ответ Б согласованы.",
+            [
+                new StatementResultInput(outcomeA.Report!.Key, questionA.Key, outcomeA.Run.Key, researchA.Key),
+                new StatementResultInput(outcomeB.Report!.Key, questionB.Key, outcomeB.Run.Key, researchB.Key)
+            ], Policy: Policy(view: true, use: true, derive: false, supplement: false)));
+        Assert.Equal(ObjectTypes.Statement, created.Type);
+        Assert.Equal(1, created.Key.Version);
+        Assert.True(created.Signatures[0].Verified);
+        Assert.Equal(world.A, Assert.Single(created.Authors).Did);
+        Assert.True(created.Policy.Fixed);
+        var content = JsonSerializer.Deserialize<StatementContent>(created.Content.GetRawText(),
+            FoundationJson.Options)!;
+        Assert.Equal(2, content.Results.Length);
+        Assert.Equal("Совместное утверждение", content.Title);
+        var sourceA = content.Results[0];
+        var sourceB = content.Results[1];
+        Assert.Equal(researchA.Key, new Address(sourceA.Research.Id, sourceA.Research.Version));
+        Assert.Equal(researchB.Key, new Address(sourceB.Research.Id, sourceB.Research.Version));
+        Assert.NotEqual(sourceA.Research.Policy.Id, sourceB.Research.Policy.Id);
+        Assert.Equal(shared.Permissions, sourceB.Research.Policy.Permissions);
+        Assert.Equal(questionA.Key, new Address(sourceA.Question.Id, sourceA.Question.Version));
+        Assert.Equal(outcomeA.Run.Key, new Address(sourceA.Run.Id, sourceA.Run.Version));
+        Assert.Equal(outcomeA.Report!.Key, new Address(sourceA.Result.Id, sourceA.Result.Version));
+        Assert.Equal(1, sourceA.Run.Number);
+        Assert.Equal(ReportStatuses.Answered, sourceA.Status);
+        var evidenceA = Assert.Single(sourceA.Evidence);
+        Assert.Equal(materialA.Key, evidenceA.Material);
+        Assert.True(evidenceA.Signature.Verified);
+        Assert.Equal(evidenceA.Policy.Id, created.Content.GetProperty("results")[0].GetProperty("evidence")[0]
+            .GetProperty("policy").GetProperty("id").GetString());
+        Assert.Equal(shared.Permissions, sourceB.Evidence[0].Policy.Permissions);
+        Assert.Equal(materialB.Key, sourceB.Evidence[0].Material);
+        Assert.Contains(researchA.Key, created.Links);
+        Assert.Contains(researchB.Key, created.Links);
+        Assert.Contains(materialA.Key, created.Links);
+        Assert.Contains(materialB.Key, created.Links);
+        Assert.Contains(outcomeA.Report!.Key, created.Links);
+        Assert.Contains(outcomeB.Report!.Key, created.Links);
+
+        Assert.Contains(service.ListStatements(world.A).Items, x => x.Key == created.Key);
+        Assert.Equal(created.Key, service.GetTyped(world.A, ObjectTypes.Statement, created.Key).Key);
+        Assert.Equal(404, Assert.Throws<FoundationException>(() =>
+            service.GetTyped(world.C, ObjectTypes.Statement, created.Key)).Status);
+        service.AddCounterparty(world.B, world.A);
+        Assert.Equal(created.Key, service.GetTyped(world.B, ObjectTypes.Statement, created.Key).Key);
+        Assert.Equal(403, Assert.Throws<FoundationException>(() =>
+            service.CreateStatement(world.B, new CreateStatementInput("Чужое обновление", "Текст",
+                [new StatementResultInput(outcomeA.Report!.Key, questionA.Key)], BasedOn: created.Key))).Status);
+
+        var updated = service.CreateStatement(world.A, new CreateStatementInput(
+            "Обновлённое утверждение", "Уточнённый вывод по результату А.",
+            [new StatementResultInput(outcomeA.Report!.Key, questionA.Key)],
+            BasedOn: created.Key));
+        Assert.Equal(2, updated.Key.Version);
+        Assert.Equal(created.Key, updated.Previous);
+        Assert.Equal(created.Policy.Id, updated.Policy.Id);
+        Assert.Equal(created.Authors.Select(a => a.Did), updated.Authors.Select(a => a.Did));
+        Assert.Equal(world.A, updated.EditorDid);
+        Assert.Equal(SignatureRoles.Editor, updated.Signatures[0].Role);
+        Assert.Single(JsonSerializer.Deserialize<StatementContent>(updated.Content.GetRawText(),
+            FoundationJson.Options)!.Results);
+        Assert.Equal(created.Content.GetRawText(), service.GetTyped(world.A, ObjectTypes.Statement, created.Key)
+            .Content.GetRawText());
+        Assert.Equal(1, service.ListStatements(world.A).Items.Count(x => x.Key.Id == created.Key.Id));
+
+        // Изменение исследования не переписывает уже подписанное утверждение.
+        service.UpdateResearch(world.A, researchA.Key, new UpdateResearchInput(Title: "Новое название А"),
+            researchA.Etag);
+        var stored = JsonSerializer.Deserialize<StatementContent>(
+            service.GetTyped(world.A, ObjectTypes.Statement, updated.Key).Content.GetRawText(),
+            FoundationJson.Options)!;
+        Assert.Equal(researchA.Key.Version, stored.Results[0].Research.Version);
+    }
+
+    /// <summary>Утверждение-контекст переносит только содержание и ссылки и позволяет решить вопрос без материалов.</summary>
+    [Fact]
+    public void StatementContextIsLightweightAndUsableInFurtherResearch()
+    {
+        using var world = new TestWorld();
+        var service = world.Service;
+        var (_, questionA, researchA) = ReadyResearch(world, world.A, "База утверждения", "Что известно?",
+            "Источник", "Известно, что ширина зоны 50 метров.");
+        var outcome = service.RunResearch(world.A, researchA.Key);
+        var statement = service.CreateStatement(world.A, new CreateStatementInput(
+            "Ширина зоны", "Ширина охранной зоны составляет 50 метров.",
+            [new StatementResultInput(outcome.Report!.Key, questionA.Key, outcome.Run.Key, researchA.Key)]));
+
+        var started = service.StartResearch(world.B, new StartResearchInput("empty", "Следующее исследование"));
+        service.AddCounterparty(world.B, world.A);
+        var context = new StatementContext(statement.Key.Id, statement.Key.Version, "подмена", "подмена", []);
+        var question = service.UpdateQuestion(world.B, started.Question!.Key,
+            new UpdateQuestionInput("Какая ширина зоны?", [context]), started.Question!.Etag);
+        var content = JsonSerializer.Deserialize<QuestionContent>(question.Content.GetRawText(),
+            FoundationJson.Options)!;
+        var storedContext = Assert.Single(content.Statements!);
+        Assert.Equal(statement.Key.Id, storedContext.Id);
+        Assert.Equal(statement.Key.Version, storedContext.Version);
+        Assert.Equal("Ширина зоны", storedContext.Title);
+        Assert.Equal("Ширина охранной зоны составляет 50 метров.", storedContext.Text);
+        var link = Assert.Single(storedContext.ResearchLinks);
+        Assert.Equal(researchA.Key, link.Research);
+        Assert.Equal("База утверждения", link.Title);
+        Assert.DoesNotContain("evidence", question.Content.GetRawText());
+        Assert.DoesNotContain("results", question.Content.GetRawText());
+        Assert.Contains(statement.Key, question.Links);
+
+        // Следующее исследование использует только контекст утверждения, без собственных материалов.
+        var research = service.UpdateResearch(world.B, started.Research.Key,
+            new UpdateResearchInput(Questions: [question.Key]), started.Research.Etag);
+        var nextRun = service.RunResearch(world.B, research.Key);
+        Assert.NotNull(nextRun.Report);
+        var runContent = JsonSerializer.Deserialize<RunContent>(nextRun.Run.Content.GetRawText(),
+            FoundationJson.Options)!;
+        var snapshot = Assert.Single(runContent.Questions);
+        Assert.Empty(snapshot.Materials);
+        var snapshotContext = Assert.Single(snapshot.Statements!);
+        Assert.Equal(statement.Key.Id, snapshotContext.Id);
+        Assert.Contains(statement.Key, nextRun.Run.Links);
+        var report = JsonSerializer.Deserialize<ReportContent>(nextRun.Report!.Content.GetRawText(),
+            FoundationJson.Options)!;
+        var answer = Assert.Single(report.Answers);
+        Assert.Equal(ReportStatuses.Answered, answer.Status);
+        Assert.Contains("50 метров", answer.Answer);
+        Assert.Empty(answer.Evidence);
+
+        // Обновление текста сохраняет контекст; привязка материала также его не теряет.
+        var renamed = service.UpdateQuestion(world.B, question.Key,
+            new UpdateQuestionInput(Text: "Уточнённый вопрос?"), question.Etag);
+        var renamedContent = JsonSerializer.Deserialize<QuestionContent>(renamed.Content.GetRawText(),
+            FoundationJson.Options)!;
+        Assert.Equal("Уточнённый вопрос?", renamedContent.Text);
+        Assert.Single(renamedContent.Statements!);
+        var material = service.CreateMaterial(world.B, new MaterialInput("document", "Дополнение", "text/plain", "Текст"));
+        var withMaterial = service.AttachMaterial(world.B, renamed.Key, new AttachMaterialInput(material.Key),
+            renamed.Etag);
+        var withMaterialContent = JsonSerializer.Deserialize<QuestionContent>(withMaterial.Content.GetRawText(),
+            FoundationJson.Options)!;
+        Assert.Single(withMaterialContent.Materials);
+        Assert.Single(withMaterialContent.Statements!);
+
+        // Копия вопроса переносит лёгкий контекст, но не результаты и доказательства утверждения.
+        var copy = service.StartResearch(world.B, new StartResearchInput("copy", SourceResearch: research.Key));
+        var copyQuestions = JsonSerializer.Deserialize<ResearchContent>(copy.Research.Content.GetRawText(),
+            FoundationJson.Options)!.Questions;
+        var copiedQuestion = service.GetTyped(world.B, ObjectTypes.Question, copyQuestions[0]);
+        var copiedContent = JsonSerializer.Deserialize<QuestionContent>(copiedQuestion.Content.GetRawText(),
+            FoundationJson.Options)!;
+        Assert.Equal(storedContext.Text, Assert.Single(copiedContent.Statements!).Text);
+        Assert.DoesNotContain("evidence", copiedQuestion.Content.GetRawText());
+
+        // Скрытое без связи утверждение нельзя добавить контекстом.
+        var outsider = service.StartResearch(world.C, new StartResearchInput("empty", "Закрытое"));
+        Assert.Equal(404, Assert.Throws<FoundationException>(() => service.UpdateQuestion(world.C,
+            outsider.Question!.Key, new UpdateQuestionInput(Statements: [context]), outsider.Question!.Etag)).Status);
+    }
+
+    /// <summary>Схема и валидация утверждения отклоняют пустые и некорректные основания.</summary>
+    [Fact]
+    public void StatementContentSchemaIsFormal()
+    {
+        var catalog = ObjectTypeCatalog.CreateDefault();
+        var address = new Address(Guid.NewGuid(), 1);
+        var now = DateTimeOffset.UtcNow;
+        var authors = ImmutableArray.Create(new AuthorRecord("did:test:a", SignatureRoles.Author, now, 1, "signature"));
+        var policy = PolicyDocument.Create(new Dictionary<string, bool>
+        {
+            [Rights.View] = true, [Rights.Use] = true, [Rights.Derive] = false, [Rights.Supplement] = false
+        }, "did:test:a", new PolicyOrigin("author_default"), now);
+        var signature = new SignatureRecord("did:test:a", SignatureRoles.Author, now,
+            LocalSignatureService.AlgorithmName, "did:test:a", SignatureSchemes.Did, new string('a', 64), "AAAA", true);
+        var evidence = new StatementEvidenceRecord("Фрагмент", address, "Материал", "document", authors,
+            "did:test:a", signature, policy);
+        var source = new StatementResultSource(
+            new StatementResearchSource(address.Id, address.Version, "Исследование", policy),
+            new StatementQuestionSource(address.Id, address.Version, "Вопрос?", authors),
+            new StatementRunSource(address.Id, address.Version, 1, now, now, "did:test:a"),
+            new StatementResultInfo(address.Id, address.Version, now, "did:test:a", null, signature),
+            ReportStatuses.Answered, 0.5, "Пояснение.", "Ответ.", [evidence]);
+        var statement = new StatementContent("Утверждение", "Содержание.", [source]);
+        Assert.Empty(FoundationContent.Validate(ObjectTypes.Statement, FoundationContent.ToElement(statement), catalog));
+        Assert.NotEmpty(FoundationContent.Validate(ObjectTypes.Statement,
+            FoundationContent.ToElement(statement with { Results = [] }), catalog));
+        Assert.NotEmpty(FoundationContent.Validate(ObjectTypes.Statement,
+            FoundationContent.ToElement(statement with { Title = " " }), catalog));
+        Assert.NotEmpty(FoundationContent.Validate(ObjectTypes.Statement,
+            FoundationContent.ToElement(statement with { Results = [source with { Status = "arbitrary" }] }), catalog));
+        Assert.NotEmpty(FoundationContent.Validate(ObjectTypes.Statement,
+            FoundationContent.ToElement(statement with { Results = [source with { Confidence = 2 }] }), catalog));
+        Assert.NotEmpty(FoundationContent.Validate(ObjectTypes.Statement,
+            FoundationContent.ToElement(statement with
+            {
+                Results = [source with { Evidence = [evidence with { Policy = null! }] }]
+            }), catalog));
+    }
+
+    /// <summary>Синтетический набор создаётся один раз, содержит геослои, контрагентов, запуски, утверждения и скрытые данные.</summary>
     [Fact]
     public void SyntheticDatasetIsCompleteAndIdempotent()
     {
@@ -560,6 +771,12 @@ public class FoundationTests
         Assert.DoesNotContain(service.Search(world.A, "Закрытый", scope: "accessible").Items,
             x => x.Content.GetRawText().Contains("Закрытый"));
         Assert.NotEmpty(service.ListTemplates(world.A).Items);
+        var statements = service.ListStatements(world.A);
+        var seededStatement = Assert.Single(statements.Items, x => x.HomeDid == world.A);
+        var statementContent = JsonSerializer.Deserialize<StatementContent>(seededStatement.Content.GetRawText(),
+            FoundationJson.Options)!;
+        Assert.Equal(2, statementContent.Results.Length);
+        Assert.NotEqual(statementContent.Results[0].Research.Id, statementContent.Results[1].Research.Id);
         var seedAgain = service.EnsureSyntheticData(world.A);
         Assert.True(seedAgain.AlreadyPresent);
         var allSignaturesValid = world.Store.ReadObjects().All(v =>

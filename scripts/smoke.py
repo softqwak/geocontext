@@ -114,6 +114,13 @@ if args.research:
     assert report["report"]["signatures"][0]["verified"]
     assert report["summary"]["questionCount"] >= 1
     b[0](geo, f"{api}/reports/{report_ref['id']}/{report_ref['version']}", 404)
+    statements = a[0](geo, api + "/statements?scope=accessible&limit=100")
+    own_statement = next(row for row in statements["items"] if row["homeDid"] == a[2]["subject"])
+    assert own_statement["type"] == "statement"
+    assert own_statement["content"]["results"] and len(own_statement["content"]["results"]) >= 2
+    assert own_statement["signatures"][0]["verified"]
+    statement = a[0](geo, f"{api}/statements/{own_statement['key']['id']}/{own_statement['key']['version']}")
+    assert statement["content"]["title"] == own_statement["content"]["title"]
     print("Service foundations OK")
 for send,jar,me in (a,b):
     assert send(geo,"/api/auth/me")==me
