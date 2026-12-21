@@ -24,7 +24,7 @@ internal static class ViewerEndpoints
             ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
             ctx.Response.Headers.ContentSecurityPolicy = deployment.Public
                 ? "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-                : "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+                : "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
             if (deployment.Public)
             {
                 if (!HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method) ||

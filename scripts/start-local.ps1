@@ -8,7 +8,8 @@ $ErrorActionPreference = 'Stop'
 Push-Location "$PSScriptRoot/.."
 try {
     foreach ($path in @(
-        '../cybercore-gateway/compose.yaml',
+        '../geocontext-fronted/compose.yaml',
+        '../geocontext-fronted/Dockerfile',
         '../cybercore-agents/compose.yaml',
         '../cybercore-agents/.local/agent1.txt',
         '../cybercore-agents/.local/agent2.txt'
@@ -36,31 +37,20 @@ try {
         $env:RAG_ENABLED = 'true'
     }
 
-    foreach ($project in 'cybercore-gateway', 'cybercore-agents') {
-        Write-Host "Starting $project..."
-        docker compose -f "../$project/compose.yaml" up -d --no-build --wait --wait-timeout 180
-        if ($LASTEXITCODE) { throw "Cannot start $project. Check its Docker images and volumes." }
-    }
+    Write-Host 'Starting cybercore-agents...'
+    docker compose -f '../cybercore-agents/compose.yaml' up -d --no-build --wait --wait-timeout 180
+    if ($LASTEXITCODE) { throw 'Cannot start cybercore-agents. Check its Docker images and volumes.' }
 
-    if ($NoBuild) {
-        $services = @('geocontext')
-        if ($WithDocs) { $services += 'docs' }
-        if ($WithRag) { $services += 'rag', 'qdrant' }
-        $profileArgs = @()
-        if ($WithRag) { $profileArgs += '--profile', 'rag' }
-        docker compose @profileArgs up -d --no-build --wait --wait-timeout 180 @services
-        if ($LASTEXITCODE) { throw 'Check scripts/diagnose.ps1 or retry without -NoBuild.' }
-        Write-Host 'https://geocontext.localhost/health'
-        if ($WithDocs) { Write-Host 'https://docs.geocontext.localhost' }
-    } else {
-        if ($WithRag) {
-            docker compose --profile rag up -d --build --wait --wait-timeout 180 geocontext rag qdrant
-            if ($LASTEXITCODE) { throw 'Run scripts/diagnose.ps1' }
-        } else {
-            & "$PSScriptRoot/start.ps1"
-        }
-        if ($WithDocs) { & "$PSScriptRoot/build-api-docs.ps1" }
-    }
+    $profiles = @()
+    if ($WithDocs) { $profiles += '--profile', 'docs' }
+    if ($WithRag) { $profiles += '--profile', 'rag' }
+    $buildArgs = @()
+    if (!$NoBuild) { $buildArgs += '--build' }
+    docker compose @profiles up -d @buildArgs --wait --wait-timeout 300
+    if ($LASTEXITCODE) { throw 'Check scripts/diagnose.ps1 or retry without -NoBuild.' }
+
+    Write-Host 'https://geocontext.localhost'
+    if ($WithDocs) { Write-Host 'https://docs.geocontext.localhost' }
 } finally {
     Pop-Location
 }

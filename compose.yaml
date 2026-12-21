@@ -40,6 +40,43 @@ services:
       - ${RAG_SCOPE_SECRET_FILE:-./deploy/rag/scope_secret.example}:/run/secrets/rag_scope_secret:ro
     networks: [default, rag]
     healthcheck: *health
+  frontend:
+    logging: *logs
+    restart: unless-stopped
+    build:
+      context: ../geocontext-fronted
+      target: production
+    networks:
+      default:
+        aliases: [geocontext-frontend]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 4s
+      start_period: 10s
+  gateway:
+    logging: *logs
+    restart: unless-stopped
+    image: caddy:2.10-alpine
+    depends_on:
+      geocontext: {condition: service_healthy}
+      frontend: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:18080:18080"
+      - "127.0.0.1:18081:18081"
+      - "127.0.0.1:18082:18082"
+      - "127.0.0.1:18083:18083"
+    volumes:
+      - ./gateway/Caddyfile:/etc/caddy/Caddyfile:ro
+      - tls:/data
+    networks: [default, agents]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/apps/http/servers/"]
+      interval: 10s
+      timeout: 4s
+      start_period: 10s
   rag:
     profiles: [rag]
     logging: *logs
@@ -107,10 +144,16 @@ volumes:
   keys:
   rag-data:
   rag-qdrant-data:
+  tls:
+    external: true
+    name: cybercore-gateway-tls
 networks:
   default:
     external: true
     name: cybercore-apps-net
+  agents:
+    external: true
+    name: cybercore-agents-net
   rag:
     internal: true
     name: cybercore-rag-net
