@@ -19,10 +19,6 @@ if (deployment.Public)
 }
 builder.Services.AddDbContext<Store>(o => o.UseSqlite($"Data Source={Path.Combine(storage.Data, "geo.db")}"));
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(storage.Keys));
-builder.Services.AddRazorPages(options =>
-{
-    if (deployment.Public) options.Conventions.AddPageRoute("/Public", "");
-});
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 16384);
 builder.Services.AddDbContext<AuditStore>(o => o.UseSqlite($"Data Source={Path.Combine(storage.Audit, "events.db")}"));
 builder.Services.AddScoped<Journal>();

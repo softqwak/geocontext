@@ -57,9 +57,9 @@ def main():
 
         page = request("/", 200)
         assert b"did:cybercore:" in page and b"agent1.localhost" not in page
-        request("/site.css", 200)
+        assert b"<script" not in page
         request("/", 404, authority="other.invalid")
-        for path in ("/health", "/site.js", "/auth/login", "/auth/callback", "/workspace",
+        for path in ("/health", "/site.css", "/site.js", "/auth/login", "/auth/callback", "/workspace",
                      "/api/auth/me", "/api/auth/history"):
             request(path, 404)
         for path in ("/auth/start", "/api/geocontext/viewer/session", "/api/auth/logout"):

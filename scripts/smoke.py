@@ -47,15 +47,13 @@ def client():
 def login(n):
     host=f"agent{n}.localhost"
     send,cookies=client()
-    send(geo,"/workspace",302)
-    send(geo,"/workspace/new",302)
-    send(geo,"/workspace/search",302)
-    send(geo,"/history",302)
-    send(geo,"/settings",302)
+    send(geo,"/",404)
+    send(geo,"/workspace",404)
+    send(geo,"/auth/login",404)
     send(geo,"/api/auth/me",401)
     send(geo,"/api/auth/history",401)
+    send(geo,"/api/research",401)
     send(geo,"/auth/start",422,{"agent":"log-canary-do-not-record"})
-    send(geo,"/auth/login")
     send(host,"/login")
     agent="https://"+host
     url=urlsplit(send(geo,"/auth/start",data={"agent":agent})["url"])
@@ -66,7 +64,6 @@ def login(n):
     send(host,"/api/auth/login",data={"did":did,"password":(args.secrets / f"agent{n}.txt").read_text().strip()})
     result=send(host,path,302)
     assert result.hostname==geo and result.fragment.startswith("a=")
-    send(geo,result.path+"?"+result.query)
     proof=json.loads(base64.urlsafe_b64decode(result.fragment[2:]+"==="))
     exchange="/api/geocontext/viewer/session"
     state=parse_qs(result.query)["state"][0]
@@ -78,24 +75,6 @@ def login(n):
     retry=urlsplit(send(geo,"/auth/start",data={"agent":agent})["url"])
     callback=urlsplit(parse_qs(retry.query)["url"][0])
     send(geo,exchange,401,dict(data,state=parse_qs(callback.query)["state"][0]))
-    workspace = send(geo,"/workspace")
-    assert all(marker in workspace for marker in (b'id="tour"', b'id="theme"', b'id="lesson"', b'id="mine"', b'id="start"', b'id="menu"', b'id="collapse"', b'id="categories"'))
-    assert b'id="import"' not in workspace and b'id="versions"' not in workspace
-    assert b'id="session"' in workspace and b'id="more"' in workspace and b'<aside' not in workspace
-    search = send(geo, "/workspace/search")
-    assert all(field in search for field in (b'id="scope"', b'id="period"', b'id="source"', b'class="info"'))
-    assert b'id="compact-toggle"' in send(geo, "/workspace/research")
-    assert b'v@' not in search
-    new_page = send(geo, "/workspace/new")
-    assert b'id="import"' in new_page and b'id="preview"' in new_page and b'picker-choice' in new_page
-    assert b'id="compound"' in send(geo, "/workspace/example")
-    assert b'id="walkthrough"' in send(geo, "/workspace/example?lesson=park")
-    assert b'id="retry"' in send(geo, "/workspace/example?lesson=sensor")
-    for area in ("research", "problem", "context", "data", "run", "results", "claim"):
-        assert b'id="versions"' in send(geo, "/workspace/" + area)
-    assert b'id="history"' in send(geo, "/history")
-    settings = send(geo, "/settings")
-    assert all(field in settings for field in (b'id="compact"', b'id="appearance"', b'id="size"'))
     demo = [row for row in send(geo, "/api/research") if row["example"]]
     assert len(demo) == 27
     group = next(row for row in demo if row["kind"] == "group")
@@ -144,12 +123,9 @@ if args.research:
     assert read(claim)["links"] == [result]
     assert read(read(result)["producedBy"])["execution"]["inputs"] == [data]
     assert read(data)["text"] == plan
-    page = f"/workspace?id={result['id']}&version=1"
-    html = a[0](geo, page)
-    assert b"120 / 30" in html and claim["id"].encode() in html
-    assert result["id"].encode() not in b[0](geo, page)
-    assert result["id"].encode() not in b[0](geo, "/workspace/search")
+    assert read(result)["text"].startswith("120 / 30 + 1 = 5")
     b[0](geo, f"{api}/{result['id']}/1", 404)
+    b[0](geo, f"{api}/{claim['id']}/{claim['version']}", 404)
     b[0](geo, api, 422, dict(kind="claim", text="Forbidden", links=[result]))
     print("Research OK")
 for send,jar,me in (a,b):
@@ -158,7 +134,7 @@ for send,jar,me in (a,b):
     send(geo,"/api/auth/logout",204,{})
     jar[geo]=previous
     send(geo,"/api/auth/me",401)
-    send(geo,"/workspace",302)
+    send(geo,"/workspace",404)
 print("Sessions OK, service",hashlib.sha256(a[2]["serviceDid"].encode()).hexdigest()[:16])
 
 # Validate the actual JSON console sink without printing raw lines.

@@ -16,6 +16,8 @@ class RagDeploy(unittest.TestCase):
         self.assertNotRegex(caddy, r"(?<!\d)8081(?!\d)")
         self.assertIn("docs.geocontext.localhost", caddy)
         self.assertIn("geocontext.localhost", caddy)
+        self.assertIn("reverse_proxy geocontext-demo:5173", caddy)
+        self.assertIn("/health /auth/start", caddy)
         self.assertIn("agent1.localhost", caddy)
         self.assertIn("agent2.localhost", caddy)
         self.assertIn("flush_interval -1", caddy)

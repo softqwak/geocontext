@@ -22,18 +22,18 @@ internal static class ViewerEndpoints
             ctx.Response.Headers.CacheControl = "no-store";
             ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
             ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
-            ctx.Response.Headers.ContentSecurityPolicy = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+            ctx.Response.Headers.ContentSecurityPolicy = deployment.Public
+                ? "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+                : "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
             if (deployment.Public)
             {
                 if (!HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method) ||
-                    ctx.Request.Path.Value is not ("/" or "/site.css" or "/health") ||
+                    ctx.Request.Path.Value is not ("/" or "/health") ||
                     ctx.Request.Path != "/health" && "https://" + ctx.Request.Host != deployment.Origin)
                 {
                     ctx.Response.StatusCode = 404;
                     return;
                 }
-                ctx.Items["public"] = true;
-                ctx.Items["did"] = did;
             }
             if ((HttpMethods.IsPost(ctx.Request.Method) || HttpMethods.IsDelete(ctx.Request.Method) ||
                  HttpMethods.IsPut(ctx.Request.Method) || HttpMethods.IsPatch(ctx.Request.Method)) &&
@@ -45,33 +45,14 @@ internal static class ViewerEndpoints
             }
             await next();
         });
-        app.UseStaticFiles();
         app.UseRouting();
         app.MapGet("/health", (Store db, AuditStore audit) => db.Database.CanConnect() && audit.Database.CanConnect() ? Results.Ok() : Results.StatusCode(503));
         if (deployment.Public)
         {
-            app.MapRazorPages();
+            app.MapGet("/", () => Results.Content(PublicPage.Html(did), "text/html; charset=utf-8"));
             return;
         }
-        app.Use(async (ctx, next) =>
-        {
-            if (ctx.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>() is { } page)
-            {
-                var user = ctx.RequestServices.GetRequiredService<Store>().Read(ctx.Request.Cookies[session], Now());
-                if (page.ViewEnginePath is "/Workspace" or "/Settings" or "/History" && user == null)
-                {
-                    ctx.RequestServices.GetRequiredService<Journal>().Write(ctx, AuditEvent.NoSession);
-                    ctx.Response.Redirect("/auth/login");
-                    return;
-                }
-                if (page.ViewEnginePath == "/Login" && user != null) { ctx.Response.Redirect("/workspace"); return; }
-                ctx.Items["user"] = user;
-                ctx.Items["did"] = did;
-            }
-            await next();
-        });
         app.MapResearch(session);
-        app.MapGet("/", () => Results.Redirect("/auth/login"));
         app.MapPost("/auth/start", (Start input, HttpContext ctx, Store db, Journal journal) =>
         {
             if (!Uri.TryCreate(input.Agent, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
@@ -137,7 +118,6 @@ internal static class ViewerEndpoints
             ctx.Response.Cookies.Delete(attempt, Cookie(0));
             return Results.NoContent();
         });
-        app.MapRazorPages();
     }
 }
 

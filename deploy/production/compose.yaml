@@ -27,7 +27,7 @@ services:
       start_period: 30s
   gateway:
     <<: *runtime
-    image: caddy:2-alpine
+    image: caddy:2.10-alpine
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST}
     labels:

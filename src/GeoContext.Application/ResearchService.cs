@@ -23,7 +23,7 @@ public sealed class ResearchService(IResearchStore store)
     public Revision[] Create(Ticket session, Proposal proposal) =>
         store.Append(session.Subject, book => book.Prepare(proposal));
 
-    /// <summary>Открывает кабинет, добавляя учебный набор один раз для каждого владельца.</summary>
+    /// <summary>Перечисляет историю владельца, однократно добавляя учебные наборы.</summary>
     public Revision[] Workspace(Ticket session)
     {
         var rows = List(session);

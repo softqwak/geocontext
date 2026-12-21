@@ -22,10 +22,10 @@ Copy-Item gateway ../cybercore-gateway -Recurse
 
 | Адрес | Назначение |
 |---|---|
-| `geocontext.localhost` | Приложение |
+| `geocontext.localhost` | Учебное демо GeoContext-Frontend; `/api/*`, `/health` и `/auth/start` — к приложению |
 | `docs.geocontext.localhost` | Сайт документации |
 | `agent1.localhost`, `agent2.localhost` | Тестовые агенты |
-| `127.0.0.1:18080` | Приложение для приватного контура Tailscale Serve (TLS завершает Tailscale) |
+| `127.0.0.1:18080` | Кабинет и приложение для приватного контура Tailscale Serve (TLS завершает Tailscale) |
 | `127.0.0.1:18081`, `127.0.0.1:18082` | Агенты для приватного контура Tailscale Serve |
 | `127.0.0.1:18083` | Редирект HTTP→HTTPS для `tailscale serve --http=80` |
 

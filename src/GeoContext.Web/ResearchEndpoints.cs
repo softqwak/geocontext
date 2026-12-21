@@ -16,7 +16,7 @@ internal static class ResearchEndpoints
         });
 
         static Ticket Owner(HttpContext http) => (Ticket)http.Items["user"]!;
-        group.MapGet("/", (HttpContext http, ResearchService service) => service.List(Owner(http)));
+        group.MapGet("/", (HttpContext http, ResearchService service) => service.Workspace(Owner(http)));
         group.MapGet("/{id:guid}/{version:int}", (Guid id, int version, HttpContext http, ResearchService service) =>
             service.Get(Owner(http), new(id, version)) is { } item ? Results.Ok(item) : Results.NotFound());
         group.MapPost("/", (Proposal proposal, HttpContext http, ResearchService service) =>
