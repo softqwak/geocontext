@@ -50,7 +50,7 @@ try {
         if ($WithRag) { $profileArgs += '--profile', 'rag' }
         docker compose @profileArgs up -d --no-build --wait --wait-timeout 180 @services
         if ($LASTEXITCODE) { throw 'Check scripts/diagnose.ps1 or retry without -NoBuild.' }
-        Write-Host 'https://geocontext.localhost'
+        Write-Host 'https://geocontext.localhost/health'
         if ($WithDocs) { Write-Host 'https://docs.geocontext.localhost' }
     } else {
         if ($WithRag) {
