@@ -35,7 +35,6 @@ services:
     command: ["caddy", "run", "--config", "/etc/geo/${SITE:?}", "--adapter", "caddyfile"]
     volumes:
       - ./caddy:/etc/geo:ro
-      - challenge:/challenge:ro
       - certificates:/etc/letsencrypt:ro
       - caddy-data:/data
       - caddy-config:/config
@@ -43,12 +42,16 @@ services:
     ports:
       - "${BIND_IP:?}:${HTTP_PORT:-80}:80"
       - "${BIND_IP}:${HTTPS_PORT:-443}:443"
-  certbot:
+  # TLS-ALPN-01 на 443: lego слушает порт только на время проверки и продления,
+  # когда шлюз остановлен. Сертификат читает шлюз из того же тома certificates.
+  lego:
     profiles: [acme]
-    image: certbot/certbot:v5.4.0@sha256:c23159d30afdd9c97960578aa4654f5901de6cae394958f894074dedd55e599d
+    image: goacme/lego:v5.10.3@sha256:0fa29493509862be957ae838f71b1694dc62f57bd39deedad339b9d62d43bbf3
     networks: [edge]
-    volumes: [challenge:/challenge, certificates:/etc/letsencrypt]
-    tmpfs: [/var/log/letsencrypt, /var/lib/letsencrypt]
+    ports:
+      - "${BIND_IP:?}:443:443"
+    # /lego в образе занят бинарником, данные ACME и сертификаты храним в /data.
+    volumes: [certificates:/data]
 networks:
   backend:
     internal: true
@@ -57,7 +60,6 @@ volumes:
   database:
   keys:
   audit:
-  challenge:
   certificates:
   caddy-data:
   caddy-config:

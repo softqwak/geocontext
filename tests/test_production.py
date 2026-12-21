@@ -27,15 +27,22 @@ class Production(unittest.TestCase):
                                         capture_output=True).stdout)
             self.assertEqual(model["name"], "geocontext-production")
             services = model["services"]
-            self.assertEqual(set(services), {"geocontext", "gateway", "certbot"})
+            self.assertEqual(set(services), {"geocontext", "gateway", "lego"})
             self.assertTrue(model["networks"]["backend"]["internal"])
             app = services["geocontext"]
             self.assertFalse(app.get("ports"))
             self.assertEqual(app["environment"]["AuthenticationMode"], "Disabled")
             self.assertEqual(app["environment"]["PublicOrigin"], "https://" + host)
             self.assertNotIn("docker.sock", str(model))
+            bind = "127.0.0.1" if mode == "funnel" else "192.168.1.50"
             for port in services["gateway"]["ports"]:
-                self.assertEqual(port["host_ip"], "127.0.0.1" if mode == "funnel" else "192.168.1.50")
+                self.assertEqual(port["host_ip"], bind)
+            lego = services["lego"]
+            self.assertEqual(set(lego["networks"]), {"edge"})
+            self.assertEqual(len(lego["ports"]), 1)
+            self.assertEqual(lego["ports"][0]["host_ip"], bind)
+            self.assertEqual(lego["ports"][0]["published"], "443")
+            self.assertEqual(lego["ports"][0]["target"], 443)
 
     def test_invalid_configuration(self):
         for host in ("127.0.0.1", "192.168.0.1", "100.64.0.1", "203.0.113.42", "1.2.3.4:80"):
@@ -50,11 +57,48 @@ class Production(unittest.TestCase):
         node = self.config()
         with patch.object(node, "run") as run:
             node.issue(True)
-            self.assertIn("--dry-run", run.call_args.args)
+            args = run.call_args.args
+            self.assertIn("lego", args)
+            self.assertIn("--service-ports", args)
+            self.assertIn("--tls", args)
+            self.assertIn(":443", args)
+            self.assertIn("shortlived", args)
+            self.assertIn("letsencrypt-staging", args)
+            self.assertIn("/tmp/lego", args)
             node.issue()
-            self.assertIn("shortlived", run.call_args.args)
-            self.assertIn("--ip-address", run.call_args.args)
-            self.assertNotIn("--dry-run", run.call_args.args)
+            args = run.call_args.args
+            self.assertIn("shortlived", args)
+            self.assertIn("--tls", args)
+            self.assertIn("letsencrypt", args)
+            self.assertNotIn("letsencrypt-staging", args)
+            self.assertIn("/data", args)
+            self.assertNotIn("--dry-run", args)
+
+    def test_renewal_frees_port_443(self):
+        node = self.config()
+        with patch.object(node, "run") as run:
+            node.renew()
+        calls = [call.args for call in run.call_args_list]
+        self.assertEqual(calls[0], ("stop", "gateway"))
+        self.assertEqual(calls[-1], ("up", "-d", "--wait", "gateway"))
+        lego = next(args for args in calls if "lego" in args)
+        self.assertIn("--tls", lego)
+        self.assertIn("--service-ports", lego)
+
+    def test_start_stops_only_for_ip(self):
+        node = self.config()
+        with patch.object(node, "running", return_value=True), \
+                patch.object(node, "active_ip_gateway", return_value=True), \
+                patch.object(node, "run") as run:
+            node.start()
+        calls = [call.args for call in run.call_args_list]
+        self.assertEqual(calls[0], ("stop", "gateway"))
+        self.assertEqual(calls[-1], ("up", "-d", "--wait", "geocontext", "gateway"))
+        self.assertTrue(any("lego" in args for args in calls))
+        node = self.config("domain", "example.org")
+        with patch.object(node, "run") as run:
+            node.start()
+        self.assertEqual(run.call_args.args, ("up", "-d", "--wait", "geocontext", "gateway"))
 
     def test_retention(self):
         with tempfile.TemporaryDirectory() as folder:

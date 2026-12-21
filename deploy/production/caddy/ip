@@ -1,5 +1,12 @@
-import bootstrap
+{
+    auto_https off
+    log {
+        output discard
+    }
+}
+import common
+# Сертификат IP выпускает lego по TLS-ALPN-01 на 443 и кладёт его в том certificates.
 :443 {
-    tls /etc/letsencrypt/live/geo-{$PUBLIC_HOST}/fullchain.pem /etc/letsencrypt/live/geo-{$PUBLIC_HOST}/privkey.pem
+    tls /etc/letsencrypt/certificates/geo-{$PUBLIC_HOST}.crt /etc/letsencrypt/certificates/geo-{$PUBLIC_HOST}.key
     import public
 }

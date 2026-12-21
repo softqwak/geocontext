@@ -10,5 +10,7 @@
   href: ../../../docs/production.md
 - name: Изоляция публичного узла
   href: ../../../docs/adr/0005-public.md
+- name: Сертификат IP по TLS-ALPN-01
+  href: ../../../docs/adr/0019-public-tls-alpn.md
 - name: Перенос без Docker
   href: ../../../docs/adr/0007-portable-windows.md

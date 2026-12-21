@@ -19,29 +19,26 @@ def main():
     node = Node(dict(MODE="ip", PUBLIC_HOST="192.0.2.1", BIND_IP="127.0.0.1",
                      GEO_IMAGE=args.image, BACKUP_DIR=".local"))
     node.command[3] = "geo-check-" + uuid.uuid4().hex
-    node.env.update(SITE="bootstrap", HTTP_PORT="28080", HTTPS_PORT="28443")
+    node.env.update(HTTP_PORT="28080", HTTPS_PORT="28443")
     try:
-        node.run("up", "-d", "--wait", "geocontext", "gateway")
-        assert not node.active_ip_gateway()
         with tempfile.TemporaryDirectory() as directory:
-            cert = Path(directory) / "fullchain.pem"
-            key = Path(directory) / "privkey.pem"
+            cert = Path(directory) / "geo-192.0.2.1.crt"
+            key = Path(directory) / "geo-192.0.2.1.key"
             subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
                             "-days", "1", "-subj", "/CN=192.0.2.1", "-addext",
                             "subjectAltName=IP:192.0.2.1", "-keyout", str(key),
                             "-out", str(cert)], check=True, stderr=subprocess.DEVNULL)
             data = io.BytesIO()
             with tarfile.open(fileobj=data, mode="w") as archive:
+                # lego кладёт сертификат и ключ в <путь>/certificates/geo-<IP>.crt|key.
                 for file in cert, key:
-                    archive.add(file, "live/geo-192.0.2.1/" + file.name)
+                    archive.add(file, "certificates/" + file.name)
             node.run("run", "--rm", "-T", "--entrypoint", "tar", "-v",
                      node.command[3] + "_certificates:/test", "gateway",
                      "xf", "-", "-C", "/test", input=data.getvalue())
             context = ssl.create_default_context(cafile=str(cert))
-        node.env["SITE"] = "ip"
-        node.run("up", "-d", "--wait", "gateway")
+        node.run("up", "-d", "--wait", "geocontext", "gateway")
         assert node.active_ip_gateway()
-        node.reload()
 
         def request(path, status, method="GET", authority="192.0.2.1"):
             import socket

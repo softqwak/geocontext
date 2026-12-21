@@ -75,33 +75,47 @@ class Node:
     def issue(self, staging=False):
         if self.mode != "ip" or "@" not in self.cfg["ACME_EMAIL"]:
             raise ValueError("Для IP требуется ACME_EMAIL")
-        self.run("run", "--rm", "-T", "certbot", "certonly", "--non-interactive",
-                 "--agree-tos", "--email", self.cfg["ACME_EMAIL"], "--preferred-profile",
-                 "shortlived", "--webroot", "--webroot-path", "/challenge",
-                 "--cert-name", "geo-" + self.host, "--ip-address", self.host,
-                 *(["--dry-run"] if staging else ["--keep-until-expiring"]))
+        # Порт 443 публикуется только на время проверки TLS-ALPN-01: шлюз к этому
+        # моменту остановлен. Пробная выдача пишет сертификат во временный каталог
+        # контейнера и не заменяет рабочий сертификат в томе.
+        self.run("run", "--rm", "-T", "--service-ports", "lego", "run",
+                 "--accept-tos", "--email", self.cfg["ACME_EMAIL"],
+                 "--server", "letsencrypt-staging" if staging else "letsencrypt",
+                 "--profile", "shortlived", "--domains", self.host,
+                 "--tls", "--tls.address", ":443",
+                 "--path", "/tmp/lego" if staging else "/data",
+                 "--cert.name", "geo-" + self.host)
 
     def start(self, staging=False):
         if self.mode == "ip":
             if "@" not in self.cfg["ACME_EMAIL"]:
                 raise ValueError("Для IP требуется ACME_EMAIL")
-            self.bootstrap()
-            self.issue(staging)
+            active = self.active_ip_gateway()
+            if self.running("gateway"):
+                self.run("stop", "gateway")
+            try:
+                self.issue(staging)
+            except BaseException:
+                if active:
+                    self.run("up", "-d", "--wait", "gateway")
+                raise
             if staging:
+                if active:
+                    self.run("up", "-d", "--wait", "gateway")
                 return
         elif staging:
             raise ValueError("Пробная выдача только для IP")
         self.run("up", "-d", "--wait", "geocontext", "gateway")
-        if self.mode == "ip":
-            self.reload()
 
-    def bootstrap(self):
-        subprocess.run([*self.command, "up", "-d", "gateway"], cwd=ROOT,
-                       env=dict(self.env, SITE="bootstrap"), check=True)
-
-    def reload(self):
-        self.run("exec", "-T", "gateway", "caddy", "reload", "--force",
-                 "--adapter", "caddyfile", "--config", "/etc/geo/ip")
+    def renew(self):
+        # TLS-ALPN-01 принимает lego на 443, поэтому рабочий шлюз кратковременно
+        # останавливается и запускается снова даже при ошибке выдачи: старый
+        # сертификат остаётся в томе, пока lego не запишет новый.
+        self.run("stop", "gateway")
+        try:
+            self.issue()
+        finally:
+            self.run("up", "-d", "--wait", "gateway")
 
     def check_ip(self):
         url = self.cfg.get("IP_CHECK_URL")
@@ -115,13 +129,29 @@ class Node:
                 raise ValueError("Внешний IP изменился. Шлюз остановлен, обновите PUBLIC_HOST.")
 
     def check_tls(self):
-        address = self.host if self.mode == "funnel" else self.env["BIND_IP"]
-        with socket.create_connection((address, 443), timeout=8) as sock:
-            with ssl.create_default_context().wrap_socket(sock, server_hostname=self.host) as tls:
-                hours = (ssl.cert_time_to_seconds(tls.getpeercert()["notAfter"]) - time.time()) / 3600
-                print(f"TLS: {hours:.1f} ч")
-                if hours < 48:
-                    raise ValueError("Сертификат истекает менее чем через 48 часов")
+        if self.mode == "funnel":
+            targets = [self.host]
+        elif self.mode == "ip":
+            # Docker Desktop на Windows может не пропускать подключение с самого
+            # хоста к собственному LAN-адресу, поэтому запасной вариант — внешний IP.
+            targets = [self.env["BIND_IP"], self.host]
+        else:
+            targets = [self.env["BIND_IP"]]
+        for address in targets:
+            try:
+                with socket.create_connection((address, 443), timeout=8) as sock:
+                    context = ssl.create_default_context()
+                    with context.wrap_socket(sock, server_hostname=self.host) as tls:
+                        not_after = tls.getpeercert()["notAfter"]
+                break
+            except (TimeoutError, ConnectionError) as error:
+                last_error = error
+        else:
+            raise last_error
+        hours = (ssl.cert_time_to_seconds(not_after) - time.time()) / 3600
+        print(f"TLS: {hours:.1f} ч")
+        if hours < 48:
+            raise ValueError("Сертификат истекает менее чем через 48 часов")
 
     def status(self):
         self.check_ip()
@@ -133,12 +163,7 @@ class Node:
             if row.get("State") != "running" or name == "geocontext" and row.get("Health") != "healthy":
                 raise ValueError("Узел недоступен")
         self.run("exec", "-T", "geocontext", "df", "-h", "/data", "/audit", "/keys")
-        try:
-            self.check_tls()
-        except ssl.SSLCertVerificationError:
-            if self.mode == "ip":
-                self.bootstrap()
-            raise
+        self.check_tls()
         last = max((f.stat().st_mtime for f in self.backups.glob("geo-*.tar.age")), default=0)
         if time.time() - last > 36 * 3600:
             raise ValueError("Нет свежей резервной копии")
@@ -178,8 +203,7 @@ def execute(node, args):
         node.check_ip()
         if node.mode == "ip" and node.active_ip_gateway():
             try:
-                node.issue()
-                node.reload()
+                node.renew()
             except subprocess.CalledProcessError:
                 node.status()
                 raise
