@@ -2,7 +2,7 @@
     @allowed {
         host {$PUBLIC_HOST}
         method GET HEAD
-        path / /site.css
+        path /
     }
     handle @allowed {
         reverse_proxy geocontext:8080 {

@@ -260,7 +260,7 @@ function Write-Credentials {
         ('DID агента: ' + $Did),
         ('Данные стенда: ' + $DataDir),
         '',
-        'Откройте адрес Геоконтекста в браузере, нажмите «Войти через Cybercore» и введите пароль агента на странице агента.',
+        ('Проверьте запуск по адресу https://localhost:' + $GeoPort + '/health. Интерфейс кабинета в архив не входит: вход выполняется через агента и HTTP API.'),
         'Не публикуйте этот файл и каталог data: пароль, ключи и базы не зашифрованы.'
     )
     Write-Utf8NoBom $CredentialsPath (($lines -join "`r`n") + "`r`n")
@@ -268,7 +268,7 @@ function Write-Credentials {
 
 function Open-Browser {
     if (-not $NoBrowser) {
-        try { Start-Process ("https://localhost:" + $GeoPort) | Out-Null } catch { }
+        try { Start-Process ("https://localhost:" + $GeoPort + "/health") | Out-Null } catch { }
     }
 }
 
