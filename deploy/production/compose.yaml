@@ -30,6 +30,7 @@ services:
     image: caddy:2.10-alpine
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST}
+      ACME_EMAIL: ${ACME_EMAIL:-}
     labels:
       geo.site: ${SITE}
     command: ["caddy", "run", "--config", "/etc/geo/${SITE:?}", "--adapter", "caddyfile"]

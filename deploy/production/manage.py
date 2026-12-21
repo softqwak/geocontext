@@ -45,6 +45,7 @@ def settings(path):
 def environment(cfg):
     tunnel = cfg["MODE"] == "funnel"
     return dict(os.environ, SITE=cfg["MODE"], PUBLIC_HOST=cfg["PUBLIC_HOST"],
+                ACME_EMAIL=cfg.get("ACME_EMAIL", ""),
                 GEO_IMAGE=cfg["GEO_IMAGE"], BIND_IP="127.0.0.1" if tunnel else cfg["BIND_IP"],
                 HTTP_PORT="18080" if tunnel else "80", HTTPS_PORT="18443" if tunnel else "443")
 
@@ -103,6 +104,9 @@ class Node:
                 if active:
                     self.run("up", "-d", "--wait", "gateway")
                 return
+        elif self.mode == "domain":
+            if "@" not in self.cfg.get("ACME_EMAIL", ""):
+                raise ValueError("Для домена требуется ACME_EMAIL")
         elif staging:
             raise ValueError("Пробная выдача только для IP")
         self.run("up", "-d", "--wait", "geocontext", "gateway")
@@ -131,12 +135,10 @@ class Node:
     def check_tls(self):
         if self.mode == "funnel":
             targets = [self.host]
-        elif self.mode == "ip":
-            # Docker Desktop на Windows может не пропускать подключение с самого
-            # хоста к собственному LAN-адресу, поэтому запасной вариант — внешний IP.
-            targets = [self.env["BIND_IP"], self.host]
         else:
-            targets = [self.env["BIND_IP"]]
+            # Docker Desktop на Windows может не пропускать подключение с самого
+            # хоста к собственному LAN-адресу, поэтому запасной вариант — PUBLIC_HOST.
+            targets = [self.env["BIND_IP"], self.host]
         for address in targets:
             try:
                 with socket.create_connection((address, 443), timeout=8) as sock:

@@ -33,6 +33,7 @@ class Production(unittest.TestCase):
             self.assertFalse(app.get("ports"))
             self.assertEqual(app["environment"]["AuthenticationMode"], "Disabled")
             self.assertEqual(app["environment"]["PublicOrigin"], "https://" + host)
+            self.assertEqual(services["gateway"]["environment"]["ACME_EMAIL"], "a@example.org")
             self.assertNotIn("docker.sock", str(model))
             bind = "127.0.0.1" if mode == "funnel" else "192.168.1.50"
             for port in services["gateway"]["ports"]:
@@ -73,6 +74,22 @@ class Production(unittest.TestCase):
             self.assertNotIn("letsencrypt-staging", args)
             self.assertIn("/data", args)
             self.assertNotIn("--dry-run", args)
+
+    def test_domain_uses_tls_alpn_only(self):
+        config = (ROOT / "deploy/production/caddy/domain").read_text(encoding="utf-8")
+        self.assertIn("https://{$PUBLIC_HOST}", config)
+        self.assertIn("issuer acme", config)
+        self.assertIn("email {$ACME_EMAIL}", config)
+        self.assertIn("disable_http_challenge", config)
+        self.assertIn("import public", config)
+        self.assertNotIn(":80", config)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / ".env"
+            path.write_text("MODE=domain\nPUBLIC_HOST=example.org\nBIND_IP=192.168.1.50\n"
+                            "GEO_IMAGE=geo:test\nBACKUP_DIR=.local\n")
+            node = Node(settings(path))
+            with self.assertRaises(ValueError):
+                node.start()
 
     def test_renewal_frees_port_443(self):
         node = self.config()

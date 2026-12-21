@@ -4,6 +4,14 @@
     }
 }
 import common
+# Сертификат для домена Caddy получает и продлевает сам по TLS-ALPN-01 на 443:
+# HTTP-01 на порту 80 отключён, потому что порт 80 может быть занят роутером.
 https://{$PUBLIC_HOST} {
+    tls {
+        issuer acme {
+            email {$ACME_EMAIL}
+            disable_http_challenge
+        }
+    }
     import public
 }
