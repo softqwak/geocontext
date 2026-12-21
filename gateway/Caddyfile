@@ -79,8 +79,9 @@
                 }
             }
         }
+        # Рабочая сборка кабинета ждёт API v1; до интеграции стенд открывает учебное демо.
         handle {
-            reverse_proxy geocontext-frontend:8080 {
+            reverse_proxy geocontext-demo:5173 {
                 import upstream
                 transport http {
                     read_timeout 60s
