@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:geocontext:service-foundations:report-content:1",
+  "title": "Содержимое подписанного отчёта GeoContext (API v2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["run", "research", "researchTitle", "executorDid", "answers"],
+  "properties": {
+    "run": { "$ref": "#/$defs/Address" },
+    "research": { "$ref": "#/$defs/Address" },
+    "researchTitle": { "type": "string" },
+    "executorDid": { "type": "string", "minLength": 1 },
+    "answers": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/Answer" }
+    }
+  },
+  "$defs": {
+    "Address": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+      }
+    },
+    "AuthorRecord": {
+      "type": "object",
+      "required": ["did", "role", "since", "firstVersion", "origin"],
+      "properties": {
+        "did": { "type": "string" },
+        "role": { "type": "string", "enum": ["author", "coauthor"] },
+        "since": { "type": "string", "format": "date-time" },
+        "firstVersion": { "type": "integer", "minimum": 1 },
+        "origin": { "type": "string", "enum": ["signature", "inherited"] },
+        "from": { "$ref": "#/$defs/Address" }
+      }
+    },
+    "SignatureRecord": {
+      "type": "object",
+      "required": ["signerDid", "role", "signedAt", "algorithm", "keyId", "scheme", "payloadHash", "signature", "verified"],
+      "properties": {
+        "signerDid": { "type": "string" },
+        "role": { "type": "string", "enum": ["author", "coauthor", "editor"] },
+        "signedAt": { "type": "string", "format": "date-time" },
+        "algorithm": { "type": "string", "const": "ES256" },
+        "keyId": { "type": "string" },
+        "scheme": { "type": "string", "enum": ["did:cybercore", "session-attested"] },
+        "payloadHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "signature": { "type": "string" },
+        "verified": { "type": "boolean" }
+      }
+    },
+    "EvidenceRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fragment", "material", "materialTitle", "materialKind", "materialAuthorDid", "materialAuthors", "materialSignature"],
+      "properties": {
+        "fragment": { "type": "string" },
+        "material": { "$ref": "#/$defs/Address" },
+        "materialTitle": { "type": "string" },
+        "materialKind": { "type": "string", "enum": ["document", "geojson"] },
+        "materialAuthorDid": { "type": "string", "minLength": 1 },
+        "materialAuthors": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/AuthorRecord" } },
+        "materialSignature": { "$ref": "#/$defs/SignatureRecord" }
+      }
+    },
+    "Answer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["question", "position", "questionText", "authors", "status", "confidence", "confidenceExplanation", "answer", "evidence"],
+      "properties": {
+        "question": { "$ref": "#/$defs/Address" },
+        "position": { "type": "integer", "minimum": 0 },
+        "questionText": { "type": "string", "minLength": 1 },
+        "authors": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/AuthorRecord" } },
+        "status": { "type": "string", "enum": ["answered", "partial", "insufficient_data", "no_answer", "failed"] },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "confidenceExplanation": { "type": "string", "minLength": 1 },
+        "answer": { "type": "string" },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/EvidenceRecord" } }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "enum": ["answered", "partial"] } }, "required": ["status"] },
+          "then": { "properties": { "answer": { "minLength": 1 } } }
+        }
+      ]
+    }
+  }
+}

@@ -16,6 +16,52 @@ public static class Viewer
     public static string Did(ECDsa key) => Prefix + Convert.ToBase64String(key.ExportSubjectPublicKeyInfo())
         .TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
+    /// <summary>Извлекает открытый ключ P-256 из did:cybercore.</summary>
+    /// <param name="did">DID агента или узла.</param>
+    /// <returns>Ключ проверки подписи либо null.</returns>
+    public static ECDsa? TryImportDid(string did)
+    {
+        if (did is not { Length: <= 200 } || !did.StartsWith(Prefix, StringComparison.Ordinal)) return null;
+        try
+        {
+            var key = ECDsa.Create();
+            var raw = did[Prefix.Length..].Replace('-', '+').Replace('_', '/');
+            var spki = Convert.FromBase64String(raw.PadRight((raw.Length + 3) / 4 * 4, '='));
+            key.ImportSubjectPublicKeyInfo(spki, out var read);
+            if (read != spki.Length || Did(key) != did ||
+                key.ExportParameters(false).Curve.Oid.Value != ECCurve.NamedCurves.nistP256.Oid.Value)
+            {
+                key.Dispose();
+                return null;
+            }
+            return key;
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException or ArgumentException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Проверяет отсоединённую подпись P1363 по открытому ключу из DID.</summary>
+    /// <param name="did">DID ключа.</param>
+    /// <param name="message">Подписанные байты.</param>
+    /// <param name="signatureBase64">Подпись P1363 в Base64.</param>
+    /// <returns>Истина при корректной подписи.</returns>
+    public static bool VerifyDetached(string did, byte[] message, string signatureBase64)
+    {
+        using var key = TryImportDid(did);
+        if (key == null) return false;
+        try
+        {
+            return key.VerifyData(message, Convert.FromBase64String(signatureBase64),
+                HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        }
+        catch (Exception ex) when (ex is FormatException or CryptographicException or ArgumentException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>Проверяет подпись, поля и временное окно до погашения nonce.</summary>
     /// <param name="a">Недоверенный ответ агента.</param>
     /// <param name="audience">Ожидаемый DID сервиса.</param>
@@ -39,12 +85,8 @@ public static class Viewer
                 || expires <= now || expires <= a.Timestamp || expires > a.Timestamp + 60
                 || lines[4] != "principalPresent=true" || lines[5] != "principalType=person") return null;
 
-            using var key = ECDsa.Create();
-            var raw = a.AgentDid[Prefix.Length..].Replace('-', '+').Replace('_', '/');
-            var spki = Convert.FromBase64String(raw.PadRight((raw.Length + 3) / 4 * 4, '='));
-            key.ImportSubjectPublicKeyInfo(spki, out var read);
-            if (read != spki.Length || Did(key) != a.AgentDid ||
-                key.ExportParameters(false).Curve.Oid.Value != ECCurve.NamedCurves.nistP256.Oid.Value) return null;
+            using var key = TryImportDid(a.AgentDid);
+            if (key == null) return null;
             var hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
             // Подписан хеш исходных байтов. Повторная сериализация изменит подпись.
             var canonical = FormattableString.Invariant($"POST\n{Path}\n{hash}\n{a.Timestamp}\n{a.Nonce}");

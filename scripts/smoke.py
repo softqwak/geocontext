@@ -52,7 +52,7 @@ def login(n):
     send(geo,"/auth/login",404)
     send(geo,"/api/auth/me",401)
     send(geo,"/api/auth/history",401)
-    send(geo,"/api/research",401)
+    send(geo,"/api/v2/research",401)
     send(geo,"/auth/start",422,{"agent":"log-canary-do-not-record"})
     send(host,"/login")
     agent="https://"+host
@@ -75,10 +75,9 @@ def login(n):
     retry=urlsplit(send(geo,"/auth/start",data={"agent":agent})["url"])
     callback=urlsplit(parse_qs(retry.query)["url"][0])
     send(geo,exchange,401,dict(data,state=parse_qs(callback.query)["state"][0]))
-    demo = [row for row in send(geo, "/api/research") if row["example"]]
-    assert len(demo) == 27
-    group = next(row for row in demo if row["kind"] == "group")
-    assert len(group["links"]) == 3 and group["execution"] is None
+    demo = send(geo, "/api/v2/research")
+    assert demo["items"], "Синтетический набор API v2 не создан"
+    assert {"research"} <= {row["type"] for row in demo["items"]}
     me=send(geo,"/api/auth/me")
     assert me["subject"]==did
     history=send(geo,"/api/auth/history?subject=ignored")
@@ -102,32 +101,20 @@ if args.agents_only:
 a,b=login(1),login(2)
 assert a[2]["subject"]!=b[2]["subject"] and a[2]["serviceDid"]==b[2]["serviceDid"]
 if args.research:
-    api = "/api/research"
-    client()[0](geo, api, 401)
-
-    def save(kind, text, **fields):
-        return a[0](geo, api, 201, dict(kind=kind, text=text, **fields))[-1]["key"]
-
-    def read(key):
-        return a[0](geo, f"{api}/{key['id']}/{key['version']}")
-
-    plan = "Учебный план сквера «Липы». Длина аллеи 120 м, скамьи через каждые 30 м, включая оба конца."
-    data = save("data", plan)
-    problem = save("problem", "Сколько скамей предусмотрено вдоль аллеи?")
-    context = save("context", "Сквер «Липы» · исходный план благоустройства", links=[data])
-    question = dict(problem=problem, context=context)
-    result = save("run", "120 / 30 + 1 = 5. Отметки 0, 30, 60, 90 и 120 м.",
-                  question=question, method="Ручной подсчёт", methodVersion="1")
-    save("data", plan.replace("120", "150"), previous=data)
-    claim = save("claim", "По исходному плану сквера «Липы» потребуется пять скамей.", links=[result])
-    assert read(claim)["links"] == [result]
-    assert read(read(result)["producedBy"])["execution"]["inputs"] == [data]
-    assert read(data)["text"] == plan
-    assert read(result)["text"].startswith("120 / 30 + 1 = 5")
-    b[0](geo, f"{api}/{result['id']}/1", 404)
-    b[0](geo, f"{api}/{claim['id']}/{claim['version']}", 404)
-    b[0](geo, api, 422, dict(kind="claim", text="Forbidden", links=[result]))
-    print("Research OK")
+    api = "/api/v2"
+    client()[0](geo, api + "/research", 401)
+    listing = a[0](geo, api + "/research")
+    own = [row for row in listing["items"] if row["homeDid"] == a[2]["subject"]]
+    assert own, "Нет собственного синтетического исследования"
+    research = own[0]
+    history = a[0](geo, f"{api}/research/{research['key']['id']}/runs")
+    assert history["items"] and history["items"][-1]["report"]
+    report_ref = history["items"][-1]["report"]
+    report = a[0](geo, f"{api}/reports/{report_ref['id']}/{report_ref['version']}")
+    assert report["report"]["signatures"][0]["verified"]
+    assert report["summary"]["questionCount"] >= 1
+    b[0](geo, f"{api}/reports/{report_ref['id']}/{report_ref['version']}", 404)
+    print("Service foundations OK")
 for send,jar,me in (a,b):
     assert send(geo,"/api/auth/me")==me
     previous=jar[geo].copy()

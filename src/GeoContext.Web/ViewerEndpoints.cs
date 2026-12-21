@@ -52,7 +52,7 @@ internal static class ViewerEndpoints
             app.MapGet("/", () => Results.Content(PublicPage.Html(did), "text/html; charset=utf-8"));
             return;
         }
-        app.MapResearch(session);
+        app.MapFoundation(session);
         app.MapPost("/auth/start", (Start input, HttpContext ctx, Store db, Journal journal) =>
         {
             if (!Uri.TryCreate(input.Agent, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||

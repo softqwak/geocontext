@@ -23,7 +23,12 @@ builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 16384);
 builder.Services.AddDbContext<AuditStore>(o => o.UseSqlite($"Data Source={Path.Combine(storage.Audit, "events.db")}"));
 builder.Services.AddScoped<Journal>();
 builder.Services.AddScoped<IResearchStore, ResearchStore>();
-builder.Services.AddScoped<ResearchService>();
+builder.Services.AddSingleton<IObjectTypeCatalog>(_ => ObjectTypeCatalog.CreateDefault());
+builder.Services.AddSingleton<IResearchRunner, DeterministicResearchRunner>();
+builder.Services.AddScoped<IFoundationStore, FoundationStore>();
+builder.Services.AddScoped<IdempotencyService>();
+builder.Services.AddScoped<ISyntheticDatasetSeeder, SyntheticDatasetSeeder>();
+builder.Services.AddScoped<FoundationService>();
 var ragSettings = new RagSettings
 {
     Enabled = bool.TryParse(builder.Configuration["Rag:Enabled"], out var ragEnabled) && ragEnabled,
@@ -50,8 +55,12 @@ builder.Logging.AddJsonConsole(o =>
 // Встроенные категории могут выводить query string, SQL или исключения с данными.
 builder.Logging.AddFilter((category, level) => category == nameof(Journal) && level >= LogLevel.Information);
 builder.Logging.AddFilter(nameof(Journal), LogLevel.Information);
+var serviceKey = Store.LoadServiceKey(Path.Combine(storage.Keys, "service.pk8"));
+var did = Viewer.Did(serviceKey);
+var signatureService = new LocalSignatureService(serviceKey);
+builder.Services.AddSingleton<IObjectSignatureService>(signatureService);
 var app = builder.Build();
-var did = Store.ServiceDid(Path.Combine(storage.Keys, "service.pk8"));
+app.Lifetime.ApplicationStopping.Register(signatureService.Dispose);
 using (var scope = app.Services.CreateScope())
 {
     scope.ServiceProvider.GetRequiredService<Store>().Upgrade();

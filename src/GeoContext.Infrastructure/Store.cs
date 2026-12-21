@@ -30,7 +30,7 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
         Database.EnsureCreated();
         using var tx = Database.BeginTransaction();
         var version = Database.SqlQueryRaw<int>("PRAGMA user_version").AsEnumerable().Single();
-        if (version > 4) throw new InvalidOperationException("Unsupported session schema");
+        if (version > 5) throw new InvalidOperationException("Unsupported session schema");
         if (version < 2)
         {
             Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_Tickets_Expires ON Tickets(Expires)");
@@ -56,6 +56,46 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
                     Updated TEXT NOT NULL, PRIMARY KEY(Owner, ObjectId, Version))
                 """);
             Database.ExecuteSqlRaw("PRAGMA user_version=4");
+        }
+        if (version < 5)
+        {
+            // Старые исследования не мигрируют: удаляются только их версии, документы RAG сохраняются.
+            Database.ExecuteSqlRaw("DELETE FROM Revisions WHERE Body NOT LIKE '%\"Kind\":\"document\"%'");
+            Database.ExecuteSqlRaw("""
+                CREATE TABLE IF NOT EXISTS InformationObjects(
+                    ObjectId TEXT NOT NULL, Version INTEGER NOT NULL, Type TEXT NOT NULL, HomeDid TEXT NOT NULL,
+                    Body TEXT NOT NULL, PayloadHash TEXT NOT NULL, PreviousVersion INTEGER NULL,
+                    CreatedAt TEXT NOT NULL, UpdatedAt TEXT NOT NULL,
+                    DerivedFromId TEXT NULL, DerivedFromVersion INTEGER NULL,
+                    PRIMARY KEY(ObjectId, Version))
+                """);
+            Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_InformationObjects_Type ON InformationObjects(Type)");
+            Database.ExecuteSqlRaw("""
+                CREATE TABLE IF NOT EXISTS ObjectDrafts(
+                    Id TEXT PRIMARY KEY, Type TEXT NOT NULL, CreatorDid TEXT NOT NULL,
+                    Body TEXT NOT NULL, CreatedAt TEXT NOT NULL, UpdatedAt TEXT NOT NULL)
+                """);
+            Database.ExecuteSqlRaw("""
+                CREATE TABLE IF NOT EXISTS CounterpartyLinks(
+                    AgentA TEXT NOT NULL, AgentB TEXT NOT NULL, Status TEXT NOT NULL,
+                    CreatedAt TEXT NOT NULL, UpdatedAt TEXT NOT NULL, PRIMARY KEY(AgentA, AgentB))
+                """);
+            Database.ExecuteSqlRaw("""
+                CREATE TABLE IF NOT EXISTS AgentPolicyDefaults(
+                    Did TEXT PRIMARY KEY, Permissions TEXT NOT NULL, Version INTEGER NOT NULL,
+                    UpdatedAt TEXT NOT NULL)
+                """);
+            Database.ExecuteSqlRaw("""
+                CREATE TABLE IF NOT EXISTS Idempotency(
+                    OwnerDid TEXT NOT NULL, Operation TEXT NOT NULL, Key TEXT NOT NULL,
+                    RequestHash TEXT NOT NULL, StatusCode INTEGER NOT NULL, Body TEXT NOT NULL,
+                    Location TEXT NULL, CreatedAt TEXT NOT NULL, PRIMARY KEY(OwnerDid, Operation, Key))
+                """);
+            Database.ExecuteSqlRaw("""
+                CREATE TABLE IF NOT EXISTS FoundationMetadata(
+                    Key TEXT PRIMARY KEY, Value TEXT NOT NULL)
+                """);
+            Database.ExecuteSqlRaw("PRAGMA user_version=5");
         }
         tx.Commit();
     }
@@ -111,10 +151,10 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
 
     /// <summary>Загружает либо создаёт постоянный ключ узла.</summary>
     /// <param name="path">Путь PKCS#8.</param>
-    /// <returns>DID узла.</returns>
-    public static string ServiceDid(string path)
+    /// <returns>Ключ P-256; владелец должен освободить его.</returns>
+    public static ECDsa LoadServiceKey(string path)
     {
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         if (!File.Exists(path))
         {
             var temp = path + "." + Token();
@@ -123,6 +163,15 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
             File.Move(temp, path);
         }
         key.ImportPkcs8PrivateKey(File.ReadAllBytes(path), out _);
+        return key;
+    }
+
+    /// <summary>Загружает либо создаёт постоянный ключ узла и возвращает его DID.</summary>
+    /// <param name="path">Путь PKCS#8.</param>
+    /// <returns>DID узла.</returns>
+    public static string ServiceDid(string path)
+    {
+        using var key = LoadServiceKey(path);
         return Viewer.Did(key);
     }
 }

@@ -1,0 +1,914 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GeoContext Service Foundations API",
+    "version": "2.0.0",
+    "description": "Подписанные информационные объекты, политики, контрагенты, исследования, шаблоны, запуски и отчёты. Ошибки возвращаются как application/problem+json."
+  },
+  "servers": [{ "url": "/" }],
+  "security": [{ "sessionCookie": [] }],
+  "paths": {
+    "/api/v2/me/policy": {
+      "get": {
+        "summary": "Политика по умолчанию для будущих объектов текущего агента",
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DefaultPolicyView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "401": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "put": {
+        "summary": "Изменить политику по умолчанию только для будущих объектов",
+        "parameters": [{ "$ref": "#/components/parameters/IfMatch" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DefaultPolicyInput" } } } },
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DefaultPolicyView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "412": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/counterparties": {
+      "get": {
+        "summary": "Список связей контрагентов",
+        "parameters": [
+          { "name": "includeRevoked", "in": "query", "schema": { "type": "boolean", "default": false } },
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CounterpartyPage" } } } },
+          "401": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "post": {
+        "summary": "Установить или восстановить симметричную связь с контрагентом",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CounterpartyInput" } } } },
+        "responses": {
+          "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CounterpartyView" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/counterparties/{did}": {
+      "delete": {
+        "summary": "Разорвать связь с контрагентом",
+        "parameters": [{ "name": "did", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CounterpartyView" } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/research": {
+      "get": {
+        "summary": "Доступные последние версии исследований",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "scope", "in": "query", "schema": { "type": "string", "enum": ["accessible", "own", "counterparties"], "default": "accessible" } },
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectPage" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/templates": {
+      "get": {
+        "summary": "Видимые шаблоны",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "scope", "in": "query", "schema": { "type": "string", "enum": ["own", "environment", "all"], "default": "own" } },
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectPage" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/search": {
+      "get": {
+        "summary": "Поиск по доступным объектам своих и связанных контрагентов",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "type", "in": "query", "schema": { "type": "string" } },
+          { "name": "scope", "in": "query", "schema": { "type": "string", "enum": ["accessible", "own", "counterparties"], "default": "accessible" } },
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectPage" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/environment": {
+      "get": {
+        "summary": "Окружение: объекты контрагентов с правами view и use",
+        "parameters": [
+          { "name": "q", "in": "query", "schema": { "type": "string" } },
+          { "name": "type", "in": "query", "schema": { "type": "string" } },
+          { "name": "counterpartyDid", "in": "query", "schema": { "type": "string" } },
+          { "$ref": "#/components/parameters/Cursor" },
+          { "$ref": "#/components/parameters/Limit" }
+        ],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EnvironmentPage" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/research/start": {
+      "post": {
+        "summary": "Старт исследования: empty, template или copy",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StartResearchInput" } } } },
+        "responses": {
+          "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StartResearchResult" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/materials": {
+      "post": {
+        "summary": "Создать подписанный материал",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MaterialInput" } } } },
+        "responses": {
+          "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/materials/{id}/{version}": {
+      "get": {
+        "summary": "Прочитать версию материала",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "put": {
+        "summary": "Создать новую версию материала (подпись editor)",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IfMatch" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UpdateMaterialInput" } } } },
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "412": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/research/{id}/{version}": {
+      "get": {
+        "summary": "Прочитать версию исследования",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "put": {
+        "summary": "Изменить исследование новой версией (подпись editor)",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IfMatch" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UpdateResearchInput" } } } },
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "412": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/research/{id}/{version}/questions": {
+      "post": {
+        "summary": "Создать вопрос и добавить его в исследование",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IfMatch" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AddQuestionInput" } } } },
+        "responses": {
+          "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QuestionMutationResult" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "412": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/research/{id}/{version}/questions/link": {
+      "post": {
+        "summary": "Добавить существующую версию вопроса по ссылке",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IfMatch" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LinkQuestionInput" } } } },
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "412": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/research/{id}/{version}/templates": {
+      "post": {
+        "summary": "Сохранить собственный шаблон из версии исследования",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateTemplateInput" } } } },
+        "responses": {
+          "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/questions/{id}/{version}": {
+      "get": {
+        "summary": "Прочитать версию вопроса",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "put": {
+        "summary": "Изменить текст вопроса новой версией",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IfMatch" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UpdateQuestionInput" } } } },
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "412": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/questions/{id}/{version}/materials": {
+      "post": {
+        "summary": "Привязать точную версию материала к вопросу",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IfMatch" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttachMaterialInput" } } } },
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "412": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/questions/{id}/{version}/materials/{materialId}": {
+      "put": {
+        "summary": "Явно перевести привязку вопроса на новую версию того же материала",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/MaterialId" }, { "$ref": "#/components/parameters/IfMatch" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttachMaterialInput" } } } },
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "412": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "delete": {
+        "summary": "Отвязать материал от вопроса новой версией",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/MaterialId" }, { "$ref": "#/components/parameters/IfMatch" }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "412": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/questions/{id}/{version}/derive": {
+      "post": {
+        "summary": "Создать производный вопрос с наследованием авторов и политики",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DeriveQuestionInput" } } } },
+        "responses": {
+          "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/templates/{id}/{version}": {
+      "get": {
+        "summary": "Прочитать версию шаблона",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/objects": {
+      "post": {
+        "summary": "Создать объект расширяемого вида из каталога",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/GenericObjectInput" } } } },
+        "responses": {
+          "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/objects/{id}/{version}/coauthor": {
+      "post": {
+        "summary": "Явная подпись соавтора на новой версии без изменения содержания",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IfMatch" }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "412": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/objects/{id}/{version}": {
+      "get": {
+        "summary": "Прочитать версию объекта любого вида",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/drafts": {
+      "post": {
+        "summary": "Создать черновик до первой подписи",
+        "parameters": [{ "$ref": "#/components/parameters/IdempotencyKey" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DraftInput" } } } },
+        "responses": {
+          "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DraftView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/drafts/{id}": {
+      "get": {
+        "summary": "Прочитать собственный черновик",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DraftView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "patch": {
+        "summary": "Изменить содержимое или политику черновика до подписи",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "$ref": "#/components/parameters/IfMatch" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UpdateDraftInput" } } } },
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DraftView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "412": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      },
+      "delete": {
+        "summary": "Удалить неопубликованный черновик",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "$ref": "#/components/parameters/IfMatch" }],
+        "responses": {
+          "204": { "description": "Черновик удалён" },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "412": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/drafts/{id}/sign": {
+      "post": {
+        "summary": "Подписать черновик первой версией как author и зафиксировать политику",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "responses": {
+          "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/research/{id}/{version}/runs": {
+      "post": {
+        "summary": "Запустить исследование текущим агентом и создать снимок/отчёт",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
+        "responses": {
+          "201": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RunOutcome" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "422": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/research/{id}/runs": {
+      "get": {
+        "summary": "История запусков исследования от новых к старым",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }, { "$ref": "#/components/parameters/Cursor" }, { "$ref": "#/components/parameters/Limit" }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RunHistoryPage" } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/research/{id}/divergence": {
+      "get": {
+        "summary": "Расхождение текущей версии исследования с последним запуском",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DivergenceView" } } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/runs/{id}/{version}": {
+      "get": {
+        "summary": "Прочитать версию запуска со снимком",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ObjectView" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/reports/{id}/{version}": {
+      "get": {
+        "summary": "Прочитать подписанный отчёт со сводкой и проверкой доступа к исследованию и доказательствам",
+        "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }],
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReportResponse" } } }, "headers": { "ETag": { "$ref": "#/components/headers/ETag" } } },
+          "401": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    },
+    "/api/v2/demo/seed": {
+      "post": {
+        "summary": "Явно создать синтетический набор для текущего агента",
+        "responses": {
+          "200": { "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SeedResult" } } } },
+          "401": { "$ref": "#/components/responses/Problem" }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": { "type": "apiKey", "in": "cookie", "name": "__Host-geo" }
+    },
+    "headers": {
+      "ETag": { "description": "Сильный ETag версии или черновика.", "schema": { "type": "string" } },
+      "Location": { "description": "Адрес созданного объекта или черновика.", "schema": { "type": "string" } }
+    },
+    "parameters": {
+      "Id": { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+      "Version": { "name": "version", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 } },
+      "MaterialId": { "name": "materialId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
+      "Cursor": { "name": "cursor", "in": "query", "schema": { "type": "string" } },
+      "Limit": { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } },
+      "IfMatch": { "name": "If-Match", "in": "header", "required": true, "schema": { "type": "string" }, "description": "ETag последнего прочитанного состояния." },
+      "IdempotencyKey": { "name": "Idempotency-Key", "in": "header", "required": true, "schema": { "type": "string", "minLength": 1, "maxLength": 200 } }
+    },
+    "responses": {
+      "Problem": {
+        "description": "Ошибка в формате application/problem+json",
+        "content": { "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      }
+    },
+    "schemas": {
+      "Address": {
+        "type": "object",
+        "required": ["id", "version"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "required": ["type", "title", "status", "code", "detail", "correlationId"],
+        "properties": {
+          "type": { "type": "string" },
+          "title": { "type": "string" },
+          "status": { "type": "integer" },
+          "code": { "type": "string", "enum": ["invalid_request", "unauthenticated", "forbidden", "not_found", "conflict", "version_conflict", "too_large", "validation_failed", "rate_limited", "unavailable"] },
+          "detail": { "type": "string" },
+          "correlationId": { "type": "string" },
+          "fieldErrors": { "type": ["object", "null"], "additionalProperties": { "type": "string" } }
+        }
+      },
+      "PolicyOrigin": {
+        "type": "object",
+        "required": ["kind"],
+        "properties": { "kind": { "type": "string", "enum": ["author_default", "author_explicit", "inherited", "derived"] }, "from": { "$ref": "#/components/schemas/Address" } }
+      },
+      "PolicyView": {
+        "type": "object",
+        "required": ["id", "version", "permissions", "authorDid", "origin", "fixed"],
+        "properties": {
+          "id": { "type": "string" },
+          "version": { "type": "integer", "minimum": 1 },
+          "permissions": { "type": "object", "additionalProperties": { "type": "boolean" }, "required": ["view", "use", "derive", "supplement"] },
+          "authorDid": { "type": "string" },
+          "origin": { "$ref": "#/components/schemas/PolicyOrigin" },
+          "fixed": { "type": "boolean" },
+          "fixedAt": { "type": ["string", "null"], "format": "date-time" }
+        }
+      },
+      "RightsView": {
+        "type": "object",
+        "required": ["permissions", "basis"],
+        "properties": {
+          "permissions": { "type": "object", "additionalProperties": { "type": "boolean" } },
+          "basis": { "type": "string", "enum": ["author", "policy"] }
+        }
+      },
+      "AuthorRecord": {
+        "type": "object",
+        "required": ["did", "role", "since", "firstVersion", "origin"],
+        "properties": {
+          "did": { "type": "string" },
+          "role": { "type": "string", "enum": ["author", "coauthor"] },
+          "since": { "type": "string", "format": "date-time" },
+          "firstVersion": { "type": "integer", "minimum": 1 },
+          "origin": { "type": "string", "enum": ["signature", "inherited"] },
+          "from": { "$ref": "#/components/schemas/Address" }
+        }
+      },
+      "SignatureRecord": {
+        "type": "object",
+        "required": ["signerDid", "role", "signedAt", "algorithm", "keyId", "scheme", "payloadHash", "signature", "verified"],
+        "properties": {
+          "signerDid": { "type": "string" },
+          "role": { "type": "string", "enum": ["author", "coauthor", "editor"] },
+          "signedAt": { "type": "string", "format": "date-time" },
+          "algorithm": { "type": "string", "const": "ES256" },
+          "keyId": { "type": "string" },
+          "scheme": { "type": "string", "enum": ["did:cybercore", "session-attested"] },
+          "payloadHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "signature": { "type": "string" },
+          "verified": { "type": "boolean" }
+        }
+      },
+      "ReportSummary": {
+        "type": "object",
+        "required": ["questionCount", "answeredCount", "averageConfidence", "evidenceCount", "statusCounts"],
+        "properties": {
+          "questionCount": { "type": "integer" },
+          "answeredCount": { "type": "integer" },
+          "averageConfidence": { "type": "number", "minimum": 0, "maximum": 1 },
+          "evidenceCount": { "type": "integer" },
+          "statusCounts": { "type": "object", "additionalProperties": { "type": "integer" } }
+        }
+      },
+      "ObjectView": {
+        "type": "object",
+        "required": ["key", "type", "status", "homeDid", "content", "policy", "rights", "authors", "signatures", "createdAt", "updatedAt", "links", "etag"],
+        "properties": {
+          "key": { "$ref": "#/components/schemas/Address" },
+          "type": { "type": "string", "enum": ["research", "question", "material", "template", "run", "report"] },
+          "status": { "type": "string", "const": "signed" },
+          "homeDid": { "type": "string" },
+          "content": { "type": "object" },
+          "policy": { "$ref": "#/components/schemas/PolicyView" },
+          "rights": { "$ref": "#/components/schemas/RightsView" },
+          "authors": { "type": "array", "items": { "$ref": "#/components/schemas/AuthorRecord" } },
+          "editorDid": { "type": ["string", "null"] },
+          "signatures": { "type": "array", "items": { "$ref": "#/components/schemas/SignatureRecord" } },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "previous": { "oneOf": [{ "$ref": "#/components/schemas/Address" }, { "type": "null" }] },
+          "derivedFrom": { "oneOf": [{ "$ref": "#/components/schemas/Address" }, { "type": "null" }] },
+          "links": { "type": "array", "items": { "$ref": "#/components/schemas/Address" } },
+          "etag": { "type": "string" },
+          "summary": { "oneOf": [{ "$ref": "#/components/schemas/ReportSummary" }, { "type": "null" }] }
+        }
+      },
+      "DraftView": {
+        "type": "object",
+        "required": ["id", "type", "status", "creatorDid", "content", "policy", "rights", "createdAt", "updatedAt", "etag"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "type": { "type": "string", "enum": ["research", "question", "material", "template"] },
+          "status": { "type": "string", "const": "draft" },
+          "creatorDid": { "type": "string" },
+          "content": { "type": "object" },
+          "policy": { "$ref": "#/components/schemas/PolicyView" },
+          "rights": { "$ref": "#/components/schemas/RightsView" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "derivedFrom": { "oneOf": [{ "$ref": "#/components/schemas/Address" }, { "type": "null" }] },
+          "etag": { "type": "string" }
+        }
+      },
+      "ObjectPage": {
+        "type": "object",
+        "required": ["items", "nextCursor"],
+        "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/ObjectView" } }, "nextCursor": { "type": ["string", "null"] } }
+      },
+      "EnvironmentItem": {
+        "type": "object",
+        "required": ["counterpartyDid", "object"],
+        "properties": { "counterpartyDid": { "type": "string" }, "object": { "$ref": "#/components/schemas/ObjectView" } }
+      },
+      "EnvironmentPage": {
+        "type": "object",
+        "required": ["items", "nextCursor"],
+        "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/EnvironmentItem" } }, "nextCursor": { "type": ["string", "null"] } }
+      },
+      "PolicySpec": {
+        "type": "object",
+        "properties": { "permissions": { "type": "object", "additionalProperties": { "type": "boolean" } } }
+      },
+      "MaterialInput": {
+        "type": "object",
+        "required": ["kind", "title"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["document", "geojson"] },
+          "title": { "type": "string" },
+          "mediaType": { "type": "string" },
+          "text": { "type": "string" },
+          "geoJson": { "type": "object" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
+          "policy": { "$ref": "#/components/schemas/PolicySpec" }
+        }
+      },
+      "UpdateMaterialInput": {
+        "type": "object",
+        "properties": {
+          "kind": { "type": "string", "enum": ["document", "geojson"] },
+          "title": { "type": "string" },
+          "mediaType": { "type": "string" },
+          "text": { "type": "string" },
+          "geoJson": { "type": "object" },
+          "clearGeoJson": { "type": "boolean" },
+          "sha256": { "type": "string" }
+        }
+      },
+      "StartResearchInput": {
+        "type": "object",
+        "properties": {
+          "mode": { "type": "string", "enum": ["empty", "template", "copy"], "default": "empty" },
+          "title": { "type": "string" },
+          "template": { "$ref": "#/components/schemas/Address" },
+          "sourceResearch": { "$ref": "#/components/schemas/Address" },
+          "policy": { "$ref": "#/components/schemas/PolicySpec" },
+          "questionPolicy": { "$ref": "#/components/schemas/PolicySpec" },
+          "firstQuestionText": { "type": "string" },
+          "additionalFields": { "type": "object", "additionalProperties": true }
+        }
+      },
+      "StartResearchResult": {
+        "type": "object",
+        "required": ["research"],
+        "properties": {
+          "research": { "$ref": "#/components/schemas/ObjectView" },
+          "questionDraft": { "oneOf": [{ "$ref": "#/components/schemas/DraftView" }, { "type": "null" }] },
+          "question": { "oneOf": [{ "$ref": "#/components/schemas/ObjectView" }, { "type": "null" }] }
+        }
+      },
+      "UpdateResearchInput": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string" },
+          "questions": { "type": "array", "items": { "$ref": "#/components/schemas/Address" } },
+          "additionalFields": { "type": "object", "additionalProperties": true },
+          "clearAdditionalFields": { "type": "boolean" }
+        }
+      },
+      "AddQuestionInput": {
+        "type": "object",
+        "required": ["text"],
+        "properties": {
+          "text": { "type": "string" },
+          "materials": { "type": "array", "items": { "$ref": "#/components/schemas/Address" } },
+          "policy": { "$ref": "#/components/schemas/PolicySpec" }
+        }
+      },
+      "QuestionMutationResult": {
+        "type": "object",
+        "required": ["research", "question"],
+        "properties": { "research": { "$ref": "#/components/schemas/ObjectView" }, "question": { "$ref": "#/components/schemas/ObjectView" } }
+      },
+      "LinkQuestionInput": {
+        "type": "object",
+        "required": ["question"],
+        "properties": { "question": { "$ref": "#/components/schemas/Address" } }
+      },
+      "UpdateQuestionInput": {
+        "type": "object",
+        "required": ["text"],
+        "properties": { "text": { "type": "string" } }
+      },
+      "AttachMaterialInput": {
+        "type": "object",
+        "required": ["material"],
+        "properties": { "material": { "$ref": "#/components/schemas/Address" } }
+      },
+      "DeriveQuestionInput": {
+        "type": "object",
+        "properties": { "text": { "type": "string" } }
+      },
+      "CreateTemplateInput": {
+        "type": "object",
+        "properties": { "title": { "type": "string" } }
+      },
+      "GenericObjectInput": {
+        "type": "object",
+        "required": ["type", "content"],
+        "properties": {
+          "type": { "type": "string" },
+          "content": { "type": "object" },
+          "policy": { "$ref": "#/components/schemas/PolicySpec" },
+          "inheritFrom": { "$ref": "#/components/schemas/Address" },
+          "derivedFrom": { "$ref": "#/components/schemas/Address" },
+          "links": { "type": "array", "items": { "$ref": "#/components/schemas/Address" } }
+        }
+      },
+      "DraftInput": {
+        "type": "object",
+        "required": ["type", "content"],
+        "properties": {
+          "type": { "type": "string", "enum": ["research", "question", "material", "template"] },
+          "content": { "type": "object" },
+          "policy": { "$ref": "#/components/schemas/PolicySpec" },
+          "inheritFrom": { "$ref": "#/components/schemas/Address" },
+          "derivedFrom": { "$ref": "#/components/schemas/Address" }
+        }
+      },
+      "UpdateDraftInput": {
+        "type": "object",
+        "properties": { "content": { "type": "object" }, "policy": { "$ref": "#/components/schemas/PolicySpec" } }
+      },
+      "RunOutcome": {
+        "type": "object",
+        "required": ["run"],
+        "properties": { "run": { "$ref": "#/components/schemas/ObjectView" }, "report": { "oneOf": [{ "$ref": "#/components/schemas/ObjectView" }, { "type": "null" }] } }
+      },
+      "RunHistoryItem": {
+        "type": "object",
+        "required": ["run", "state", "startedAt", "research", "executorDid"],
+        "properties": {
+          "run": { "$ref": "#/components/schemas/Address" },
+          "state": { "type": "string", "enum": ["queued", "running", "succeeded", "failed"] },
+          "startedAt": { "type": "string", "format": "date-time" },
+          "completedAt": { "type": ["string", "null"], "format": "date-time" },
+          "research": { "$ref": "#/components/schemas/Address" },
+          "executorDid": { "type": "string" },
+          "report": { "oneOf": [{ "$ref": "#/components/schemas/Address" }, { "type": "null" }] },
+          "failure": { "type": ["string", "null"] }
+        }
+      },
+      "RunHistoryPage": {
+        "type": "object",
+        "required": ["items", "nextCursor"],
+        "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/RunHistoryItem" } }, "nextCursor": { "type": ["string", "null"] } }
+      },
+      "DivergenceChange": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": { "code": { "type": "string" }, "message": { "type": "string" }, "question": { "$ref": "#/components/schemas/Address" } }
+      },
+      "DivergenceView": {
+        "type": "object",
+        "required": ["hasRuns", "currentResearch", "diverged", "changes"],
+        "properties": {
+          "hasRuns": { "type": "boolean" },
+          "currentResearch": { "$ref": "#/components/schemas/Address" },
+          "lastRun": { "oneOf": [{ "$ref": "#/components/schemas/RunHistoryItem" }, { "type": "null" }] },
+          "diverged": { "type": "boolean" },
+          "changes": { "type": "array", "items": { "$ref": "#/components/schemas/DivergenceChange" } }
+        }
+      },
+      "ReportResponse": {
+        "type": "object",
+        "required": ["report", "summary"],
+        "properties": { "report": { "$ref": "#/components/schemas/ObjectView" }, "summary": { "$ref": "#/components/schemas/ReportSummary" } }
+      },
+      "CounterpartyInput": {
+        "type": "object",
+        "required": ["did"],
+        "properties": { "did": { "type": "string" } }
+      },
+      "CounterpartyView": {
+        "type": "object",
+        "required": ["did", "status", "createdAt", "updatedAt"],
+        "properties": {
+          "did": { "type": "string" },
+          "status": { "type": "string", "enum": ["active", "revoked"] },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "CounterpartyPage": {
+        "type": "object",
+        "required": ["items", "nextCursor"],
+        "properties": { "items": { "type": "array", "items": { "$ref": "#/components/schemas/CounterpartyView" } }, "nextCursor": { "type": ["string", "null"] } }
+      },
+      "DefaultPolicyInput": {
+        "type": "object",
+        "required": ["permissions"],
+        "properties": { "permissions": { "type": "object", "additionalProperties": { "type": "boolean" }, "required": ["view", "use", "derive", "supplement"] } }
+      },
+      "DefaultPolicyView": {
+        "type": "object",
+        "required": ["permissions", "version", "updatedAt", "etag"],
+        "properties": {
+          "permissions": { "type": "object", "additionalProperties": { "type": "boolean" } },
+          "version": { "type": "integer", "minimum": 0 },
+          "updatedAt": { "type": "string", "format": "date-time" },
+          "etag": { "type": "string" }
+        }
+      },
+      "SeedResult": {
+        "type": "object",
+        "required": ["alreadyPresent", "agents", "objects", "runs", "reports"],
+        "properties": {
+          "alreadyPresent": { "type": "boolean" },
+          "agents": { "type": "array", "items": { "type": "string" } },
+          "objects": { "type": "integer" },
+          "runs": { "type": "integer" },
+          "reports": { "type": "integer" }
+        }
+      }
+    }
+  }
+}

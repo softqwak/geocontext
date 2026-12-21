@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:geocontext:service-foundations:run-content:1",
+  "title": "Содержимое снимка запуска GeoContext (API v2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["research", "researchTitle", "researchAuthors", "researchPolicy", "questions", "executorDid", "state", "startedAt"],
+  "properties": {
+    "research": { "$ref": "#/$defs/Address" },
+    "researchTitle": { "type": "string" },
+    "researchAuthors": { "type": "array", "items": { "$ref": "#/$defs/AuthorRecord" } },
+    "researchPolicy": { "$ref": "#/$defs/PolicyDocument" },
+    "questions": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/QuestionSnapshot" } },
+    "executorDid": { "type": "string", "minLength": 1 },
+    "state": { "type": "string", "enum": ["queued", "running", "succeeded", "failed"] },
+    "startedAt": { "type": "string", "format": "date-time" },
+    "completedAt": { "type": ["string", "null"], "format": "date-time" },
+    "failure": { "type": ["string", "null"] },
+    "report": { "oneOf": [{ "$ref": "#/$defs/Address" }, { "type": "null" }] }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "state": { "const": "succeeded" } }, "required": ["state"] },
+      "then": {
+        "required": ["report"],
+        "properties": { "report": { "$ref": "#/$defs/Address" }, "failure": { "type": "null" } }
+      }
+    },
+    {
+      "if": { "properties": { "state": { "const": "failed" } }, "required": ["state"] },
+      "then": {
+        "required": ["failure"],
+        "properties": { "failure": { "type": "string", "minLength": 1 }, "report": { "type": "null" } }
+      }
+    }
+  ],
+  "$defs": {
+    "Address": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
+      }
+    },
+    "PolicyOrigin": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["author_default", "author_explicit", "inherited", "derived"] },
+        "from": { "oneOf": [{ "$ref": "#/$defs/Address" }, { "type": "null" }] }
+      }
+    },
+    "PolicyDocument": {
+      "type": "object",
+      "required": ["id", "version", "permissions", "authorDid", "origin", "fixed"],
+      "properties": {
+        "id": { "type": "string" },
+        "version": { "type": "integer", "minimum": 1 },
+        "permissions": { "type": "object", "additionalProperties": { "type": "boolean" } },
+        "authorDid": { "type": "string" },
+        "origin": { "$ref": "#/$defs/PolicyOrigin" },
+        "fixed": { "type": "boolean" },
+        "fixedAt": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "AuthorRecord": {
+      "type": "object",
+      "required": ["did", "role", "since", "firstVersion", "origin"],
+      "properties": {
+        "did": { "type": "string" },
+        "role": { "type": "string", "enum": ["author", "coauthor"] },
+        "since": { "type": "string", "format": "date-time" },
+        "firstVersion": { "type": "integer", "minimum": 1 },
+        "origin": { "type": "string", "enum": ["signature", "inherited"] },
+        "from": { "oneOf": [{ "$ref": "#/$defs/Address" }, { "type": "null" }] }
+      }
+    },
+    "MaterialSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["material", "title", "kind", "authors", "policy", "payloadHash"],
+      "properties": {
+        "material": { "$ref": "#/$defs/Address" },
+        "title": { "type": "string" },
+        "kind": { "type": "string", "enum": ["document", "geojson"] },
+        "authors": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/AuthorRecord" } },
+        "policy": { "$ref": "#/$defs/PolicyDocument" },
+        "payloadHash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "QuestionSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["question", "position", "text", "authors", "policy", "materials"],
+      "properties": {
+        "question": { "$ref": "#/$defs/Address" },
+        "position": { "type": "integer", "minimum": 0 },
+        "text": { "type": "string", "minLength": 1 },
+        "authors": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/AuthorRecord" } },
+        "policy": { "$ref": "#/$defs/PolicyDocument" },
+        "materials": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/MaterialSnapshot" } }
+      }
+    }
+  }
+}

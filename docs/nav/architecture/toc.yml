@@ -12,3 +12,5 @@
   href: ../../../docs/adr/0003-research.md
 - name: Двунаправленные связи объектов
   href: ../../../docs/adr/0004-links.md
+- name: Сервисная основа и API v2
+  href: ../../../docs/adr/0017-service-foundations.md
