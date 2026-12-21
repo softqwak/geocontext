@@ -12,3 +12,5 @@
   href: ../../../docs/adr/0012-version-pickers.md
 - name: Самостоятельный кабинет и контракт API
   href: ../../../docs/adr/0015-frontend-contract.md
+- name: Вынос интерфейса и сервер с API
+  href: ../../../docs/adr/0016-api-only-server.md
