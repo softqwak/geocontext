@@ -27,8 +27,8 @@ internal static class PublicPage
         <meta property="og:description" content="Связываем геометрию места с документами, нормами и выводами — чтобы решение можно было проверить.">
         <meta property="og:url" content="https://geocontext.ru/">
         <style>
-        :root {
-          color-scheme: light dark;
+        :root, :root:has(#theme-light:checked) {
+          color-scheme: light;
           --bg: #f4f7f4;
           --surface: #eaf1ec;
           --card: #ffffff;
@@ -64,6 +64,7 @@ internal static class PublicPage
         }
         @media (prefers-color-scheme: dark) {
           :root {
+            color-scheme: dark;
             --bg: #06120f;
             --surface: #0a1a15;
             --card: #0d1f19;
@@ -87,6 +88,31 @@ internal static class PublicPage
             --shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 34px 70px -34px rgba(0, 0, 0, .75);
           }
         }
+        :root:has(#theme-dark:checked) {
+          color-scheme: dark;
+          --bg: #06120f;
+          --surface: #0a1a15;
+          --card: #0d1f19;
+          --card-2: #10261f;
+          --ink: #eef7f2;
+          --ink-soft: #c4d8cf;
+          --muted: #90aaa0;
+          --line: rgba(226, 245, 235, .1);
+          --line-strong: rgba(226, 245, 235, .2);
+          --brand: #67e0b2;
+          --brand-2: #9bf07a;
+          --brand-soft: rgba(103, 224, 178, .12);
+          --accent-soft: rgba(200, 242, 63, .12);
+          --amber: #f2bd67;
+          --amber-soft: rgba(242, 189, 103, .12);
+          --coral: #ff9c7d;
+          --coral-soft: rgba(255, 156, 125, .12);
+          --focus: #c8f23f;
+          --grad-text: linear-gradient(118deg, #8ff0c8 0%, #c8f23f 100%);
+          --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 28px -18px rgba(0, 0, 0, .7);
+          --shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 34px 70px -34px rgba(0, 0, 0, .75);
+        }
+        .theme-radio { position: absolute; width: 1px; height: 1px; margin: -1px; opacity: 0; pointer-events: none; }
         *, *::before, *::after { box-sizing: border-box; }
         html { scroll-behavior: smooth; scroll-padding-top: 100px; -webkit-text-size-adjust: 100%; }
         body {
@@ -136,6 +162,27 @@ internal static class PublicPage
         }
         .nav a:hover { color: var(--hero-ink); background: rgba(255, 255, 255, .08); }
         .header-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+        .theme-switch {
+          display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px;
+          background: rgba(255, 255, 255, .06); border: 1px solid rgba(235, 250, 242, .12);
+        }
+        .theme-switch label {
+          display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+          color: var(--hero-muted); cursor: pointer;
+          transition: color .2s ease, background .2s ease, transform .2s ease;
+        }
+        .theme-switch label:hover { color: var(--hero-ink); background: rgba(255, 255, 255, .1); }
+        .theme-switch label svg { width: 15px; height: 15px; }
+        :root:has(#theme-auto:checked) label[for="theme-auto"],
+        :root:has(#theme-light:checked) label[for="theme-light"],
+        :root:has(#theme-dark:checked) label[for="theme-dark"] {
+          background: var(--accent); color: #092117; box-shadow: 0 4px 12px -4px rgba(200, 242, 63, .6);
+        }
+        :root:has(#theme-auto:focus-visible) label[for="theme-auto"],
+        :root:has(#theme-light:focus-visible) label[for="theme-light"],
+        :root:has(#theme-dark:focus-visible) label[for="theme-dark"] {
+          outline: 2px solid var(--accent); outline-offset: 2px;
+        }
         .header-github {
           display: inline-flex; align-items: center; gap: 7px; padding: 9px 12px; border-radius: 999px;
           color: var(--hero-muted); font-size: 13.5px; font-weight: 550; text-decoration: none;
@@ -143,11 +190,17 @@ internal static class PublicPage
         }
         .header-github:hover { color: var(--hero-ink); background: rgba(255, 255, 255, .08); }
         .btn {
-          display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+          position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 9px;
           min-height: 52px; padding: 0 24px; border-radius: 999px;
           font-size: 15px; font-weight: 650; line-height: 1.2; letter-spacing: -.005em;
           text-align: center; text-decoration: none; white-space: nowrap;
           transition: transform .2s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease, color .2s ease;
+        }
+        .btn-primary { overflow: hidden; isolation: isolate; }
+        .btn-primary::after {
+          content: ""; position: absolute; inset: -40% auto -40% -70%; z-index: -1; width: 46%;
+          background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .55), transparent);
+          transform: skewX(-18deg); animation: sheen 5.5s ease-in-out infinite;
         }
         .btn svg { width: 17px; height: 17px; transition: transform .2s ease; }
         .btn-primary {
@@ -160,7 +213,21 @@ internal static class PublicPage
         .btn-ghost { color: var(--hero-ink); border: 1px solid rgba(235, 250, 242, .22); background: rgba(255, 255, 255, .06); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
         .btn-ghost:hover { background: rgba(255, 255, 255, .12); border-color: rgba(235, 250, 242, .4); transform: translateY(-2px); }
         .btn-ghost:hover .down { transform: translateY(2px); }
+        .btn-quick { color: #ebfbd6; border: 1px solid rgba(200, 242, 63, .45); background: rgba(200, 242, 63, .09); }
+        .btn-quick:hover { background: rgba(200, 242, 63, .17); border-color: rgba(200, 242, 63, .8); transform: translateY(-2px); box-shadow: 0 14px 28px -18px rgba(200, 242, 63, .7); }
+        .btn-quick:hover .dl { transform: translateY(2px); }
         .btn-sm { min-height: 44px; padding: 0 19px; font-size: 13.5px; }
+        .btn-sm .short { display: none; }
+        .scroll-progress {
+          position: fixed; inset: 0 0 auto 0; z-index: 90; height: 3px; pointer-events: none;
+          background: linear-gradient(90deg, #0a7a5c 0%, #c8f23f 55%, #7ef0c0 100%);
+          transform-origin: 0 50%; transform: scaleX(0);
+        }
+        @supports (animation-timeline: scroll()) {
+          @media (prefers-reduced-motion: no-preference) {
+            .scroll-progress { animation: progress linear both; animation-timeline: scroll(root); }
+          }
+        }
 
         /* Hero */
         .hero {
@@ -186,6 +253,11 @@ internal static class PublicPage
         .orb-1 { width: 500px; height: 500px; right: -90px; top: -150px; background: radial-gradient(circle, rgba(200, 242, 63, .55), transparent 65%); animation: drift 16s ease-in-out infinite alternate; }
         .orb-2 { width: 560px; height: 560px; left: -170px; bottom: -240px; background: radial-gradient(circle, rgba(40, 190, 144, .55), transparent 65%); animation: drift 20s ease-in-out infinite alternate-reverse; }
         .hero-contours { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; opacity: .8; }
+        .hero-contours > g:first-child path { stroke-dasharray: 26 18; animation: contourMove 30s linear infinite; }
+        .hero-contours > g:first-child path:nth-child(2n) { animation-duration: 42s; animation-direction: reverse; }
+        .hero-contours > g:nth-child(2) ellipse { transform-box: fill-box; transform-origin: center; animation: ripple 9s ease-in-out infinite; }
+        .hero-contours > g:nth-child(2) ellipse:nth-child(2) { animation-delay: 1.2s; }
+        .hero-contours > g:nth-child(2) ellipse:nth-child(3) { animation-delay: 2.4s; }
         .hero-grid { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, .96fr); gap: 62px; align-items: center; }
         .hero-pill {
           display: inline-flex; align-items: center; gap: 10px; padding: 8px 15px 8px 11px;
@@ -196,9 +268,11 @@ internal static class PublicPage
         .hero h1 { margin-top: 26px; font-size: clamp(2.9rem, 5.5vw, 5.2rem); font-weight: 800; line-height: .98; letter-spacing: -.048em; color: #f6fbf8; }
         .hero h1 em {
           font-style: normal; color: #c8f23f;
-          background: linear-gradient(100deg, #d9ff7a 0%, #86f2c2 100%);
+          background: linear-gradient(100deg, #d9ff7a 0%, #86f2c2 40%, #d9ff7a 80%);
+          background-size: 220% 100%;
           -webkit-background-clip: text; background-clip: text;
           -webkit-text-fill-color: transparent;
+          animation: shimmerText 7s ease-in-out infinite alternate;
         }
         .hero-lead { margin-top: 25px; max-width: 540px; color: var(--hero-muted); font-size: clamp(1.02rem, 1.3vw, 1.17rem); line-height: 1.66; }
         .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
@@ -222,10 +296,34 @@ internal static class PublicPage
         .map-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(235, 250, 242, .22); }
         .map-dots i:first-child { background: #c8f23f; }
         .map-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .06); border: 1px solid rgba(235, 250, 242, .1); font-size: 11px; font-weight: 600; color: #9fbab0; }
-        .map-tabs span { padding: 5px 10px; border-radius: 999px; white-space: nowrap; }
-        .map-tabs .on { background: rgba(200, 242, 63, .17); color: #ddff8a; }
+        .map-tabs label { padding: 5px 11px; border-radius: 999px; white-space: nowrap; cursor: pointer; transition: background .25s ease, color .25s ease; }
+        .map-tabs label:hover { color: #e8f5ee; background: rgba(255, 255, 255, .07); }
+        .tab-radio { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+        #demo-map:checked ~ .map-top label[for="demo-map"],
+        #demo-docs:checked ~ .map-top label[for="demo-docs"],
+        #demo-report:checked ~ .map-top label[for="demo-report"] { background: rgba(200, 242, 63, .18); color: #ddff8a; }
+        #demo-map:focus-visible ~ .map-top label[for="demo-map"],
+        #demo-docs:focus-visible ~ .map-top label[for="demo-docs"],
+        #demo-report:focus-visible ~ .map-top label[for="demo-report"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .map-body { display: grid; }
+        .demo-panel {
+          grid-area: 1 / 1; min-width: 0; position: relative;
+          opacity: 0; visibility: hidden; transform: translateY(12px) scale(.985);
+          transition: opacity .4s ease, transform .5s cubic-bezier(.2, .7, .2, 1), visibility .4s;
+        }
+        #demo-map:checked ~ .map-body .panel-map,
+        #demo-docs:checked ~ .map-body .panel-docs,
+        #demo-report:checked ~ .map-body .panel-report { opacity: 1; visibility: visible; transform: none; }
         .map-canvas { position: relative; aspect-ratio: 640 / 508; overflow: hidden; border-radius: 18px; border: 1px solid rgba(255, 255, 255, .08); background: #08241e; }
         .map-canvas > svg { display: block; width: 100%; height: 100%; }
+        .map-canvas::after {
+          content: ""; position: absolute; inset: 0; pointer-events: none;
+          background: linear-gradient(105deg, transparent 42%, rgba(200, 242, 63, .12) 50%, transparent 58%);
+          transform: translateX(-100%); animation: scan 7s ease-in-out infinite;
+        }
+        .zone-flow { stroke-dasharray: 7 6; animation: dashMove 1.6s linear infinite; }
+        .map-ping-2 { transform-origin: 348px 236px; animation: ping 3.2s ease-out infinite; animation-delay: 1.1s; }
+        .map-ping-3 { transform-origin: 348px 236px; animation: ping 3.2s ease-out infinite; animation-delay: 2.2s; }
         .map-label {
           position: absolute; display: inline-flex; align-items: center; gap: 7px;
           padding: 6px 11px; border-radius: 999px; white-space: nowrap;
@@ -259,6 +357,47 @@ internal static class PublicPage
         .float-card p { margin: 10px 0 9px; font: 600 16.5px/1.36 var(--sans); letter-spacing: -.022em; }
         .float-card small { display: block; color: #5b6d65; font-size: 11.5px; line-height: 1.45; }
         .float-card small b { color: #0a6149; font-weight: 650; }
+        .float-card { animation: floaty 6.5s ease-in-out infinite; }
+
+        /* Demo panels: documents and report */
+        .doc-panel, .rp-panel {
+          display: flex; flex-direction: column; gap: 10px; padding: 15px; min-height: 100%;
+          border-radius: 18px; border: 1px solid rgba(255, 255, 255, .08); color: #e7f3ed;
+          background:
+            radial-gradient(420px 200px at 100% 0%, rgba(200, 242, 63, .1), transparent 70%),
+            #08241e;
+        }
+        .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: #9fbab0; font-size: 11.5px; padding: 1px 2px 2px; }
+        .panel-head strong { color: #f0f6f2; font-weight: 600; }
+        .mini-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; background: rgba(200, 242, 63, .15); color: #ddff8a; font-size: 9.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
+        .mini-chip.muted { background: rgba(255, 255, 255, .06); color: #b8d0c5; }
+        .doc-list { display: grid; gap: 8px; }
+        .doc-row {
+          display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 11px; align-items: center;
+          padding: 9px 12px; border-radius: 13px; background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .07);
+          transition: background .25s ease, border-color .25s ease, transform .25s ease;
+        }
+        .doc-row:hover { background: rgba(255, 255, 255, .08); transform: translateX(3px); }
+        .doc-row.hit { border-color: rgba(200, 242, 63, .36); background: linear-gradient(120deg, rgba(200, 242, 63, .14), rgba(255, 255, 255, .035)); }
+        .doc-ext { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: rgba(255, 255, 255, .07); color: #cfe4da; font: 700 8.5px/1 var(--mono); letter-spacing: .04em; }
+        .doc-row.hit .doc-ext { background: var(--accent); color: #092117; }
+        .doc-row div b { display: block; color: #f0f6f2; font-size: 12.5px; font-weight: 600; line-height: 1.3; }
+        .doc-row div span { display: block; margin-top: 2px; color: #93ada2; font-size: 11px; line-height: 1.35; }
+        .doc-ver { justify-self: end; color: #a9c3b7; font: 600 10px/1 var(--mono); white-space: nowrap; }
+        .panel-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding: 2px 2px 0; color: #8fa99e; font-size: 10.5px; }
+        .panel-foot b { color: var(--accent); font-weight: 600; }
+        .doc-quote { padding: 10px 12px; border-radius: 13px; background: rgba(200, 242, 63, .07); border: 1px dashed rgba(200, 242, 63, .3); color: #cfe0d7; font-size: 11.5px; line-height: 1.5; }
+        .doc-quote b { display: block; margin-bottom: 4px; color: var(--accent); font: 700 9.5px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; }
+        .doc-quote mark { background: rgba(200, 242, 63, .22); color: #f2ffd0; border-radius: 4px; padding: 0 3px; }
+        .rp-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+        .rp-fact { padding: 9px 10px; border-radius: 12px; background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .07); color: #e4f1ea; font-size: 11.5px; font-weight: 600; line-height: 1.25; }
+        .rp-fact small { display: block; margin-bottom: 4px; color: #8fa99e; font: 600 8.5px/1.2 var(--sans); letter-spacing: .1em; text-transform: uppercase; }
+        .rp-q { color: #f2f8f4; font-size: clamp(13.5px, 1.45vw, 16px); font-weight: 650; line-height: 1.3; letter-spacing: -.015em; }
+        .rp-answer { padding: 11px 13px; border-radius: 13px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .08); color: #cfe0d7; font-size: 12px; line-height: 1.5; }
+        .rp-answer em { display: block; margin-bottom: 4px; color: var(--accent); font: 700 9.5px/1 var(--sans); font-style: normal; letter-spacing: .12em; text-transform: uppercase; }
+        .rp-cites { display: flex; flex-wrap: wrap; gap: 6px; }
+        .rp-cite { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px 5px 6px; border-radius: 999px; background: rgba(255, 255, 255, .055); border: 1px solid rgba(255, 255, 255, .08); color: #cfe0d7; font-size: 10.5px; font-weight: 600; white-space: nowrap; }
+        .rp-cite b { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; background: rgba(200, 242, 63, .16); color: var(--accent); font: 700 9px/1 var(--mono); }
 
         /* Trust bar */
         .trust-wrap { position: relative; z-index: 5; margin-top: -60px; }
@@ -267,13 +406,18 @@ internal static class PublicPage
           border-radius: 28px; background: var(--card); color: var(--ink);
           border: 1px solid var(--line); box-shadow: var(--shadow);
         }
-        .trust-item { display: flex; align-items: center; gap: 13px; padding: 16px 18px; border-left: 1px solid var(--line); min-width: 0; }
+        .trust-item { display: flex; align-items: center; gap: 14px; padding: 15px 18px; border-left: 1px solid var(--line); min-width: 0; border-radius: 20px; transition: background .25s ease; }
+        .trust-item:hover { background: var(--surface); }
         .trust-item:first-child { border-left: 0; }
         .trust-icon {
-          display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; flex: none;
-          background: linear-gradient(135deg, var(--brand-soft), var(--accent-soft)); color: var(--brand);
+          display: grid; place-items: center; width: 46px; height: 46px; border-radius: 15px; flex: none;
+          background: linear-gradient(145deg, #03241c 0%, #074b3a 58%, #0a634d 100%);
+          color: #c8f23f;
+          box-shadow: 0 10px 20px -12px rgba(4, 48, 37, .85), inset 0 1px 0 rgba(255, 255, 255, .16);
+          transition: transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s ease;
         }
-        .trust-icon svg { width: 20px; height: 20px; }
+        .trust-icon svg { width: 24px; height: 24px; stroke-width: 2.3; }
+        .trust-item:hover .trust-icon { transform: translateY(-3px) rotate(-5deg) scale(1.05); box-shadow: 0 16px 26px -12px rgba(8, 102, 78, .8), inset 0 1px 0 rgba(255, 255, 255, .32); }
         .trust-item b { display: block; font-size: 14px; font-weight: 700; line-height: 1.28; }
         .trust-item span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.38; }
 
@@ -312,12 +456,18 @@ internal static class PublicPage
           border: 1px solid var(--line); overflow: hidden;
           transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
         }
-        .layer::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: linear-gradient(90deg, var(--layer-color, var(--brand)), transparent 85%); }
-        .layer:hover { transform: translateY(-5px); box-shadow: var(--shadow); border-color: var(--line-strong); }
+        .layer:hover { transform: translateY(-6px); box-shadow: var(--shadow); border-color: var(--line-strong); }
         .layer-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 28px; }
-        .layer-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 15px; color: var(--layer-color, var(--brand)); background: var(--layer-bg, var(--brand-soft)); }
-        .layer-icon svg { width: 22px; height: 22px; }
-        .layer-num { padding: 6px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); font: 600 11px/1 var(--mono); letter-spacing: .06em; }
+        .layer-icon {
+          display: grid; place-items: center; width: 48px; height: 48px; border-radius: 15px;
+          color: var(--layer-color, var(--brand)); background: var(--layer-bg, var(--brand-soft));
+          border: 1px solid color-mix(in srgb, var(--layer-color, var(--brand)) 22%, transparent);
+          transition: transform .35s cubic-bezier(.2, .8, .2, 1), background .25s ease;
+        }
+        .layer-icon svg { width: 24px; height: 24px; stroke-width: 2; }
+        .layer:hover .layer-icon { transform: translateY(-2px) rotate(-6deg) scale(1.06); }
+        .layer-num { padding: 6px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); font: 600 11px/1 var(--mono); letter-spacing: .06em; transition: color .25s ease, border-color .25s ease; }
+        .layer:hover .layer-num { color: var(--layer-color, var(--brand)); border-color: color-mix(in srgb, var(--layer-color, var(--brand)) 35%, transparent); }
         .layer h3 { font-size: 27px; margin-bottom: 10px; }
         .layer p { color: var(--muted); font-size: 14.5px; line-height: 1.64; }
         .layer-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: auto; padding-top: 22px; }
@@ -338,8 +488,13 @@ internal static class PublicPage
           font: 700 12.5px/1 var(--mono); letter-spacing: .04em;
           box-shadow: 0 12px 24px -12px rgba(10, 122, 92, .7);
         }
-        .steps h3 { margin: 6px 0 7px; font-size: 23px; letter-spacing: -.026em; }
+        .steps h3 { margin: 6px 0 7px; font-size: 23px; letter-spacing: -.026em; transition: color .2s ease; }
         .steps p { max-width: 475px; color: var(--muted); font-size: 14.5px; line-height: 1.64; }
+        .steps li:hover h3 { color: var(--brand); }
+        .step-num::after { content: ""; position: absolute; inset: -4px; border-radius: 19px; border: 1.5px solid var(--brand); opacity: 0; animation: stepRing 3.8s ease-out infinite; }
+        .steps li:nth-child(2) .step-num::after { animation-delay: .5s; }
+        .steps li:nth-child(3) .step-num::after { animation-delay: 1s; }
+        .steps li:nth-child(4) .step-num::after { animation-delay: 1.5s; }
         .report-wrap { position: relative; z-index: 0; }
         .report-card {
           position: relative; padding: 26px; border-radius: 26px; background: var(--card);
@@ -377,19 +532,19 @@ internal static class PublicPage
           border: 1px solid var(--line); overflow: hidden;
           transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
         }
-        .feature::before {
-          content: ""; position: absolute; width: 260px; height: 260px; right: -110px; top: -130px; border-radius: 50%;
-          background: radial-gradient(circle, var(--brand-soft), transparent 68%); opacity: 0; transition: opacity .3s ease; pointer-events: none;
-        }
-        .feature:hover { transform: translateY(-5px); box-shadow: var(--shadow); border-color: var(--line-strong); }
-        .feature:hover::before { opacity: 1; }
+        .feature:hover { transform: translateY(-6px); box-shadow: var(--shadow); border-color: var(--line-strong); }
         .span-7 { grid-column: span 7; }
         .span-5 { grid-column: span 5; }
         .span-6 { grid-column: span 6; }
-        .feature-icon { position: relative; display: grid; place-items: center; width: 46px; height: 46px; margin-bottom: 22px; border-radius: 15px; background: var(--brand-soft); color: var(--brand); }
-        .feature-icon svg { width: 22px; height: 22px; }
-        .feature-icon.amber { background: var(--amber-soft); color: var(--amber); }
-        .feature-icon.coral { background: var(--coral-soft); color: var(--coral); }
+        .feature-icon {
+          position: relative; display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 22px; border-radius: 15px;
+          background: var(--brand-soft); color: var(--brand); border: 1px solid color-mix(in srgb, var(--brand) 22%, transparent);
+          transition: transform .35s cubic-bezier(.2, .8, .2, 1), background .25s ease;
+        }
+        .feature-icon svg { width: 24px; height: 24px; stroke-width: 2; }
+        .feature-icon.amber { background: var(--amber-soft); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 24%, transparent); }
+        .feature-icon.coral { background: var(--coral-soft); color: var(--coral); border-color: color-mix(in srgb, var(--coral) 24%, transparent); }
+        .feature:hover .feature-icon { transform: translateY(-2px) rotate(-6deg) scale(1.06); }
         .feature h3 { position: relative; margin-bottom: 9px; font-size: 25px; letter-spacing: -.028em; }
         .feature p { position: relative; color: var(--muted); font-size: 14.5px; line-height: 1.64; }
         .tags { position: relative; display: flex; flex-wrap: wrap; gap: 7px; margin-top: auto; padding-top: 22px; }
@@ -403,9 +558,13 @@ internal static class PublicPage
         .rag-query { display: flex; align-items: center; gap: 8px; color: #e6f3ec; font-size: 12.5px; font-weight: 550; }
         .rag-query svg { width: 15px; height: 15px; color: var(--accent); }
         .rag-bars { display: grid; gap: 6px; margin: 12px 0 11px; }
-        .rag-bars i { display: block; height: 5px; border-radius: 99px; background: linear-gradient(90deg, rgba(134, 242, 194, .75) 0 64%, rgba(255, 255, 255, .08) 64%); }
-        .rag-bars i:nth-child(2) { background: linear-gradient(90deg, rgba(200, 242, 63, .8) 0 86%, rgba(255, 255, 255, .08) 86%); }
-        .rag-bars i:nth-child(3) { background: linear-gradient(90deg, rgba(134, 242, 194, .5) 0 48%, rgba(255, 255, 255, .08) 48%); }
+        .rag-bars i { display: block; height: 5px; border-radius: 99px; background: linear-gradient(90deg, rgba(134, 242, 194, .75) 0 64%, rgba(255, 255, 255, .08) 64%); animation: ragBar 3.4s cubic-bezier(.4, 0, .2, 1) infinite; }
+        .rag-bars i:nth-child(2) { background: linear-gradient(90deg, rgba(200, 242, 63, .8) 0 86%, rgba(255, 255, 255, .08) 86%); animation-delay: .22s; }
+        .rag-bars i:nth-child(3) { background: linear-gradient(90deg, rgba(134, 242, 194, .5) 0 48%, rgba(255, 255, 255, .08) 48%); animation-delay: .44s; }
+        .flow span { animation: flowStep 3.2s ease-in-out infinite; }
+        .flow span:nth-of-type(2) { animation-delay: .35s; }
+        .flow span:nth-of-type(3) { animation-delay: .7s; }
+        .flow span:nth-of-type(4) { animation-delay: 1.05s; }
         .rag-cite { display: flex; align-items: center; gap: 7px; color: #9db9ad; font-size: 11.5px; }
         .rag-cite b { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 6px; background: rgba(200, 242, 63, .16); color: var(--accent); font: 650 10px/1 var(--mono); }
 
@@ -448,6 +607,10 @@ internal static class PublicPage
         .status-col li { position: relative; padding-left: 22px; color: var(--ink-soft); font-size: 14.5px; line-height: 1.55; }
         .status-col li::before { content: ""; position: absolute; left: 2px; top: .58em; width: 6px; height: 6px; border-radius: 50%; background: var(--dot, var(--brand)); }
         .status-later li::before { background: transparent; border: 1.5px solid #7d9188; }
+        .status-now .status-dot, .status-next .status-dot { animation: pulse 2.8s ease-in-out infinite; }
+        .status-next .status-dot { animation-delay: .6s; }
+        .status-col { transition: transform .25s ease, box-shadow .25s ease; }
+        .status-col:hover { transform: translateY(-4px); box-shadow: var(--shadow-sm); }
         .status-note { margin-top: 22px; color: var(--muted); font-size: 13px; }
 
         /* FAQ */
@@ -461,11 +624,18 @@ internal static class PublicPage
         .faq-list { display: grid; gap: 11px; }
         .faq-list details { border-radius: 20px; background: var(--card); border: 1px solid var(--line); transition: border-color .2s ease, box-shadow .2s ease; }
         .faq-list details[open] { border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
-        .faq-list summary { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 19px 21px; cursor: pointer; list-style: none; font-size: 15.5px; font-weight: 650; line-height: 1.4; }
+        .faq-list summary { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 19px 21px; cursor: pointer; list-style: none; font-size: 15.5px; font-weight: 650; line-height: 1.4; border-radius: 20px; transition: color .2s ease; }
+        .faq-list summary:hover { color: var(--brand); }
         .faq-list summary::-webkit-details-marker { display: none; }
-        .faq-list summary::after { content: "+"; display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; border: 1px solid var(--line-strong); color: var(--brand); font: 400 19px/1 var(--sans); transition: background .2s, transform .2s; }
+        .faq-list summary::after { content: "+"; display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; border: 1px solid var(--line-strong); color: var(--brand); font: 400 19px/1 var(--sans); transition: background .25s, transform .3s ease, color .25s; }
+        .faq-list summary:hover::after { background: var(--brand-soft); transform: scale(1.08); }
         .faq-list details[open] summary::after { content: "−"; background: var(--brand-soft); transform: rotate(180deg); }
         .faq-body { padding: 0 21px 21px; max-width: 660px; color: var(--muted); font-size: 14.5px; line-height: 1.68; }
+        @supports selector(::details-content) {
+          .faq-list { interpolate-size: allow-keywords; }
+          .faq-list details::details-content { block-size: 0; overflow: clip; opacity: 0; transition: block-size .4s cubic-bezier(.2, .7, .2, 1), opacity .3s ease, content-visibility .4s allow-discrete; }
+          .faq-list details[open]::details-content { block-size: auto; opacity: 1; }
+        }
 
         /* CTA */
         .cta { padding: 20px 0 108px; }
@@ -510,13 +680,33 @@ internal static class PublicPage
 
         /* Motion: only CSS, progressive reveal on scroll where supported */
         @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(.82); } }
-        @keyframes ping { 0% { transform: scale(.6); opacity: .55; } 80%, 100% { transform: scale(1.65); opacity: 0; } }
+        @keyframes ping { 0% { transform: scale(.55); opacity: .65; } 80%, 100% { transform: scale(1.9); opacity: 0; } }
         @keyframes drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(-42px, 28px, 0) scale(1.08); } }
-        @keyframes rise { from { opacity: 0; transform: translateY(26px) scale(.985); } to { opacity: 1; transform: none; } }
+        @keyframes rise { from { opacity: 0; transform: translateY(28px) scale(.98); } to { opacity: 1; transform: none; } }
+        @keyframes progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+        @keyframes sheen { 0%, 55% { left: -70%; } 85%, 100% { left: 130%; } }
+        @keyframes shimmerText { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+        @keyframes contourMove { to { stroke-dashoffset: -440; } }
+        @keyframes ripple { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.12); opacity: .45; } }
+        @keyframes scan { 0%, 12% { transform: translateX(-100%); } 55%, 100% { transform: translateX(100%); } }
+        @keyframes dashMove { to { stroke-dashoffset: -26; } }
+        @keyframes floaty { 0%, 100% { transform: rotate(-1.4deg) translateY(0); } 50% { transform: rotate(-.6deg) translateY(-8px); } }
+        @keyframes ragBar { 0% { clip-path: inset(0 100% 0 0); } 45%, 72% { clip-path: inset(0 0 0 0); } 100% { clip-path: inset(0 100% 0 0); } }
+        @keyframes flowStep { 0%, 100% { transform: translateY(0); } 14%, 30% { transform: translateY(-3px); } }
+        @keyframes stepRing { 0% { opacity: .7; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(1.22); } }
         .map-ping { transform-origin: 348px 236px; animation: ping 3.2s ease-out infinite; }
         @supports (animation-timeline: view()) {
           @media (prefers-reduced-motion: no-preference) {
             .reveal { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 24%; }
+            .layers .layer:nth-child(2), .features-grid .feature:nth-child(2), .principles-grid .principle:nth-child(2), .status-grid .status-col:nth-child(2) { animation-range: entry 5% cover 29%; }
+            .layers .layer:nth-child(3), .features-grid .feature:nth-child(3), .principles-grid .principle:nth-child(3), .status-grid .status-col:nth-child(3) { animation-range: entry 10% cover 34%; }
+            .features-grid .feature:nth-child(4) { animation-range: entry 7% cover 31%; }
+            .features-grid .feature:nth-child(5) { animation-range: entry 12% cover 35%; }
+            .features-grid .feature:nth-child(6) { animation-range: entry 17% cover 39%; }
+            .principles-grid .principle:nth-child(4) { animation-range: entry 15% cover 37%; }
+            .steps li:nth-child(2) { animation-range: entry 3% cover 27%; }
+            .steps li:nth-child(3) { animation-range: entry 6% cover 30%; }
+            .steps li:nth-child(4) { animation-range: entry 9% cover 33%; }
           }
         }
 
@@ -579,12 +769,20 @@ internal static class PublicPage
         @media (max-width: 560px) {
           .wrap { width: min(100% - 28px, var(--wrap)); }
           .site-header { top: 8px; margin-top: 8px; }
-          .header-inner { min-height: 56px; gap: 10px; padding: 6px 6px 6px 13px; }
+          .header-inner { min-height: 54px; gap: 8px; padding: 5px 5px 5px 12px; }
+          .header-actions { gap: 6px; }
           .header-github { display: none; }
-          .brand-mark { width: 30px; height: 30px; }
-          .brand-text { font-size: 15.5px; }
-          .brand-text small { font-size: 8.5px; letter-spacing: .16em; }
-          .btn-sm { min-height: 40px; padding: 0 15px; font-size: 12.5px; }
+          .brand { gap: 8px; }
+          .brand-mark { width: 29px; height: 29px; }
+          .brand-text { font-size: 14.5px; }
+          .brand-text small { font-size: 8px; letter-spacing: .14em; }
+          .theme-switch { padding: 2px; gap: 0; }
+          .theme-switch label { width: 25px; height: 25px; }
+          .theme-switch label svg { width: 13px; height: 13px; }
+          .btn-sm { min-height: 38px; padding: 0 12px; font-size: 12.5px; }
+          .btn-sm .long { display: none; }
+          .btn-sm .short { display: inline; }
+          .btn-sm svg { display: none; }
           .hero { margin-top: -64px; padding: 116px 0 106px; }
           .hero-pill { font-size: 10px; letter-spacing: .08em; padding: 7px 12px 7px 10px; }
           .hero h1 { margin-top: 21px; font-size: clamp(2.5rem, 12vw, 3.35rem); }
@@ -593,8 +791,28 @@ internal static class PublicPage
           .hero-actions .btn { flex: 1 1 auto; }
           .hero-note { gap: 7px 14px; font-size: 12px; }
           .map-card { padding: 10px; border-radius: 23px; }
-          .map-top { padding: 2px 3px 10px; font-size: 11px; }
-          .map-tabs { display: none; }
+          .map-top { flex-wrap: wrap; gap: 6px 8px; padding: 2px 3px 10px; font-size: 11px; }
+          .map-window { gap: 8px; }
+          .map-tabs { padding: 2px; font-size: 10px; margin-left: auto; }
+          .map-tabs label { padding: 4px 8px; }
+          .doc-panel, .rp-panel { padding: 11px; gap: 7px; border-radius: 15px; }
+          .doc-list { gap: 6px; }
+          .doc-row { grid-template-columns: 28px minmax(0, 1fr) auto; gap: 8px; padding: 7px 9px; border-radius: 11px; }
+          .doc-ext { width: 28px; height: 28px; border-radius: 8px; font-size: 7.5px; }
+          .doc-row div b { font-size: 11.5px; }
+          .doc-row div span { display: none; }
+          .doc-ver { font-size: 9px; }
+          .mini-chip { padding: 3px 7px; font-size: 8.5px; }
+          .panel-head { font-size: 10.5px; }
+          .panel-foot { font-size: 9.5px; }
+          .rp-q { font-size: 12.5px; }
+          .rp-answer { padding: 8px 10px; font-size: 11px; line-height: 1.42; }
+          .rp-cite { font-size: 9.5px; padding: 4px 8px 4px 5px; }
+          .rp-cite b { width: 15px; height: 15px; }
+          .doc-quote { padding: 7px 9px; font-size: 10px; border-radius: 11px; }
+          .rp-facts { gap: 5px; }
+          .rp-fact { padding: 6px 7px; font-size: 10px; border-radius: 10px; }
+          .rp-fact small { font-size: 7.5px; margin-bottom: 3px; }
           .map-canvas { border-radius: 15px; }
           .map-label { padding: 5px 8px; font-size: 9.5px; gap: 5px; }
           .map-label i { width: 6px; height: 6px; }
@@ -638,6 +856,10 @@ internal static class PublicPage
         </head>
         <body>
         <a class="skip-link" href="#content">Перейти к содержанию</a>
+        <div class="scroll-progress" aria-hidden="true"></div>
+        <input class="theme-radio" type="radio" name="theme" id="theme-auto" checked>
+        <input class="theme-radio" type="radio" name="theme" id="theme-light">
+        <input class="theme-radio" type="radio" name="theme" id="theme-dark">
 
         <header class="site-header">
           <div class="wrap header-inner">
@@ -659,11 +881,22 @@ internal static class PublicPage
               <a href="#faq">Вопросы</a>
             </nav>
             <div class="header-actions">
+              <div class="theme-switch" aria-label="Тема оформления">
+                <label for="theme-auto" title="Тема как в системе" aria-label="Тема как в системе">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor" stroke="none"/></svg>
+                </label>
+                <label for="theme-light" title="Светлая тема" aria-label="Светлая тема">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>
+                </label>
+                <label for="theme-dark" title="Тёмная тема" aria-label="Тёмная тема">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></svg>
+                </label>
+              </div>
               <a class="header-github" href="https://github.com/softqwak/geocontext" target="_blank" rel="noopener noreferrer" aria-label="Исходный код на GitHub">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.5-4-2.5-6-3m12 6v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V22"/></svg>
                 <span>GitHub</span>
               </a>
-              <a class="btn btn-primary btn-sm" href="https://app.geocontext.ru/">Войти в кабинет
+              <a class="btn btn-primary btn-sm" href="https://app.geocontext.ru/" aria-label="Войти в кабинет"><span class="long">Войти в кабинет</span><span class="short">Войти</span>
                 <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
               </a>
             </div>
@@ -700,6 +933,9 @@ internal static class PublicPage
                   <a class="btn btn-primary" href="https://app.geocontext.ru/">Войти в кабинет
                     <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
                   </a>
+                  <a class="btn btn-quick" href="https://github.com/softqwak/geocontext/releases/tag/local-agent-0.3.0-alpha.1" target="_blank" rel="noopener noreferrer">Скачать локального агента
+                    <svg class="dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 19h16"/></svg>
+                  </a>
                   <a class="btn btn-ghost" href="#how">Как это работает
                     <svg class="down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
                   </a>
@@ -707,15 +943,25 @@ internal static class PublicPage
                 <p class="hero-note">
                   <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 2.9 7.6 7 10 4.1-2.4 7-5.6 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>Вход через подтверждённого агента Cybercore</span>
                   <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 2.9 7.6 7 10 4.1-2.4 7-5.6 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>Пароль агента не передаётся узлу</span>
+                  <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0 4-4M12 15l-4-4M5 20h14"/></svg>Быстрый старт: локальный агент 0.3.0-alpha.1</span>
                 </p>
               </div>
 
               <div class="hero-visual">
                 <figure class="map-card">
+                  <input class="tab-radio" type="radio" name="demo" id="demo-map" checked>
+                  <input class="tab-radio" type="radio" name="demo" id="demo-docs">
+                  <input class="tab-radio" type="radio" name="demo" id="demo-report">
                   <div class="map-top">
                     <span class="map-window"><span class="map-dots" aria-hidden="true"><i></i><i></i><i></i></span><strong>Исследование</strong><span>· демо</span></span>
-                    <span class="map-tabs" aria-hidden="true"><span class="on">Карта</span><span>Документы</span><span>Отчёт</span></span>
+                    <div class="map-tabs" aria-label="Разделы демо-исследования">
+                      <label for="demo-map">Карта</label>
+                      <label for="demo-docs">Документы</label>
+                      <label for="demo-report">Отчёт</label>
+                    </div>
                   </div>
+                  <div class="map-body">
+                  <div class="demo-panel panel-map">
                   <div class="map-canvas">
                     <svg viewBox="0 0 640 508" role="img" aria-labelledby="map-title map-desc">
                       <title id="map-title">Схема пересечения участка с зоной особого режима</title>
@@ -771,13 +1017,15 @@ internal static class PublicPage
                         <polygon points="288,48 596,78 612,298 466,438 306,372 342,244 262,154" fill="url(#hatch)"/>
                       </g>
                       <!-- Контуры -->
-                      <polygon points="288,48 596,78 612,298 466,438 306,372 342,244 262,154" fill="none" stroke="#ffc56f" stroke-width="2" stroke-dasharray="7 6" stroke-linejoin="round"/>
+                      <polygon class="zone-flow" points="288,48 596,78 612,298 466,438 306,372 342,244 262,154" fill="none" stroke="#ffc56f" stroke-width="2" stroke-dasharray="7 6" stroke-linejoin="round"/>
                       <polygon points="126,134 322,98 388,226 338,374 160,388 102,252" fill="none" stroke="#d7f785" stroke-width="2.6" stroke-linejoin="round"/>
                       <g fill="#0c3028" stroke="#d7f785" stroke-width="2">
                         <circle cx="126" cy="134" r="4.2"/><circle cx="322" cy="98" r="4.2"/><circle cx="388" cy="226" r="4.2"/><circle cx="338" cy="374" r="4.2"/><circle cx="160" cy="388" r="4.2"/><circle cx="102" cy="252" r="4.2"/>
                       </g>
                       <!-- Маркер пересечения -->
                       <circle class="map-ping" cx="348" cy="236" r="23" fill="#ffe08a" opacity=".38"/>
+                      <circle class="map-ping-2" cx="348" cy="236" r="16" fill="none" stroke="#ffe08a" stroke-width="1.4" opacity=".7"/>
+                      <circle class="map-ping-3" cx="348" cy="236" r="16" fill="none" stroke="#c8f23f" stroke-width="1.3" opacity=".6"/>
                       <circle cx="348" cy="236" r="15" fill="#ffe08a" fill-opacity=".16" stroke="#ffe08a" stroke-opacity=".5" stroke-width="1.2"/>
                       <circle cx="348" cy="236" r="5.5" fill="#ffe08a" stroke="#0b2b24" stroke-width="2.2"/>
                       <!-- Масштаб и север -->
@@ -805,6 +1053,47 @@ internal static class PublicPage
                     <span class="float-tag">Документ · ред. 4</span>
                     <p>«В границах зоны ограничено размещение объектов…»</p>
                     <small><b>п. 4.2</b> · цитата привязана к источнику</small>
+                  </div>
+                  </div>
+
+                  <div class="demo-panel panel-docs doc-panel">
+                    <div class="panel-head"><span><strong>Библиотека</strong> · 3 источника</span><span class="mini-chip">ред. 4 активна</span></div>
+                    <div class="doc-list">
+                      <div class="doc-row hit">
+                        <span class="doc-ext">PDF</span>
+                        <div><b>Регламент зоны, ред. 4</b><span>п. 4.2 · «В границах зоны ограничено размещение объектов…»</span></div>
+                        <span class="doc-ver">цитата</span>
+                      </div>
+                      <div class="doc-row">
+                        <span class="doc-ext">JSON</span>
+                        <div><b>Карта зон, слой 03</b><span>GeoJSON · контур зоны особого режима</span></div>
+                        <span class="doc-ver">ред. 12</span>
+                      </div>
+                      <div class="doc-row">
+                        <span class="doc-ext">PDF</span>
+                        <div><b>Правила землепользования</b><span>раздел 2 · виды разрешённого использования</span></div>
+                        <span class="doc-ver">ред. 7</span>
+                      </div>
+                    </div>
+                    <div class="doc-quote"><b>Фрагмент · п. 4.2</b>«В границах зоны <mark>ограничено размещение объектов</mark> капитального строительства…»</div>
+                    <div class="panel-foot"><span>Поиск по вашим источникам</span><span><b>1</b> цитата подтверждена</span></div>
+                  </div>
+
+                  <div class="demo-panel panel-report rp-panel">
+                    <div class="panel-head"><span><strong>Отчёт</strong> · запуск № 18</span><span class="mini-chip">Готов</span></div>
+                    <p class="rp-q">Что означает пересечение участка с зоной 03?</p>
+                    <div class="rp-answer"><em>Вывод</em>Участок частично попадает в зону с особым режимом: в границах пересечения действуют ограничения по виду использования территории.</div>
+                    <div class="rp-cites">
+                      <span class="rp-cite"><b>1</b>Регламент зоны, п. 4.2</span>
+                      <span class="rp-cite"><b>2</b>Карта зон, слой 03</span>
+                    </div>
+                    <div class="rp-facts">
+                      <div class="rp-fact"><small>Источников</small>2 редакции</div>
+                      <div class="rp-fact"><small>Цитаты</small>проверены</div>
+                      <div class="rp-fact"><small>Вычислитель</small>на выбор</div>
+                    </div>
+                    <div class="panel-foot"><span>Основания привязаны к редакциям</span><span>JSON · GeoJSON</span></div>
+                  </div>
                   </div>
                 </figure>
               </div>
@@ -1099,6 +1388,10 @@ internal static class PublicPage
                   <div class="faq-body">Кабинет находится на <a href="https://app.geocontext.ru/">app.geocontext.ru</a>. Вход возможен только через подтверждённого агента Cybercore: агент подтверждает вашу личность и подписывает утверждение, а пароль агента на узел не передаётся.</div>
                 </details>
                 <details>
+                  <summary>Как быстро попробовать Геоконтекст?</summary>
+                  <div class="faq-body">Скачайте <a href="https://github.com/softqwak/geocontext/releases/tag/local-agent-0.3.0-alpha.1" target="_blank" rel="noopener noreferrer">локального агента 0.3.0-alpha.1</a> из релиза на GitHub и запустите его на своём компьютере — это быстрый старт, чтобы попробовать проект без публикации узла в интернете. Затем откройте <a href="https://app.geocontext.ru/">кабинет</a> и войдите через этого агента: пароль агента остаётся у вас и на узел не передаётся.</div>
+                </details>
+                <details>
                   <summary>Где хранятся мои данные?</summary>
                   <div class="faq-body">Библиотека, материалы, история и результаты исследований хранятся на узле. Наружу уходят только те сведения, которые вы явно решили передать, например запрос к подключённой внешней LLM. Ключ LLM хранится на сервере в зашифрованном виде и не возвращается в браузер.</div>
                 </details>
@@ -1142,6 +1435,9 @@ internal static class PublicPage
                     <a class="btn btn-primary" href="https://app.geocontext.ru/">Войти в кабинет
                       <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
                     </a>
+                    <a class="btn btn-quick" href="https://github.com/softqwak/geocontext/releases/tag/local-agent-0.3.0-alpha.1" target="_blank" rel="noopener noreferrer">Скачать локального агента
+                      <svg class="dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 19h16"/></svg>
+                    </a>
                     <a class="btn btn-ghost" href="https://github.com/softqwak/geocontext-distribution" target="_blank" rel="noopener noreferrer">Развернуть у себя
                       <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
                     </a>
@@ -1184,6 +1480,7 @@ internal static class PublicPage
               <div>
                 <p class="footer-title">Ресурсы</p>
                 <ul class="footer-links">
+                  <li><a href="https://github.com/softqwak/geocontext/releases/tag/local-agent-0.3.0-alpha.1" target="_blank" rel="noopener noreferrer">Локальный агент · быстрый старт</a></li>
                   <li><a href="https://github.com/softqwak/geocontext" target="_blank" rel="noopener noreferrer">Исходный код</a></li>
                   <li><a href="https://github.com/softqwak/geocontext/tree/main/docs" target="_blank" rel="noopener noreferrer">Документация</a></li>
                   <li><a href="https://github.com/softqwak/geocontext-distribution" target="_blank" rel="noopener noreferrer">Комплект поставки</a></li>

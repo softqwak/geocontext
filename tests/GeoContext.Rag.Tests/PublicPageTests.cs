@@ -35,6 +35,26 @@ public class PublicPageTests
         Assert.DoesNotContain("onclick=", html, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>Витрина даёт интерактив без сценариев: переключатель темы и вкладки демонстрационного исследования.</summary>
+    [Fact]
+    public void ShowcaseHasScriptlessInteractivity()
+    {
+        var html = PublicPage.Html(SampleDid);
+
+        Assert.Contains("id=\"theme-auto\"", html);
+        Assert.Contains("id=\"theme-light\"", html);
+        Assert.Contains("id=\"theme-dark\"", html);
+        Assert.Contains("for=\"theme-dark\"", html);
+        Assert.Contains("id=\"demo-map\"", html);
+        Assert.Contains("id=\"demo-docs\"", html);
+        Assert.Contains("id=\"demo-report\"", html);
+        Assert.Contains("for=\"demo-report\"", html);
+        Assert.Contains("panel-docs doc-panel", html);
+        Assert.Contains("panel-report rp-panel", html);
+        Assert.Contains("animation-timeline: scroll(root)", html);
+        Assert.Contains("prefers-reduced-motion: no-preference", html);
+    }
+
     /// <summary>Идентификатор узла экранируется и выводится в витрине один раз.</summary>
     [Fact]
     public void NodeDidIsEncodedAndShownOnce()
@@ -59,6 +79,9 @@ public class PublicPageTests
         Assert.Contains("https://github.com/softqwak/geocontext", html);
         Assert.Contains("https://github.com/softqwak/geocontext-distribution", html);
         Assert.Contains("https://github.com/softqwak/geocontext/tree/main/docs", html);
+        Assert.Contains("https://github.com/softqwak/geocontext/releases/tag/local-agent-0.3.0-alpha.1", html);
+        Assert.Contains("Скачать локального агента", html);
+        Assert.Contains("быстрый старт", html);
         Assert.Contains("0.3.0-alpha.1", html);
         Assert.Contains("VIEWER-ASSERTION/2", html);
         Assert.Contains("P-256", html);
