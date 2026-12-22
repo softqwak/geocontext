@@ -120,12 +120,14 @@ public class RagServiceTests
         Assert.Contains("[1]", done.Answer);
         Assert.NotEmpty(done.Citations);
         Assert.Equal(doc.Doc.DocId, done.Citations[0].Doc.Id);
-        Assert.Equal("qwen3:4b", done.Model);
+        Assert.Equal("fake", done.Provider);
+        Assert.Equal("fake-v1", done.Model);
         Assert.Equal("v1", done.IndexVersion);
 
         var empty = env.Service.Query(env.ScopeFor(Alice, []), "Что написано в документах?");
         Assert.Contains("ответа нет", empty.Answer);
         Assert.Empty(empty.Citations);
+        Assert.Equal("none", empty.Provider);
     }
 
     /// <summary>Недоступная LLM даёт событие error и исключение в синхронном вызове.</summary>
@@ -225,7 +227,7 @@ public class RagServiceTests
         Assert.Contains(collection, ((FakeVectorIndex)env.Service.Index).Collections.Keys);
     }
 
-    private sealed class BrokenLlm : ILlm
+    internal sealed class BrokenLlm : ILlm
     {
         public IEnumerable<string> Stream(IReadOnlyList<ChatMessage> messages, LlmCallOptions options)
         {

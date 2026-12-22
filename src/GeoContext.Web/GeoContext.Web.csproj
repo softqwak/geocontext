@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 <ItemGroup>
+  <InternalsVisibleTo Include="GeoContext.Rag.Tests" />
   <ProjectReference Include="../../src/GeoContext.Infrastructure/GeoContext.Infrastructure.csproj" />
 
 </ItemGroup>

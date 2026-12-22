@@ -12,7 +12,7 @@
 
 ## 1. Сервер и RAG
 
-Сохраняем имена проектов из [GeoContext.slnx](../GeoContext.slnx). Проект `GeoContext.Web` уже выполняет роль HTTP API. Внутренние каталоги RAG обозначают области ответственности одного сервиса.
+Сохраняем имена проектов из [GeoContext.slnx](https://github.com/softqwak/geocontext/blob/main/GeoContext.slnx). Проект `GeoContext.Web` уже выполняет роль HTTP API. Внутренние каталоги RAG обозначают области ответственности одного сервиса.
 
 ```text
 geocontext/

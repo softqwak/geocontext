@@ -1,5 +1,9 @@
 - name: Обзор RAG
   href: ../../../docs/rag/README.md
+- name: Аудит MVP-00
+  href: ../../../docs/mvp-00-audit.md
+- name: Отчёт по документу
+  href: ../../../docs/adr/0020-document-rag.md
 - name: Архитектура RAG
   href: ../../../docs/rag/architecture.md
 - name: Развёртывание RAG

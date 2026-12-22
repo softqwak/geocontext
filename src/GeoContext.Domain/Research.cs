@@ -43,8 +43,9 @@ public record DocumentInfo(string Sha256, string Mime, long Size, int? Pages, st
 /// <param name="Section">Раздел.</param>
 /// <param name="Page">Страница.</param>
 /// <param name="RerankScore">Логит реранкера или null.</param>
+/// <param name="Quote">Фрагмент из индекса на момент запуска. У старых результатов может отсутствовать.</param>
 public record Citation(int N, string ChunkId, string DocId, int DocVersion, string Source, string Title,
-    string Section, int? Page, double? RerankScore);
+    string Section, int? Page, double? RerankScore, string? Quote = null);
 
 /// <summary>Вопрос определяется именно парой версий.</summary>
 public record Question(Address Problem, Address Context);

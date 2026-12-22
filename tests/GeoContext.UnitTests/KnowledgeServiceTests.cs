@@ -74,7 +74,7 @@ public class KnowledgeServiceTests
             yield return new RagEvent("sources", Sources:
             [
                 new RagSource("chunk-1", new RagDocRef(answer.Citations.FirstOrDefault()?.Doc.Id ?? scope.AllowedDocs[0].Split('/')[0], 1),
-                    "doc.md", "doc", "Раздел", 1, 1.2)
+                    "doc.md", "doc", "Раздел", 1, 1.2) { Text = "Фрагмент документа." }
             ]);
             yield return new RagEvent("token", Text: answer.Answer);
             yield return new RagEvent("done", Answer: answer);
@@ -270,6 +270,32 @@ public class KnowledgeServiceTests
         rag.Answer = new RagAnswer("Ответ [1].",
             [new RagCitation(1, "c", new RagDocRef("doc:foreign", 1), "x", "x", "", null, null)], "fast", "m", "v1", "v1");
         outcome = await service.RunAsync(ticket, new RagRunProposal(problem, context), _ => Task.CompletedTask, CancellationToken.None);
+        Assert.NotNull(outcome.Failure);
+        Assert.Null(outcome.Result);
+    }
+
+    /// <summary>Явный отказ из промпта допустим без ссылок, произвольный вывод требует основания.</summary>
+    [Fact]
+    public void OnlyExplicitAbstentionMayOmitSources()
+    {
+        Assert.True(KnowledgeService.ValidateAnswer("В предоставленных документах ответа нет", [], []).Valid);
+        Assert.False(KnowledgeService.ValidateAnswer("Строительство разрешено", [], []).Valid);
+    }
+
+    /// <summary>Нельзя приписать ответу вымышленный фрагмент или пропустить обоснование.</summary>
+    [Theory]
+    [InlineData("Ответ [1]", "другой-фрагмент")]
+    [InlineData("Ответ без ссылки", "chunk-1")]
+    [InlineData("Ответ [99999999999999999999]", "chunk-1")]
+    public async Task UnverifiedAnswerHasNoResult(string text, string chunk)
+    {
+        var (service, store, _, _, rag, ticket) = Create();
+        var doc = Upload(service, ticket, "a.md", "Документ.").Revision.Key;
+        var context = store.Append(ticket.Subject, b => b.Prepare(new Proposal("context", "К", [doc])))[0].Key;
+        var problem = store.Append(ticket.Subject, b => b.Prepare(new Proposal("problem", "Вопрос?")))[0].Key;
+        rag.Answer = AnswerFor(text, doc, KnowledgeService.RagDocId(doc), doc.Version, chunk);
+        var outcome = await service.RunAsync(ticket, new RagRunProposal(problem, context),
+            _ => Task.CompletedTask, CancellationToken.None);
         Assert.NotNull(outcome.Failure);
         Assert.Null(outcome.Result);
     }

@@ -28,6 +28,20 @@ internal static class RagEndpoints
             catch (KnowledgeException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }
         });
 
+        group.MapPost("/document-runs", async (DocumentRunProposal request, HttpContext http, KnowledgeService service) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try { return Results.Ok(await service.RunDocumentAsync(Owner(http), request, http.RequestAborted)); }
+            catch (KnowledgeException e) { return Results.Json(new { error = e.Message }, statusCode: e.Status); }
+        });
+
+        group.MapGet("/runs/{id:guid}/{version:int}", (Guid id, int version, HttpContext http, KnowledgeService service) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            return service.GetReport(Owner(http), new Address(id, version)) is { } report
+                ? Results.Ok(report) : Results.NotFound();
+        });
+
         group.MapPost("/runs", async (RagRunProposal proposal, HttpContext http, KnowledgeService service) =>
         {
             http.Response.ContentType = "application/x-ndjson; charset=utf-8";

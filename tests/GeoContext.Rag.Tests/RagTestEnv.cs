@@ -25,7 +25,7 @@ public sealed class RagTestEnv : IDisposable
     public RagTestEnv(string strategy = "shared")
     {
         Root = Path.Combine(Path.GetTempPath(), "georag-" + Guid.NewGuid().ToString("N"));
-        Originals = Path.Combine(Root, "originals");
+        Originals = Path.Combine(Root, "documents");
         Directory.CreateDirectory(Originals);
         Config = new RagConfig
         {

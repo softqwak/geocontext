@@ -108,8 +108,7 @@ public sealed class SourceMeta
     public int? Page { get; set; }
     /// <summary>Логит реранкера.</summary>
     public double? RerankScore { get; set; }
-    /// <summary>Текст (не входит в событие sources).</summary>
-    [System.Text.Json.Serialization.JsonIgnore]
+    /// <summary>Текст фрагмента для проверки цитаты приложением.</summary>
     public string Text { get; set; } = "";
 }
 
@@ -163,6 +162,8 @@ public sealed class QueryDone
     public string Mode { get; set; } = "fast";
     /// <summary>Модель.</summary>
     public string Model { get; set; } = "";
+    /// <summary>Фактический поставщик генерации или none при отсутствии источников.</summary>
+    public string Provider { get; set; } = "none";
     /// <summary>Версия индекса.</summary>
     public string IndexVersion { get; set; } = "v1";
     /// <summary>Версия промпта.</summary>
@@ -778,7 +779,7 @@ public sealed class RagService : IDisposable
                 Type = "done",
                 Done = new QueryDone
                 {
-                    Answer = answer, Citations = [], Mode = mode, Model = options.Model, IndexVersion = IndexVersion,
+                    Answer = answer, Citations = [], Mode = mode, Model = "", IndexVersion = IndexVersion,
                     PromptVersion = config.Llm.PromptVersion,
                     Usage = new UsageInfo { PromptTokens = 0, CompletionTokens = TextUtil.EstimateTokens(answer) },
                     LatencyMs = new Dictionary<string, long>(timings)
@@ -792,10 +793,11 @@ public sealed class RagService : IDisposable
         var messages = PromptBuilder.Build(question, sources, config.Search.MaxContextTokens);
         var promptTokens = TextUtil.EstimateTokens(string.Join('\n', messages.Select(m => m.Content)));
         var parts = new StringBuilder();
+        var generator = Llm;
         EnterQuery();
         try
         {
-            foreach (var token in Llm.Stream(messages, options))
+            foreach (var token in generator.Stream(messages, options))
             {
                 parts.Append(token);
                 yield return new QueryEvent { Type = "token", Text = token };
@@ -812,7 +814,9 @@ public sealed class RagService : IDisposable
         };
         var done = new QueryDone
         {
-            Answer = answerText, Citations = citations, Mode = mode, Model = options.Model,
+            Answer = answerText, Citations = citations, Mode = mode,
+            Provider = generator switch { FakeLlm => "fake", OllamaLlm => "ollama", _ => "custom" },
+            Model = generator is FakeLlm ? "fake-v1" : options.Model,
             IndexVersion = IndexVersion, PromptVersion = config.Llm.PromptVersion,
             Usage = new UsageInfo
             {
@@ -822,7 +826,7 @@ public sealed class RagService : IDisposable
         };
         logger.Write("query", new
         {
-            @event = "answer", owner = scope.Owner, jti = scope.Jti, mode, model = options.Model,
+            @event = "answer", owner = scope.Owner, jti = scope.Jti, mode, provider = done.Provider, model = done.Model,
             index_version = IndexVersion,
             citations = citations.Select(c => new { n = c.N, chunk_id = c.ChunkId, doc = DocAddress(c) }).ToArray(),
             latency_ms = latency, usage = done.Usage

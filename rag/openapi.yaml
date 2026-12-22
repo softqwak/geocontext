@@ -303,6 +303,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Citation" }
         mode: { type: string }
+        provider: { type: string, enum: [fake, ollama, custom, none] }
         model: { type: string }
         index_version: { type: string }
         prompt_version: { type: string }
@@ -313,6 +314,7 @@ components:
     SourceMeta:
       type: object
       properties:
+        text: { type: string }
         chunk_id: { type: string }
         doc: { type: object }
         source: { type: string }
@@ -339,6 +341,7 @@ components:
             answer: { type: string }
             citations: { type: array, items: { $ref: "#/components/schemas/Citation" } }
             mode: { type: string }
+            provider: { type: string, enum: [fake, ollama, custom, none] }
             model: { type: string }
             index_version: { type: string }
             usage: { $ref: "#/components/schemas/Usage" }

@@ -90,7 +90,12 @@ public sealed record RagSearchResult(IReadOnlyList<RagHit> Hits, string IndexVer
 /// <param name="Page">Страница.</param>
 /// <param name="RerankScore">Оценка реранкера.</param>
 public sealed record RagSource(string ChunkId, RagDocRef Doc, string Source, string Title, string Section, int? Page,
-    double? RerankScore);
+    double? RerankScore)
+{
+    /// <summary>Текст из внутреннего потока. Клиенту доступны только подтверждённые цитаты.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? Text { get; init; }
+}
 
 /// <summary>Цитата из ответа RAG.</summary>
 /// <param name="N">Номер ссылки.</param>
@@ -111,8 +116,9 @@ public sealed record RagCitation(int N, string ChunkId, RagDocRef Doc, string So
 /// <param name="Model">Модель.</param>
 /// <param name="IndexVersion">Версия индекса.</param>
 /// <param name="PromptVersion">Версия промпта.</param>
+/// <param name="Provider">Поставщик генерации.</param>
 public sealed record RagAnswer(string Answer, IReadOnlyList<RagCitation> Citations, string Mode, string Model,
-    string IndexVersion, string PromptVersion);
+    string IndexVersion, string PromptVersion, string Provider = "unknown");
 
 /// <summary>Событие потока RAG.</summary>
 /// <param name="Type">sources, token, done или error.</param>

@@ -162,7 +162,7 @@ public static class RagHost
                     "done" => new
                     {
                         type = "done", answer = item.Done!.Answer, citations = item.Done.Citations, mode = item.Done.Mode,
-                        model = item.Done.Model, index_version = item.Done.IndexVersion,
+                        provider = item.Done.Provider, model = item.Done.Model, index_version = item.Done.IndexVersion,
                         prompt_version = item.Done.PromptVersion, usage = item.Done.Usage, latency_ms = item.Done.LatencyMs
                     },
                     _ => (object)new { type = "error", code = item.Code, message = item.Message }

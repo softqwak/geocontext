@@ -33,6 +33,25 @@ public sealed record RagSearchProposal(string Query, Address? Context = null, Ad
 /// <param name="TopK">Число фрагментов.</param>
 public sealed record RagRunProposal(Address Problem, Address Context, string Mode = "fast", int TopK = 6);
 
+/// <summary>Запрос по одной версии документа владельца.</summary>
+/// <param name="Document">Точный адрес документа.</param>
+/// <param name="Question">Вопрос владельца.</param>
+/// <param name="Mode">Режим генерации.</param>
+/// <param name="TopK">Число фрагментов.</param>
+public sealed record DocumentRunProposal(Address Document, string Question, string Mode = "fast", int TopK = 6);
+
+/// <summary>Сохранённый отчёт RAG, доступный без подключения к модели.</summary>
+/// <param name="Run">Адрес запуска.</param>
+/// <param name="Question">Исходный вопрос.</param>
+/// <param name="Inputs">Версии входных объектов.</param>
+/// <param name="Parameters">Параметры выполнения и сведения о поставщике.</param>
+/// <param name="Result">Адрес результата.</param>
+/// <param name="Answer">Текст ответа.</param>
+/// <param name="Citations">Проверенные ссылки.</param>
+/// <param name="Failure">Причина сбоя.</param>
+public sealed record RagReport(Address Run, string Question, ImmutableArray<Address> Inputs, JsonElement Parameters,
+    Address? Result, string? Answer, ImmutableArray<Citation> Citations, string? Failure);
+
 /// <summary>Событие для браузера в потоке RAG-запуска.</summary>
 /// <param name="Type">sources, token, done или error.</param>
 /// <param name="Sources">Источники.</param>
@@ -288,6 +307,39 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
         }
     }
 
+    /// <summary>Создаёт задачу и контекст в одной транзакции и запускает запрос по версии владельца.</summary>
+    public async Task<RagReport> RunDocumentAsync(Ticket session, DocumentRunProposal request, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(request.Question) || request.Question.Length > 8192)
+            throw new KnowledgeException("Укажите вопрос длиной до 8192 символов");
+        if (request.Mode is not ("fast" or "quality" or "russian"))
+            throw new KnowledgeException("Неизвестный режим генерации");
+        if (GetDocument(session, request.Document) is not { } document)
+            throw new KnowledgeException("Документ не найден", 404);
+        if (!settings.Enabled) throw new KnowledgeException("Смысловой поиск отключён", 503);
+        if (document.State?.State != "indexed")
+            throw new KnowledgeException("Версия не проиндексирована", 409);
+        var inputs = store.Append(session.Subject, book =>
+        [
+            book.Prepare(new Proposal(Kind.Problem, request.Question))[0],
+            book.Prepare(new Proposal(Kind.Context, document.Revision.Text, [request.Document]))[0]
+        ]);
+        var proposal = new RagRunProposal(inputs[0].Key, inputs[1].Key, request.Mode, request.TopK);
+        var outcome = await RunAsync(session, proposal, _ => Task.CompletedTask, ct);
+        return GetReport(session, outcome.Run)!;
+    }
+
+    /// <summary>Читает запуск и связанный результат только из истории текущего владельца.</summary>
+    public RagReport? GetReport(Ticket session, Address key)
+    {
+        var book = Notebook(session);
+        if (book.Find(key) is not { Kind: Kind.Run, Execution: { Method: "rag" } execution } run) return null;
+        var result = execution.Result is Address address ? book.Find(address) : null;
+        if (execution.Result != null && result?.ProducedBy != key) return null;
+        return new RagReport(key, run.Text, execution.Inputs, JsonSerializer.Deserialize<JsonElement>(execution.Parameters),
+            execution.Result, result?.Text, result?.Citations ?? [], execution.Failure);
+    }
+
     /// <summary>Выполняет RAG-запуск, проверяет цитаты и атомарно сохраняет результат или сбой.</summary>
     public async Task<RagRunOutcome> RunAsync(Ticket session, RagRunProposal proposal,
         Func<KnowledgeEvent, Task> emit, CancellationToken ct)
@@ -316,6 +368,7 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
             return new RagRunOutcome(failure, null, "В контексте нет документов");
         }
         var allowedAddresses = docs.Select(DocAddress).ToHashSet(StringComparer.Ordinal);
+        IReadOnlyList<RagSource>? sources = null;
         RagAnswer? answer = null;
         try
         {
@@ -324,7 +377,11 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
             {
                 if (item.Type == "sources")
                 {
-                    await emit(new KnowledgeEvent("sources", Sources: item.Sources));
+                    if (sources != null || item.Sources == null || item.Sources.Any(s =>
+                        !allowedAddresses.Contains($"{s.Doc.Id}/{s.Doc.Version}")))
+                        throw new RagClientException("Недопустимый набор источников");
+                    sources = item.Sources;
+                    await emit(new KnowledgeEvent("sources", Sources: sources));
                 }
                 else if (item.Type == "token")
                 {
@@ -354,6 +411,14 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
             await emit(new KnowledgeEvent("error", Run: failure, Code: "service_unavailable", Message: e.Message));
             return new RagRunOutcome(failure, null, e.Message);
         }
+        catch (Exception e) when (e is IOException or HttpRequestException or JsonException or KeyNotFoundException
+            or FormatException)
+        {
+            const string message = "Ошибка чтения потока RAG";
+            var failure = SaveFailure(session, question, mode, topK, message);
+            await emit(new KnowledgeEvent("error", Run: failure, Code: "service_unavailable", Message: message));
+            return new RagRunOutcome(failure, null, message);
+        }
         if (answer == null)
         {
             var failure = SaveFailure(session, question, mode, topK, "RAG-сервис не вернул итог");
@@ -364,6 +429,20 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
         var converted = answer.Citations.Select(c => new Citation(c.N, c.ChunkId, c.Doc.Id, c.Doc.Version,
             c.Source, c.Title, c.Section, c.Page, c.RerankScore)).ToArray();
         var (valid, error) = ValidateAnswer(answer.Answer, converted, allowedAddresses);
+        for (var i = 0; valid && i < converted.Length; i++)
+        {
+            var citation = converted[i];
+            if (sources == null || citation.N > sources.Count ||
+                sources[citation.N - 1] is not { } source || source.Doc != answer.Citations[i].Doc ||
+                source.ChunkId != citation.ChunkId || source.Page != citation.Page ||
+                source.Section != citation.Section || source.Source != citation.Source ||
+                source.Title != citation.Title || string.IsNullOrWhiteSpace(source.Text))
+            {
+                (valid, error) = (false, "Цитата не совпадает с фрагментом источника");
+                break;
+            }
+            converted[i] = citation with { Quote = source.Text };
+        }
         if (!valid)
         {
             var failure = SaveFailure(session, question, mode, topK, $"Проверка цитат не пройдена: {error}",
@@ -373,7 +452,7 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
         }
         var parameters = JsonSerializer.Serialize(new
         {
-            mode, topK, model = answer.Model, indexVersion = answer.IndexVersion, promptVersion = answer.PromptVersion
+            mode, topK, provider = answer.Provider, model = answer.Model, indexVersion = answer.IndexVersion, promptVersion = answer.PromptVersion
         });
         var rows = store.Append(session.Subject, b => b.Prepare(new Proposal(Kind.Run, answer.Answer,
             Question: question, Method: "rag", MethodVersion: RagMethodVersion, Parameters: parameters,
@@ -402,8 +481,15 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
     {
         if (string.IsNullOrWhiteSpace(answer)) return (false, "Пустой ответ");
         var numbers = citations.Select(c => c.N).ToHashSet();
-        foreach (var (number, _) in ReferencedNumbers(answer))
+        if (numbers.Count != citations.Count || numbers.Any(n => n <= 0))
+            return (false, "Некорректная нумерация цитат");
+        var references = ReferencedNumbers(answer).ToArray();
+        foreach (var (number, _) in references)
             if (!numbers.Contains(number)) return (false, $"Ссылка [{number}] не имеет цитаты");
+        if (references.Length != numbers.Count) return (false, "Цитата без ссылки");
+        if (numbers.Count == 0 && answer.Trim() is not
+            ("В предоставленных документах ответа нет." or "В предоставленных документах ответа нет"))
+            return (false, "Ответ без источников");
         foreach (var citation in citations)
         {
             if (!allowedDocs.Contains($"{citation.DocId}/{citation.DocVersion}"))
@@ -421,7 +507,7 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
         foreach (System.Text.RegularExpressions.Match match in
                  System.Text.RegularExpressions.Regex.Matches(answer ?? "", @"\[(\d+)\]"))
         {
-            var number = int.Parse(match.Groups[1].Value);
+            if (!int.TryParse(match.Groups[1].Value, out var number)) number = 0;
             if (seen.Add(number)) yield return (number, match.Index);
         }
     }

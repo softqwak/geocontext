@@ -251,7 +251,10 @@ public sealed class HttpRagClient : IRagClient
                                     item.GetProperty("section").GetString() ?? "",
                                     item.TryGetProperty("page", out var page) && page.ValueKind == JsonValueKind.Number
                                         ? page.GetInt32() : null,
-                                    DoubleOrNull(item, "rerank_score")));
+                                    DoubleOrNull(item, "rerank_score"))
+                                {
+                                    Text = item.TryGetProperty("text", out var text) ? text.GetString() : null
+                                });
                             }
                         }
                         yield return new RagEvent("sources", Sources: sources);
@@ -285,7 +288,8 @@ public sealed class HttpRagClient : IRagClient
                             root.GetProperty("mode").GetString() ?? mode,
                             root.TryGetProperty("model", out var model) ? model.GetString() ?? "" : "",
                             root.GetProperty("index_version").GetString() ?? "v1",
-                            root.TryGetProperty("prompt_version", out var prompt) ? prompt.GetString() ?? "v1" : "v1"));
+                            root.TryGetProperty("prompt_version", out var prompt) ? prompt.GetString() ?? "v1" : "v1",
+                            root.TryGetProperty("provider", out var provider) ? provider.GetString() ?? "unknown" : "unknown"));
                     }
                     else if (type == "error")
                     {

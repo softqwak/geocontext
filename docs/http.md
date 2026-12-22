@@ -58,6 +58,8 @@ Production-кабинет использует сессию через совм�
 | POST /api/documents/{id}/{version}/index | 200, повторная индексация | 401, 404, 422, 503 |
 | DELETE /api/documents/{id}/{version}/index | 200, версия исключена из активного поиска, история сохранена | 401, 403, 404, 503 |
 | POST /api/rag/search | 200, `{hits, indexVersion, rerankerUsed, warning}`; тело `{query, context?, documents?, topK?, rerank?}`; при отсутствии контекста и документов ищет по последним версиям всех документов владельца | 401, 422, 503 |
+| POST /api/rag/document-runs | 200, [отчёт по версии](rag/README.md) или сохранённый сбой. Тело `{document: {id, version}, question, mode?, topK?}` | 401, 404, 409, 422, 503 |
+| GET /api/rag/runs/{id}/{version} | 200, сохранённый отчёт владельца по адресу запуска | 401, 404 |
 | POST /api/rag/runs | 200, поток NDJSON: `sources`, `token`, `done {run, result, citations}` или `error {run, code, message}`; тело `{problem, context, mode?, topK?}` | 401, 422 |
 
-RAG-запуск сохраняется как запуск с методом `rag` и версией `1`, параметрами `mode/topK/model/indexVersion/promptVersion` и результатом с массивом `citations`. Каждый `[n]` в тексте обязан иметь цитату, а каждая цитата — указывать на версию документа из контекста. При ошибке проверки, недоступности RAG или разрыве соединения сохраняется запуск с `failure` без результата. Подробности — [ADR 0013](adr/0013-rag-dotnet-implementation.md).
+RAG-запуск сохраняется как запуск с методом `rag` и версией `1`, параметрами `mode/topK/provider/model/indexVersion/promptVersion` и результатом с массивом `citations`. Каждый `[n]` в тексте обязан иметь цитату, а каждая цитата — указывать на версию документа из контекста. При ошибке проверки, недоступности RAG или разрыве соединения сохраняется запуск с `failure` без результата. Подробности — [ADR 0013](adr/0013-rag-dotnet-implementation.md).
