@@ -6,7 +6,7 @@
 
 **Перед обновлением** сохраните копию томов. Приложение заменит старые исследования синтетическим набором, добавит таблицы сервисной основы и повысит схему geo.db до `user_version=5`; сессии, ключи, журнал, документы RAG и настройки сохраняются. Старый исполняемый файл эту схему открыть не сможет.
 
-[Концепция](CONCEPT.md) · [Архитектура](ARCHITECTURE.md) · [План развития поставки](docs/deployment-roadmap.md) · [Сервисная основа](docs/service-foundations.md) · [HTTP API](docs/http.md) · [RAG](docs/rag/README.md) · [Участие](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [Изменения](CHANGELOG.md)
+[Концепция](CONCEPT.md) · [Архитектура](ARCHITECTURE.md) · [План разработки MVP](docs/mvp-roadmap.md) · [План развития поставки](docs/deployment-roadmap.md) · [Сервисная основа](docs/service-foundations.md) · [HTTP API](docs/http.md) · [RAG](docs/rag/README.md) · [Участие](CONTRIBUTING.md) · [Безопасность](SECURITY.md) · [Изменения](CHANGELOG.md)
 
 Собственный код распространяется по MIT. Copyright (c) 2026 Valentin Kuzichev Cybercore. [Сторонние компоненты](THIRD-PARTY-NOTICES.md) сохраняют свои условия.
 
