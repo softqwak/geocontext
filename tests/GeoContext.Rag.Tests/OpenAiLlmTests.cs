@@ -56,6 +56,46 @@ public class OpenAiLlmTests
         Assert.Equal("user", body.RootElement.GetProperty("messages")[1].GetProperty("role").GetString());
     }
 
+    /// <summary>Фактический расход токенов из последнего SSE-события передаётся обработчику.</summary>
+    [Fact]
+    public void OpenAiLlmReportsProviderUsage()
+    {
+        var handler = new UsageSseHandler();
+        using var http = new HttpClient(handler);
+        var llm = new OpenAiLlm(http, new OpenAiOptions { BaseUrl = "https://api.openai.test/v1" }, "sk-secret");
+        UsageInfo? usage = null;
+        var tokens = llm.StreamWithUsage(
+            [new ChatMessage("user", "Вопрос")],
+            new LlmCallOptions { Model = "deepseek-chat" },
+            value => usage = value).ToList();
+        Assert.Equal("Ответ", string.Concat(tokens));
+        Assert.NotNull(usage);
+        Assert.Equal(12, usage!.PromptTokens);
+        Assert.Equal(3, usage.CompletionTokens);
+        Assert.Equal(15, usage.TotalTokens);
+    }
+
+    private sealed class UsageSseHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var sse = string.Join("\n", new[]
+            {
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Ответ\"}}]}",
+                "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":12,\"completion_tokens\":3,\"total_tokens\":15}}",
+                "data: [DONE]"
+            }) + "\n";
+            await Task.CompletedTask;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(sse, Encoding.UTF8, "text/event-stream")
+            };
+        }
+
+        protected override HttpResponseMessage Send(HttpRequestMessage request, CancellationToken ct) =>
+            SendAsync(request, ct).GetAwaiter().GetResult();
+    }
+
     /// <summary>RagService использует внешний ключ по запросу и указывает поставщика openai в ответе.</summary>
     [Fact]
     public void RagServiceUsesExternalProviderWhenRequested()

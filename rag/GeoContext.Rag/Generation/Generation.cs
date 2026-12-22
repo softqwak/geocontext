@@ -39,6 +39,18 @@ public interface ILlm
     bool Health();
 }
 
+/// <summary>Провайдер, сообщающий фактический расход токенов из потока ответа.</summary>
+public interface IUsageReportingLlm
+{
+    /// <summary>Потоковый вызов с сообщением о расходе токенов, если провайдер его вернул.</summary>
+    /// <param name="messages">Сообщения чата.</param>
+    /// <param name="options">Параметры вызова.</param>
+    /// <param name="onUsage">Обработчик фактического расхода токенов.</param>
+    /// <returns>Части ответа.</returns>
+    IEnumerable<string> StreamWithUsage(IReadOnlyList<ChatMessage> messages, LlmCallOptions options,
+        Action<UsageInfo> onUsage);
+}
+
 /// <summary>Явный выбор поставщика и модели генерации для одного запроса.</summary>
 /// <param name="Provider">Идентификатор поставщика: local или openai.</param>
 /// <param name="Model">Модель или null для режима по умолчанию.</param>

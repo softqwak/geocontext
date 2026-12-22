@@ -122,4 +122,46 @@ public class DocumentRunTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(url)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(runs, request)).StatusCode);
     }
+
+    /// <summary>HTTP-клиент передаёт явные источники, scope и параметры модели в /v1/generate.</summary>
+    [Fact]
+    public async Task HttpRagClientGenerateAsyncRoundTripsPromptAndAnswer()
+    {
+        using var env = new RagTestEnv();
+        await using var server = RagHost.Build(env.Config, env.Service, ["http://127.0.0.1:0"]);
+        await server.StartAsync();
+        try
+        {
+            var secretFile = Path.Combine(env.Root, "generate-scope");
+            File.WriteAllBytes(secretFile, RagTestEnv.Secret);
+            var client = new HttpRagClient(new RagSettings
+            {
+                Enabled = true, BaseUrl = server.Urls.Single(), SecretFile = secretFile
+            });
+            var scope = new RagScopeRequest("did:test:alice", ["material:abc/1"], Guid.NewGuid().ToString("N"));
+            var request = new RagGenerateRequest("Можно ли строить в 25 метрах?", "fast",
+                [
+                    new RagGenerateSource("material:abc/1", new RagDocRef("material:abc", 1), "Регламент",
+                        "Регламент", "", null, "Охранная зона составляет 50 метров от береговой линии.")
+                ],
+                new GeoContext.RagGenerationOptions("local", "qwen3:4b", null));
+            var result = await client.GenerateAsync(scope, request);
+            Assert.Contains("50 метров", result.Answer);
+            Assert.Equal(2, result.Messages.Count);
+            Assert.Equal("system", result.Messages[0].Role);
+            Assert.Contains("Охранная зона составляет 50 метров", result.Messages[1].Content);
+            Assert.Equal("fake", result.Provider);
+            Assert.Equal("fake-v1", result.Model);
+            Assert.Equal("v1", result.PromptVersion);
+            Assert.Equal(1, Assert.Single(result.Citations).N);
+            Assert.True(result.Usage.PromptTokens > 0);
+            Assert.True(result.Usage.CompletionTokens > 0);
+            Assert.True(result.Usage.TotalTokens > 0);
+            Assert.True(result.LatencyMs.ContainsKey("total"));
+        }
+        finally
+        {
+            await server.StopAsync();
+        }
+    }
 }

@@ -98,11 +98,13 @@ public sealed class ProviderOptions
     public string Mode { get; set; } = "fake";
 }
 
-/// <summary>Параметры Ollama.</summary>
+/// <summary>Параметры сервера эмбеддингов (Ollama или llama.cpp).</summary>
 public sealed class OllamaOptions
 {
     /// <summary>Базовый URL.</summary>
     public string Url { get; set; } = "http://127.0.0.1:11434";
+    /// <summary>Протокол сервера: ollama (/api/embed) или openai (/v1/embeddings).</summary>
+    public string Api { get; set; } = "ollama";
     /// <summary>Модель эмбеддингов.</summary>
     public string EmbedModel { get; set; } = "bge-m3";
     /// <summary>Размерность эмбеддингов.</summary>
@@ -111,6 +113,8 @@ public sealed class OllamaOptions
     public int EmbedBatchSize { get; set; } = 16;
     /// <summary>Время удержания модели.</summary>
     public string KeepAlive { get; set; } = "2m";
+    /// <summary>Источник модели: local или bundled.</summary>
+    public string Source { get; set; } = "local";
 }
 
 /// <summary>Параметры реранкера.</summary>
@@ -120,6 +124,8 @@ public sealed class RerankerOptions
     public string Url { get; set; } = "http://127.0.0.1:8081";
     /// <summary>Имя модели.</summary>
     public string Model { get; set; } = "bge-reranker-v2-m3";
+    /// <summary>Источник модели: local или bundled.</summary>
+    public string Source { get; set; } = "local";
     /// <summary>Таймаут запроса.</summary>
     public int TimeoutSec { get; set; } = 30;
     /// <summary>Порог по логиту.</summary>

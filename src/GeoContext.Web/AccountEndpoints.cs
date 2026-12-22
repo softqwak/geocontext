@@ -69,8 +69,8 @@ internal static class AccountEndpoints
         group.MapGet("/me/stats", (HttpContext http, AccountService service, string? period, string? timezone) =>
             Results.Json(service.GetStats(Owner(http).Subject, period, timezone)));
 
-        group.MapGet("/node", (HttpContext http, Store db, AccountService service, StoragePaths paths,
-            RagSettings rag) =>
+        group.MapGet("/node", async (HttpContext http, Store db, AccountService service, StoragePaths paths,
+            RagSettings rag, IRagClient ragClient) =>
         {
             var now = DateTimeOffset.UtcNow;
             var databaseOk = false;
@@ -83,6 +83,7 @@ internal static class AccountEndpoints
             var libraryBytes = DirectorySize(Path.Combine(paths.Data, "documents"));
             var ragStatus = rag.Enabled ? "ok" : "degraded";
             var overall = !databaseOk ? "down" : rag.Enabled ? "ok" : "degraded";
+            var models = await BuildModels(service, rag, ragClient, http.RequestAborted);
             var services = new object[]
             {
                 new { id = "api", role = "api", name = "API Геоконтекста", version = Journal.Version,
@@ -109,6 +110,7 @@ internal static class AccountEndpoints
                 },
                 services,
                 dependencies,
+                models = models,
                 storage = new
                 {
                     databaseBytes,
@@ -135,6 +137,10 @@ internal static class AccountEndpoints
                 }
             });
         });
+
+        group.MapGet("/node/models", async (AccountService service, RagSettings rag, IRagClient ragClient,
+            HttpContext http) =>
+            Results.Json(await BuildModels(service, rag, ragClient, http.RequestAborted)));
 
         group.MapGet("/node/rag", (AccountService service) => Results.Json(service.GetRagConfig()));
 
@@ -207,6 +213,51 @@ internal static class AccountEndpoints
                 code = "not_found",
                 detail = "Операция не найдена."
             }, statusCode: 404, contentType: "application/problem+json"));
+    }
+
+    private static async Task<object> BuildModels(AccountService service, RagSettings rag, IRagClient ragClient,
+        CancellationToken ct)
+    {
+        var config = service.GetRagConfig();
+        var keyStatus = service.GetLlmKeyStatus();
+        var health = rag.Enabled ? await ragClient.HealthAsync(ct) : null;
+        var embeddingReady = rag.Enabled && health?.Embedding == true;
+        var rerankerReady = rag.Enabled && health?.Reranker == true;
+        var provider = keyStatus.Configured ? keyStatus.Provider : config.Provider;
+        var model = keyStatus.Configured ? keyStatus.Model : config.GenerationModel;
+        var status = !rag.Enabled ? "disabled"
+            : embeddingReady && rerankerReady ? "ok"
+            : embeddingReady || rerankerReady ? "degraded" : "down";
+        return new
+        {
+            checkedAt = DateTimeOffset.UtcNow,
+            status,
+            embedding = new
+            {
+                role = "embedding",
+                model = health?.EmbeddingModel.Model ?? config.EmbeddingModel,
+                ready = embeddingReady,
+                active = true,
+                dimensions = health?.EmbeddingModel.Dimensions,
+                source = health?.EmbeddingModel.Source ?? "local"
+            },
+            reranker = new
+            {
+                role = "reranker",
+                model = health?.RerankerModel.Model ?? "bge-reranker-v2-m3",
+                ready = rerankerReady,
+                active = true,
+                dimensions = (int?)null,
+                source = health?.RerankerModel.Source ?? "local"
+            },
+            generation = new
+            {
+                provider,
+                model,
+                external = provider != "local",
+                keyConfigured = keyStatus.Configured
+            }
+        };
     }
 
     private static long? FileSize(string path)

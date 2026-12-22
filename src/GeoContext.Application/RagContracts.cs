@@ -30,6 +30,22 @@ public sealed class RagSettings
 /// <param name="ApiKey">API-ключ внешнего провайдера; не журналируется.</param>
 public sealed record RagGenerationOptions(string Provider, string Model, string? ApiKey);
 
+/// <summary>Состояние локальной модели обработки документов или поиска.</summary>
+/// <param name="Model">Имя модели или null, если сервер его не сообщил.</param>
+/// <param name="Ready">Готова ли модель к работе.</param>
+/// <param name="Dimensions">Размерность эмбеддингов; для реранкера null.</param>
+/// <param name="Source">Источник модели: local или bundled.</param>
+public sealed record RagModelHealth(string? Model, bool Ready, int? Dimensions, string? Source);
+
+/// <summary>Состояние сервиса RAG для кабинета и API узла.</summary>
+/// <param name="Embedding">Доступна ли модель эмбеддингов.</param>
+/// <param name="Reranker">Доступен ли реранкер.</param>
+/// <param name="Qdrant">Доступно ли векторное хранилище.</param>
+/// <param name="EmbeddingModel">Сведения о модели эмбеддингов.</param>
+/// <param name="RerankerModel">Сведения о реранкере.</param>
+public sealed record RagHealthResult(bool Embedding, bool Reranker, bool Qdrant,
+    RagModelHealth EmbeddingModel, RagModelHealth RerankerModel);
+
 /// <summary>Область доступа, для которой подписывается scope-токен.</summary>
 /// <param name="OwnerDid">DID владельца из сессии.</param>
 /// <param name="AllowedDocs">Допустимые адреса версий документов.</param>
@@ -126,6 +142,50 @@ public sealed record RagCitation(int N, string ChunkId, RagDocRef Doc, string So
 public sealed record RagAnswer(string Answer, IReadOnlyList<RagCitation> Citations, string Mode, string Model,
     string IndexVersion, string PromptVersion, string Provider = "unknown");
 
+/// <summary>Сообщение, отправленное модели.</summary>
+/// <param name="Role">Роль: system или user.</param>
+/// <param name="Content">Текст сообщения.</param>
+public sealed record RagPromptMessage(string Role, string Content);
+
+/// <summary>Расход токенов генерации.</summary>
+/// <param name="PromptTokens">Токены запроса.</param>
+/// <param name="CompletionTokens">Токены ответа.</param>
+/// <param name="TotalTokens">Всего токенов.</param>
+public sealed record RagUsage(int PromptTokens, int CompletionTokens, int TotalTokens);
+
+/// <summary>Источник, явно переданный RAG-сервису для генерации.</summary>
+/// <param name="Address">Адрес версии в scope-токене.</param>
+/// <param name="Doc">Документ и версия.</param>
+/// <param name="Source">Имя источника.</param>
+/// <param name="Title">Заголовок.</param>
+/// <param name="Section">Раздел.</param>
+/// <param name="Page">Страница.</param>
+/// <param name="Text">Текст фрагмента.</param>
+public sealed record RagGenerateSource(string Address, RagDocRef Doc, string Source, string Title, string Section,
+    int? Page, string Text);
+
+/// <summary>Запрос генерации по явно переданным источникам.</summary>
+/// <param name="Question">Вопрос.</param>
+/// <param name="Mode">Режим генерации.</param>
+/// <param name="Sources">Упорядоченные источники.</param>
+/// <param name="Generation">Параметры поставщика и модели.</param>
+public sealed record RagGenerateRequest(string Question, string Mode, IReadOnlyList<RagGenerateSource> Sources,
+    RagGenerationOptions Generation);
+
+/// <summary>Итог генерации по явно переданным источникам.</summary>
+/// <param name="Answer">Ответ модели.</param>
+/// <param name="Citations">Цитаты, упомянутые в ответе.</param>
+/// <param name="Messages">Отправленные модели сообщения.</param>
+/// <param name="Provider">Поставщик генерации.</param>
+/// <param name="Model">Модель.</param>
+/// <param name="Mode">Режим генерации.</param>
+/// <param name="PromptVersion">Версия промпта.</param>
+/// <param name="Usage">Расход токенов.</param>
+/// <param name="LatencyMs">Тайминги в миллисекундах.</param>
+public sealed record RagGenerateResult(string Answer, IReadOnlyList<RagCitation> Citations,
+    IReadOnlyList<RagPromptMessage> Messages, string Provider, string Model, string Mode, string PromptVersion,
+    RagUsage Usage, IReadOnlyDictionary<string, long> LatencyMs);
+
 /// <summary>Событие потока RAG.</summary>
 /// <param name="Type">sources, token, done или error.</param>
 /// <param name="Sources">Источники.</param>
@@ -139,6 +199,12 @@ public sealed record RagEvent(string Type, IReadOnlyList<RagSource>? Sources = n
 /// <summary>Клиент внутреннего сервиса RAG.</summary>
 public interface IRagClient
 {
+    /// <summary>Читает состояние сервиса RAG и его моделей.</summary>
+    /// <param name="ct">Токен отмены.</param>
+    /// <returns>Состояние RAG либо null, если сервис недоступен.</returns>
+    Task<RagHealthResult?> HealthAsync(CancellationToken ct = default) =>
+        Task.FromResult<RagHealthResult?>(null);
+
     /// <summary>Ставит версию документа в очередь индексации.</summary>
     Task<RagIngestResult> IngestAsync(RagScopeRequest scope, RagDocumentMeta doc, string relativePath, CancellationToken ct = default);
     /// <summary>Читает состояние задания.</summary>
@@ -160,6 +226,16 @@ public interface IRagClient
     IAsyncEnumerable<RagEvent> QueryAsync(RagScopeRequest scope, string question, string mode, int topK,
         RagGenerationOptions? generation, CancellationToken ct = default) =>
         QueryAsync(scope, question, mode, topK, ct);
+
+    /// <summary>Выполняет генерацию по явно переданным источникам без поиска по индексу.</summary>
+    /// <param name="scope">Scope-токен и допустимые адреса источников.</param>
+    /// <param name="request">Вопрос, источники и параметры генерации.</param>
+    /// <param name="ct">Токен отмены.</param>
+    /// <returns>Ответ модели и сведения о вызове.</returns>
+    Task<RagGenerateResult> GenerateAsync(RagScopeRequest scope, RagGenerateRequest request,
+        CancellationToken ct = default) =>
+        Task.FromException<RagGenerateResult>(new NotSupportedException(
+            "Клиент RAG не поддерживает генерацию по явным источникам."));
 }
 
 /// <summary>Хранилище оригиналов документов в томе данных приложения.</summary>

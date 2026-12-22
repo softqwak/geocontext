@@ -44,8 +44,12 @@ public class ContractTests
             var health = await client.GetAsync("/v1/health");
             Assert.Equal(HttpStatusCode.OK, health.StatusCode);
             using var healthDoc = JsonDocument.Parse(await health.Content.ReadAsStringAsync());
-            foreach (var field in new[] { "status", "ollama", "reranker", "qdrant", "queue", "phase", "modes" })
+            foreach (var field in new[] { "status", "ollama", "embedding", "reranker", "qdrant", "models", "queue", "phase", "modes" })
                 Assert.True(healthDoc.RootElement.TryGetProperty(field, out _), field);
+            var healthModels = healthDoc.RootElement.GetProperty("models");
+            Assert.Equal("bge-m3", healthModels.GetProperty("embedding").GetProperty("model").GetString());
+            Assert.True(healthModels.GetProperty("embedding").GetProperty("ready").GetBoolean());
+            Assert.Equal("bge-reranker-v2-m3", healthModels.GetProperty("reranker").GetProperty("model").GetString());
 
             var data = Encoding.UTF8.GetBytes("# Reglament\n\nDezhurny proveryaet zhurnal smeny.");
             var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(data));
@@ -88,6 +92,28 @@ public class ContractTests
             Assert.NotEmpty(queryDoc.RootElement.GetProperty("answer").GetString()!);
             Assert.True(queryDoc.RootElement.GetProperty("citations").GetArrayLength() >= 1);
             Assert.Equal("v1", queryDoc.RootElement.GetProperty("index_version").GetString());
+
+            var generate = await client.PostAsJsonAsync("/v1/generate", new
+            {
+                scope = token,
+                question = "zhurnal smeny",
+                mode = "fast",
+                sources = new[]
+                {
+                    new
+                    {
+                        address, doc_id = "doc:abc", version = 1, source = "r.md", title = "Reglament",
+                        section = "", text = "Dezhurny proveryaet zhurnal smeny."
+                    }
+                }
+            }, Json);
+            Assert.Equal(HttpStatusCode.OK, generate.StatusCode);
+            using var generateDoc = JsonDocument.Parse(await generate.Content.ReadAsStringAsync());
+            Assert.NotEmpty(generateDoc.RootElement.GetProperty("answer").GetString()!);
+            Assert.Equal(2, generateDoc.RootElement.GetProperty("messages").GetArrayLength());
+            Assert.Equal("system", generateDoc.RootElement.GetProperty("messages")[0].GetProperty("role").GetString());
+            Assert.True(generateDoc.RootElement.GetProperty("citations").GetArrayLength() >= 1);
+            Assert.True(generateDoc.RootElement.GetProperty("usage").GetProperty("prompt_tokens").GetInt32() > 0);
 
             var stream = await client.PostAsJsonAsync("/v1/query",
                 new { scope = token, question = "zhurnal smeny", stream = true }, Json);

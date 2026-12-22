@@ -36,6 +36,8 @@ jobs:
         include:
           - {component: api, file: Dockerfile, target: runtime}
           - {component: rag, file: rag/Dockerfile, target: runtime}
+          - {component: embedding, file: rag/Dockerfile.embedding, target: runtime}
+          - {component: reranker, file: rag/Dockerfile.reranker, target: runtime}
     steps:
       - uses: actions/checkout@v4
         with:

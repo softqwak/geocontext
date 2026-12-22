@@ -67,7 +67,10 @@ public sealed class RagService : IDisposable
         var httpQdrant = new HttpClient { Timeout = TimeSpan.FromSeconds(config.Qdrant.TimeoutSec) };
         if (config.Providers.Mode == "real")
         {
-            Embedder = embedder ?? new OllamaEmbedder(httpEmbed, config.Ollama);
+            var embeddingApi = config.Ollama.Api?.Trim().ToLowerInvariant();
+            Embedder = embedder ?? (embeddingApi == "openai"
+                ? new OpenAiEmbedder(httpEmbed, config.Ollama)
+                : new OllamaEmbedder(httpEmbed, config.Ollama));
             Index = index ?? new QdrantIndex(httpQdrant, config.Qdrant);
             Reranker = reranker ?? new HttpReranker(httpRerank, config.Reranker);
             Llm = llm ?? new OllamaLlm(httpLlm, config.Ollama);
@@ -153,11 +156,27 @@ public sealed class RagService : IDisposable
     public object Health()
     {
         var (pending, running) = jobs.Counts();
+        var embeddingReady = SafeHealth(Embedder);
+        var rerankerReady = SafeHealth(Reranker);
+        var localLlmReady = SafeHealth(Llm) && embeddingReady;
         return new
         {
             status = "ok", version = "0.1.0",
-            ollama = SafeHealth(Llm) && SafeHealth(Embedder),
-            reranker = SafeHealth(Reranker), qdrant = SafeHealth(Index),
+            ollama = localLlmReady,
+            embedding = embeddingReady,
+            reranker = rerankerReady, qdrant = SafeHealth(Index),
+            models = new
+            {
+                embedding = new
+                {
+                    model = config.Ollama.EmbedModel, dimensions = Embedder.Dim, ready = embeddingReady,
+                    source = config.Ollama.Source
+                },
+                reranker = new
+                {
+                    model = config.Reranker.Model, ready = rerankerReady, source = config.Reranker.Source
+                }
+            },
             queue = new { pending, running }, phase = Phase(),
             index_version = IndexVersion, modes = config.Modes.Keys.OrderBy(x => x).ToArray()
         };
@@ -563,6 +582,79 @@ public sealed class RagService : IDisposable
             latency_ms = latency, usage = done.Usage
         });
         yield return new QueryEvent { Type = "done", Done = done };
+    }
+
+    /// <summary>Выполняет генерацию по явно переданным приложением фрагментам без поиска по индексу.</summary>
+    /// <param name="scope">Проверенная область доступа; адреса источников должны входить в неё.</param>
+    /// <param name="question">Вопрос пользователя.</param>
+    /// <param name="mode">Режим генерации fast, quality или russian.</param>
+    /// <param name="sources">Упорядоченные источники с текстами.</param>
+    /// <param name="generation">Явный поставщик, модель и ключ или null для локального режима.</param>
+    /// <returns>Ответ, сообщения промпта, поставщик, модель, цитаты и расход токенов.</returns>
+    public GenerateResult Generate(Scope scope, string question, string mode, IReadOnlyList<SourceMeta> sources,
+        RagGenerationOptions? generation = null)
+    {
+        var started = Stopwatch.StartNew();
+        if (string.IsNullOrWhiteSpace(question)) throw new RagException("validation_error", "Пустой вопрос", 422);
+        if (question.Length > 8192) throw new RagException("validation_error", "Вопрос длиннее 8192 символов", 422);
+        if (sources == null || sources.Count == 0)
+            throw new RagException("validation_error", "Не переданы источники для генерации", 422);
+        if (sources.Count > 50) throw new RagException("validation_error", "Слишком много источников", 422);
+        var ordered = new List<SourceMeta>(sources.Count);
+        foreach (var source in sources)
+        {
+            var address = string.IsNullOrWhiteSpace(source.Doc.Address)
+                ? $"{source.Doc.Id}/{source.Doc.Version}" : source.Doc.Address;
+            if (!scope.Allows(address))
+                throw new RagException("forbidden", "Scope-токен не разрешает источник", 403);
+            if (string.IsNullOrWhiteSpace(source.Doc.Id) || string.IsNullOrWhiteSpace(source.Text))
+                throw new RagException("validation_error", "Источник без идентификатора или текста", 422);
+            ordered.Add(source);
+        }
+        var options = OptionsForMode(mode, generation);
+        var messages = PromptBuilder.Build(question, ordered, config.Search.MaxContextTokens);
+        var promptTokens = TextUtil.EstimateTokens(string.Join('\n', messages.Select(m => m.Content)));
+        var parts = new StringBuilder();
+        UsageInfo? reportedUsage = null;
+        var generator = ResolveLlm(generation);
+        EnterQuery();
+        try
+        {
+            if (generator is IUsageReportingLlm reporting)
+            {
+                foreach (var token in reporting.StreamWithUsage(messages, options, usage => reportedUsage = usage))
+                    parts.Append(token);
+            }
+            else
+            {
+                foreach (var token in generator.Stream(messages, options)) parts.Append(token);
+            }
+        }
+        finally { ExitQuery(); }
+        var answerText = parts.ToString().Trim();
+        var citations = Citations.ForAnswer(answerText, ordered);
+        var usage = reportedUsage is { PromptTokens: > 0 } reported
+            ? reported
+            : new UsageInfo
+            {
+                PromptTokens = promptTokens, CompletionTokens = TextUtil.EstimateTokens(answerText)
+            };
+        var result = new GenerateResult
+        {
+            Answer = answerText, Citations = citations, Messages = [.. messages], Mode = mode,
+            Provider = generator switch { FakeLlm => "fake", OllamaLlm => "ollama", OpenAiLlm => "openai", _ => "custom" },
+            Model = generator is FakeLlm ? "fake-v1" : options.Model,
+            PromptVersion = config.Llm.PromptVersion, Usage = usage,
+            LatencyMs = new Dictionary<string, long> { ["total"] = started.ElapsedMilliseconds }
+        };
+        logger.Write("query", new
+        {
+            @event = "generate", owner = scope.Owner, jti = scope.Jti, mode, provider = result.Provider, model = result.Model,
+            prompt_version = result.PromptVersion,
+            citations = citations.Select(c => new { n = c.N, doc = DocAddress(c) }).ToArray(),
+            latency_ms = result.LatencyMs, usage = result.Usage
+        });
+        return result;
     }
 
     /// <summary>Выполняет запрос и возвращает итог или бросает ошибку.</summary>

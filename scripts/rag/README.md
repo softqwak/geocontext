@@ -7,7 +7,7 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File ".\scripts\rag\<имя>.ps1"
 ```
 
-Рабочий каталог `C:\Users\valya\rag` можно переопределить переменной окружения `RAG_ROOT`.
+Рабочий каталог по умолчанию — `%USERPROFILE%\rag`, его можно переопределить переменной окружения `RAG_ROOT`.
 Конфигурация Qdrant для нативного режима разработки и обслуживания — `deploy/rag/qdrant/`
 (в локальном стенде Qdrant работает без публикации портов в профиле `rag` корневого `compose.yaml`).
 Добавлен `30-host-relay.ps1` — заготовка узкого host-relay для связки контейнера RAG с нативными
@@ -30,7 +30,7 @@ Ollama и реранкером (требует прав администрато
 
 | Скрипт | Что делает | Когда запускать |
 |---|---|---|
-| `10-reranker-start.ps1` | Поднимает `llama-server` из комплекта Ollama с GGUF `bge-reranker-v2-m3-Q8_0` в режиме `--reranking --pooling rank` на `127.0.0.1:8081`. Для GPU автоматически ставит рабочей папкой `lib\ollama\cuda_v13` (иначе llama-server не видит CUDA-бэкенд и всё считает на CPU). Лог — `C:\Users\valya\rag\logs\reranker.log`, PID — `C:\Users\valya\rag\run\reranker.pid`. Замеры: GPU — 25 пар за 0.31 с (прогрет; первый запрос ~4.5 с), CPU — ~7.9 с | Перед запросами к RAG, если реранкер ещё не запущен. `-CpuOnly` — считать на CPU: VRAM 0, удобно при работе с 7B на GPU |
+| `10-reranker-start.ps1` | Поднимает `llama-server` из комплекта Ollama с GGUF `bge-reranker-v2-m3-Q8_0` в режиме `--reranking --pooling rank` на `127.0.0.1:8081`. Для GPU автоматически ставит рабочей папкой `lib\ollama\cuda_v13` (иначе llama-server не видит CUDA-бэкенд и всё считает на CPU). Лог — `%USERPROFILE%\rag\logs\reranker.log`, PID — `%USERPROFILE%\rag\run\reranker.pid`. Замеры: GPU — 25 пар за 0.31 с (прогрет; первый запрос ~4.5 с), CPU — ~7.9 с | Перед запросами к RAG, если реранкер ещё не запущен. `-CpuOnly` — считать на CPU: VRAM 0, удобно при работе с 7B на GPU |
 | `11-reranker-stop.ps1` | Останавливает реранкер, освобождает VRAM | Когда реранкер больше не нужен или нужна VRAM под 7B LLM |
 | `12-reranker-test.ps1` | Отправляет тестовый запрос `/rerank` (вопрос + 4 документа) и показывает релевантность по убыванию | После запуска реранкера — убедиться, что он отвечает и правильно ранжирует |
 

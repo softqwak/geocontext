@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 
 # --- Пути ---
 $RepoRoot       = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$RagRoot        = if ($env:RAG_ROOT) { $env:RAG_ROOT } else { 'C:\Users\valya\rag' }                      # рабочая папка RAG (модели, данные, логи)
+$RagRoot        = if ($env:RAG_ROOT) { $env:RAG_ROOT } else { Join-Path $env:USERPROFILE 'rag' }           # рабочая папка RAG (модели, данные, логи)
 $QdrantCompose  = Join-Path $RepoRoot 'deploy\rag\qdrant\docker-compose.yml'
 $QdrantConfig   = Join-Path $RepoRoot 'deploy\rag\qdrant\production.yaml'
 $QdrantSnapshots= Join-Path $RagRoot 'qdrant\snapshots'

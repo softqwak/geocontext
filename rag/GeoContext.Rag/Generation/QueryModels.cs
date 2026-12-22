@@ -7,6 +7,31 @@ public sealed class UsageInfo
     public int PromptTokens { get; set; }
     /// <summary>Токены ответа.</summary>
     public int CompletionTokens { get; set; }
+    /// <summary>Всего токенов запроса и ответа.</summary>
+    public int TotalTokens => PromptTokens + CompletionTokens;
+}
+
+/// <summary>Итог генерации по явно переданным источникам.</summary>
+public sealed class GenerateResult
+{
+    /// <summary>Текст ответа модели.</summary>
+    public string Answer { get; set; } = "";
+    /// <summary>Цитаты, упомянутые в ответе.</summary>
+    public List<Citation> Citations { get; set; } = [];
+    /// <summary>Сообщения, отправленные модели.</summary>
+    public List<ChatMessage> Messages { get; set; } = [];
+    /// <summary>Режим генерации.</summary>
+    public string Mode { get; set; } = "fast";
+    /// <summary>Модель.</summary>
+    public string Model { get; set; } = "";
+    /// <summary>Фактический поставщик генерации.</summary>
+    public string Provider { get; set; } = "none";
+    /// <summary>Версия промпта.</summary>
+    public string PromptVersion { get; set; } = "v1";
+    /// <summary>Токены.</summary>
+    public UsageInfo Usage { get; set; } = new();
+    /// <summary>Тайминги.</summary>
+    public Dictionary<string, long> LatencyMs { get; set; } = new();
 }
 
 /// <summary>Финальные поля ответа с цитатами.</summary>

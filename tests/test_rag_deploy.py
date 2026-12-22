@@ -18,8 +18,8 @@ class RagDeploy(unittest.TestCase):
         self.assertIn("geocontext.localhost", caddy)
         self.assertIn("reverse_proxy geocontext-frontend:8080", caddy)
         self.assertIn("/health /auth/start", caddy)
-        self.assertIn("agent1.localhost", caddy)
-        self.assertIn("agent2.localhost", caddy)
+        self.assertNotIn("agent1.localhost", caddy)
+        self.assertNotIn("agent2.localhost", caddy)
         self.assertIn("@rag_runs path /api/rag/runs", caddy)
         self.assertIn("response_header_timeout 180s", caddy)
         self.assertIn("flush_interval -1", caddy)
@@ -44,7 +44,7 @@ class RagDeploy(unittest.TestCase):
         self.assertIn("/v1/models", relay)
         spec = (ROOT / "contracts/rag.openapi.yaml").read_text(encoding="utf-8")
         for path in ("/v1/health:", "/v1/ingest:", "/v1/jobs/{job_id}:", "/v1/documents/{doc_id}/{version}:",
-                     "/v1/search:", "/v1/query:"):
+                     "/v1/search:", "/v1/generate:", "/v1/query:"):
             self.assertIn(path, spec)
         for name in ("ScopeToken:", "QueryEvent:", "Error:"):
             self.assertIn(name, spec)

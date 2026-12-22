@@ -57,7 +57,11 @@ public sealed record RunnerEvidence(Address Material, string Fragment);
 /// <param name="Answer">Текст ответа.</param>
 /// <param name="Evidence">Доказательства.</param>
 public sealed record RunnerAnswer(string Status, double Confidence, string ConfidenceExplanation, string Answer,
-    ImmutableArray<RunnerEvidence> Evidence);
+    ImmutableArray<RunnerEvidence> Evidence)
+{
+    /// <summary>Обмен с моделью, если ответ получен через LLM.</summary>
+    public ModelExchange? Model { get; init; }
+}
 
 /// <summary>Результат выполнения запуска по снимку.</summary>
 /// <param name="Answers">Ответы в порядке вопросов.</param>
@@ -71,6 +75,14 @@ public interface IResearchRunner
     /// <param name="ct">Токен отмены.</param>
     /// <returns>Ответы по вопросам.</returns>
     RunnerResult Execute(IReadOnlyList<RunnerQuestion> questions, CancellationToken ct = default);
+
+    /// <summary>Асинхронно выполняет снимок вопросов с доступом к владельцу для внешнего вызова.</summary>
+    /// <param name="questions">Вопросы и материалы снимка.</param>
+    /// <param name="ownerDid">DID владельца сеанса.</param>
+    /// <param name="ct">Токен отмены.</param>
+    /// <returns>Ответы по вопросам.</returns>
+    Task<RunnerResult> ExecuteAsync(IReadOnlyList<RunnerQuestion> questions, string ownerDid,
+        CancellationToken ct = default) => Task.FromResult(Execute(questions, ct));
 }
 
 /// <summary>Учебный детерминированный исполнитель: извлекает фрагменты из привязанных материалов без сети и LLM.</summary>

@@ -846,7 +846,10 @@ public sealed class FoundationService
                 runContent.StartedAt, runContent.CompletedAt, runContent.ExecutorDid, runExecutor),
             new StatementResultInfo(reportVersion.Key.Id, reportVersion.Key.Version, reportVersion.CreatedAt,
                 report.ExecutorDid, resultExecutor, reportSignature),
-            answer.Status, answer.Confidence, answer.ConfidenceExplanation, answer.Answer, evidenceList.ToImmutable());
+            answer.Status, answer.Confidence, answer.ConfidenceExplanation, answer.Answer, evidenceList.ToImmutable())
+        {
+            Model = answer.Model
+        };
     }
 
     /// <summary>Принимает предложение и подписывает утверждение либо создаёт его новую версию.</summary>
@@ -1463,7 +1466,15 @@ public sealed class FoundationService
     /// <param name="researchKey">Точная версия исследования.</param>
     /// <param name="ct">Токен отмены.</param>
     /// <returns>Запуск и отчёт либо сбой запуска.</returns>
-    public RunOutcome RunResearch(string did, Address researchKey, CancellationToken ct = default)
+    public RunOutcome RunResearch(string did, Address researchKey, CancellationToken ct = default) =>
+        RunResearchAsync(did, researchKey, ct).GetAwaiter().GetResult();
+
+    /// <summary>Асинхронно запускает исследование и сохраняет подписанный отчёт с обменом с моделью.</summary>
+    /// <param name="did">DID агента-исполнителя.</param>
+    /// <param name="researchKey">Точная версия исследования.</param>
+    /// <param name="ct">Токен отмены.</param>
+    /// <returns>Запуск и отчёт либо сбой запуска.</returns>
+    public async Task<RunOutcome> RunResearchAsync(string did, Address researchKey, CancellationToken ct = default)
     {
         var access = Access(did);
         var research = access.Require(researchKey, ObjectTypes.Research);
@@ -1540,7 +1551,7 @@ public sealed class FoundationService
         string? failure = null;
         try
         {
-            result = runner.Execute(runnerQuestions, ct);
+            result = await runner.ExecuteAsync(runnerQuestions, did, ct);
             if (!ValidateRunnerResult(result, snapshots))
             {
                 failure = "Исполнитель вернул некорректный результат.";
@@ -1550,6 +1561,10 @@ public sealed class FoundationService
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
+        }
+        catch (RagClientException e)
+        {
+            failure = e.Message;
         }
         catch (Exception)
         {
@@ -1594,7 +1609,10 @@ public sealed class FoundationService
                     materialContent.Kind, primaryAuthor.Did, materialVersion.Authors, signature));
             }
             answers.Add(new ReportQuestionAnswer(snapshot.Question, snapshot.Position, snapshot.Text, snapshot.Authors,
-                answer.Status, answer.Confidence, answer.ConfidenceExplanation, answer.Answer, evidence.ToImmutable()));
+                answer.Status, answer.Confidence, answer.ConfidenceExplanation, answer.Answer, evidence.ToImmutable())
+            {
+                Model = answer.Model
+            });
         }
         var runContent = new RunContent(research.Key, researchContent.Title, research.Authors, research.Policy,
             [.. snapshots.Select(x => x.Snapshot)], did, RunStates.Succeeded, now, completed, null, reportAddress);

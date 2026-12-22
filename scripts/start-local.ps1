@@ -10,30 +10,22 @@ $previousRag = $env:RAG_ENABLED
 $previousSecret = $env:RAG_SCOPE_SECRET_FILE
 Push-Location "$PSScriptRoot/.."
 try {
-    if (!$env:GEO_FRONTEND_CONTEXT -and !(Test-Path '../geocontext-fronted/Dockerfile') -and
-        (Test-Path '../GeoContext-Frontend/Dockerfile')) {
-        $env:GEO_FRONTEND_CONTEXT = '../GeoContext-Frontend'
+    if (!$env:GEO_FRONTEND_CONTEXT) {
+        foreach ($candidate in @('../geocontext-fronted', '../geocontext-frontend', '../GeoContext-Frontend')) {
+            if (Test-Path (Join-Path $candidate 'Dockerfile') -PathType Leaf) {
+                $env:GEO_FRONTEND_CONTEXT = $candidate
+                break
+            }
+        }
     }
     $frontend = if ($env:GEO_FRONTEND_CONTEXT) { $env:GEO_FRONTEND_CONTEXT } else { '../geocontext-fronted' }
-    foreach ($path in @(
-        "$frontend/compose.yaml",
-        "$frontend/Dockerfile",
-        '../cybercore-agents/compose.yaml',
-        '../cybercore-agents/.local/agent1.txt',
-        '../cybercore-agents/.local/agent2.txt'
-    )) {
+    foreach ($path in @("$frontend/compose.yaml", "$frontend/Dockerfile")) {
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) {
-            throw "Missing $path. See README.md for first-time setup."
+            throw "Missing $path. Set GEO_FRONTEND_CONTEXT to the geocontext-fronted checkout."
         }
     }
 
     & "$PSScriptRoot/ensure-network.ps1"
-    $networks = docker network ls --format '{{.Name}}'
-    if ($LASTEXITCODE) { throw 'Cannot list Docker networks' }
-    if ($networks -notcontains 'cybercore-agents-net') {
-        docker network create cybercore-agents-net | Out-Null
-        if ($LASTEXITCODE) { throw 'Cannot create cybercore-agents-net' }
-    }
 
     $volumes = docker volume ls --format '{{.Name}}'
     if ($LASTEXITCODE) { throw 'Cannot list Docker volumes' }
@@ -43,18 +35,23 @@ try {
     }
 
     if ($WithRag) {
-        $secret = (Resolve-Path '../cybercore-agents/.local').Path + '\rag_scope_secret'
+        $localDir = Join-Path (Get-Location) '.local'
+        New-Item -ItemType Directory -Force -Path $localDir | Out-Null
+        $secret = Join-Path $localDir 'rag_scope_secret'
         if (!(Test-Path -LiteralPath $secret -PathType Leaf)) {
-            $bytes = [Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
-            [IO.File]::WriteAllText($secret, [Convert]::ToHexString($bytes))
+            $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+            try {
+                $bytes = New-Object byte[] 32
+                $rng.GetBytes($bytes)
+                $hex = -join ($bytes | ForEach-Object { $_.ToString('x2') })
+                [IO.File]::WriteAllText($secret, $hex)
+            } finally {
+                $rng.Dispose()
+            }
         }
         $env:RAG_SCOPE_SECRET_FILE = $secret
         $env:RAG_ENABLED = 'true'
     }
-
-    Write-Host 'Starting cybercore-agents...'
-    docker compose -f '../cybercore-agents/compose.yaml' up -d --no-build --wait --wait-timeout 180
-    if ($LASTEXITCODE) { throw 'Cannot start cybercore-agents. Check its Docker images and volumes.' }
 
     $profiles = @()
     if ($WithDocs) { $profiles += '--profile', 'docs' }

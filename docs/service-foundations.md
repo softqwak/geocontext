@@ -37,8 +37,8 @@
 | `material` | `kind` (`document` или `geojson`), `title`, `mediaType`, `text`, `geoJson`, `sha256` |
 | `template` | `title` (название-заготовка), `questions: [{id,version}]` — производные вопросы каркаса |
 | `run` | `research`, `researchTitle`, `researchAuthors`, `researchPolicy`, `questions` (снимок каждого вопроса с текстом, авторами, политикой, материалами и утверждениями-контекстами), `executorDid`, `state`, `startedAt`, `completedAt`, `failure`, `report` |
-| `report` | `run`, `research`, `researchTitle`, `executorDid`, `answers`: по каждому вопросу `question`, `position`, `questionText`, `authors`, `status`, `confidence`, `confidenceExplanation`, `answer`, `evidence` |
-| `statement` | `title`, `text`, `results`: результаты-основания `{research:{id,version,title,policy}, question:{id,version,text,authors}, run:{id,version,number,startedAt,completedAt,executorDid,executor}, result:{id,version,createdAt,executorDid,executor,signature}, status, confidence, confidenceExplanation, answer, evidence:[{fragment, material:{id,version}, title, kind, authors, authorDid, signature, policy}]}` |
+| `report` | `run`, `research`, `researchTitle`, `executorDid`, `answers`: по каждому вопросу `question`, `position`, `questionText`, `authors`, `status`, `confidence`, `confidenceExplanation`, `answer`, `evidence`, необязательный `model` — обмен с моделью `{provider, model, promptVersion, messages:[{role,content}], response, usage:{promptTokens,completionTokens,totalTokens}, latencyMs?}` |
+| `statement` | `title`, `text`, `results`: результаты-основания `{research:{id,version,title,policy}, question:{id,version,text,authors}, run:{id,version,number,startedAt,completedAt,executorDid,executor}, result:{id,version,createdAt,executorDid,executor,signature}, status, confidence, confidenceExplanation, answer, evidence:[{fragment, material:{id,version}, title, kind, authors, authorDid, signature, policy}], model?}` |
 
 У исследования нет общей темы, цели, поля «Агенты исследования» и общего набора материалов.
 Материал привязывается только к вопросу и может входить в несколько вопросов одной версией.
@@ -211,7 +211,9 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
 - `answer` — текст ответа; для `answered`/`partial` непустой;
 - `evidence`: `fragment`, `material` (`id + version`), `materialTitle`, `materialKind`,
   `materialAuthorDid`, `materialAuthors` и снимок `materialSignature` (DID, роль, время, алгоритм,
-  `keyId`, схема, хеш, подпись, проверка).
+  `keyId`, схема, хеш, подпись, проверка);
+- необязательный `model`: поставщик, модель, версия промпта, отправленные сообщения, ответ модели,
+  расход токенов и тайминги; копируется в основание утверждения и необязателен для старых отчётов.
 
 Сбой исполнителя сохраняет подписанный запуск в состоянии `failed` с причиной и без отчёта;
 предыдущие отчёты не меняются. История: `GET /api/v2/research/{id}/runs` (состояние, время, версия
@@ -223,9 +225,13 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
 и все материалы доказательств. Если хотя бы один материал скрыт, отчёт не раскрывается через
 `GET /api/v2/reports/{id}/{version}` и не попадает в выборки.
 
-Учебный исполнитель `DeterministicResearchRunner` — изолируемый адаптер без сети и LLM: он
-извлекает фрагменты из привязанных материалов и возвращает детерминированные статусы/уверенность.
-Его заменяет любая реализация `IResearchRunner`.
+Рабочий запуск исследования выполняет `RagResearchRunner`: он передаёт вопрос, привязанные
+материалы и утверждения-контексты в `POST /v1/generate` внутреннего RAG-сервиса, который собирает
+промпт и вызывает выбранного поставщика модели (локальный Ollama или внешний OpenAI-совместимый API
+по сохранённому ключу). Обмен с моделью сохраняется в отчёте и основании утверждения. Если RAG или
+модель недоступны, запуск подписывается в состоянии `failed` с безопасной причиной.
+Учебный исполнитель `DeterministicResearchRunner` остаётся изолированным адаптером без сети и LLM
+для синтетического набора и тестов; его заменяет любая реализация `IResearchRunner`.
 
 ## 8. Маршруты API v2
 

@@ -51,23 +51,12 @@
 Эти команды управляют только приложением и сайтом. Для локальных адресов оставьте включённым gateway корневого Compose. Не запускайте второй шлюз на тех же портах. Если стенд уже перенесён с версии 0.2, повторная инициализация не требуется.
 
 - [Геоконтекст](https://geocontext.localhost) · [Документация](https://docs.geocontext.localhost)
-- [Первый агент](https://agent1.localhost) · [Второй агент](https://agent2.localhost)
 
-Шлюз открывает по `geocontext.localhost` production-сборку GeoContext-Frontend, а запросы `/api/*`, `/health` и `/auth/start` передаёт серверу API. Экран входа показывает ссылки на настроенных реальных агентов; пароль вводится только на сайте выбранного агента. Для тестовой установки пароли хранятся вне приложения в `../cybercore-agents/.local/agent1.txt` и `agent2.txt`. Сессия приложения действует 30 минут. Выход завершает только эту сессию. На общем компьютере выйдите также из самого агента.
+Шлюз открывает по `geocontext.localhost` production-сборку GeoContext-Frontend, а запросы `/api/*`, `/health` и `/auth/start` передаёт серверу API. Экран входа открывает внешнего реального агента Cybercore по его HTTPS-ссылке; локальные тестовые агенты в стенд не входят. Пароль вводится только на сайте выбранного агента. Сессия приложения действует 30 минут. Выход завершает только эту сессию. На общем компьютере выйдите также из самого агента.
 
 ## Первая установка стенда разработчика
 
-Нужны Docker Desktop с Linux-контейнерами и Compose, PowerShell и свободные локальные порты 80 и 443. Для первого скачивания образов и сборки потребуется сеть. Для двух тестовых агентов разместите исходники cybercore-agent (проверена ревизия 06fa010) рядом с GeoContext. Для start-local.ps1 также нужен соседний репозиторий geocontext-fronted. Допускается имя GeoContext-Frontend или путь из GEO_FRONTEND_CONTEXT.
-
-Скопируйте шаблон тестовых агентов один раз в **отсутствующий** соседний каталог. Локальный шлюз входит в корневой `compose.yaml` GeoContext и использует `gateway/Caddyfile` напрямую; отдельный `cybercore-gateway` для локального запуска не нужен.
-
-```powershell
-Copy-Item deploy/standalone/cybercore-agents .. -Recurse
-& { Push-Location ../cybercore-agents; try { ./start.ps1 -Initialize } finally { Pop-Location } }
-./scripts/start-local.ps1
-```
-
-Ключ -Initialize предназначен только для пустого стенда. Для существующих томов выполняйте start.ps1 без параметров в соответствующей папке. Обычный запуск GeoContext не требует исходников агента.
+Нужны Docker Desktop с Linux-контейнерами и Compose, PowerShell и свободные локальные порты 80 и 443. Для первого скачивания образов и сборки потребуется сеть. Для start-local.ps1 нужен соседний репозиторий geocontext-fronted (допускается каталог `geocontext-frontend`, имя `GeoContext-Frontend` или путь из `GEO_FRONTEND_CONTEXT`). Локальный шлюз входит в корневой `compose.yaml` GeoContext и использует `gateway/Caddyfile` напрямую; отдельный `cybercore-gateway` для локального запуска не нужен.
 
 ## Доверие HTTPS
 
@@ -86,9 +75,7 @@ Import-Certificate -FilePath (Resolve-Path .local/root.crt).Path -CertStoreLocat
 docker compose --profile docs ps
 .\scripts\diagnose.ps1
 docker compose --profile test run --rm --build tests
-python scripts/smoke.py --secrets ../cybercore-agents/.local
 .\scripts\stop.ps1
-python scripts/smoke.py --agents-only --secrets ../cybercore-agents/.local
 ```
 
-Интеграционная проверка требует Python 3 и явного доступа к секретам тестового стенда. Сервер не монтирует эти файлы. Остановка приложения сохраняет тома. Подробности см. в [диагностике](docs/operations.md).
+Остановка приложения сохраняет тома. Подробности см. в [диагностике](docs/operations.md).

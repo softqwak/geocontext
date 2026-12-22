@@ -1,0 +1,6 @@
+FROM ghcr.io/ggml-org/llama.cpp:server@sha256:717b514ae769fce39288dcc6eec8f19314d19e8339020881beae7fce03e6928e AS runtime
+WORKDIR /app
+EXPOSE 8080
+ADD --checksum=sha256:950f4a8e5e19477a6d3c26d2f162233c20002c601f75e4b002e3239997821167 https://huggingface.co/gpustack/bge-m3-GGUF/resolve/main/bge-m3-Q8_0.gguf /models/bge-m3-Q8_0.gguf
+ENTRYPOINT ["/app/llama-server"]
+CMD ["--model", "/models/bge-m3-Q8_0.gguf", "--alias", "bge-m3", "--embedding", "--pooling", "cls", "--host", "0.0.0.0", "--port", "8080", "--ctx-size", "8192", "-b", "512", "-ub", "512"]

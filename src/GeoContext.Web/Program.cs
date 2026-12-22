@@ -25,13 +25,18 @@ builder.Services.AddDbContext<AuditStore>(o => o.UseSqlite($"Data Source={Path.C
 builder.Services.AddScoped<Journal>();
 builder.Services.AddScoped<IResearchStore, ResearchStore>();
 builder.Services.AddSingleton<IObjectTypeCatalog>(_ => ObjectTypeCatalog.CreateDefault());
-builder.Services.AddSingleton<IResearchRunner, DeterministicResearchRunner>();
+builder.Services.AddSingleton<DeterministicResearchRunner>();
+builder.Services.AddScoped<IResearchRunner, RagResearchRunner>();
 builder.Services.AddScoped<IFoundationStore, FoundationStore>();
 builder.Services.AddScoped<IAccountSettingsStore, AccountSettingsStore>();
 builder.Services.AddScoped<ILlmKeyStore, ProtectedLlmKeyStore>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<IdempotencyService>();
-builder.Services.AddScoped<ISyntheticDatasetSeeder, SyntheticDatasetSeeder>();
+builder.Services.AddScoped<ISyntheticDatasetSeeder>(services => new SyntheticDatasetSeeder(
+    services.GetRequiredService<IFoundationStore>(),
+    services.GetRequiredService<IObjectSignatureService>(),
+    services.GetRequiredService<IObjectTypeCatalog>(),
+    services.GetRequiredService<DeterministicResearchRunner>()));
 builder.Services.AddScoped<FoundationService>();
 var ragSettings = new RagSettings
 {

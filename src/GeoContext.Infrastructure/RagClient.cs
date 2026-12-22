@@ -113,6 +113,46 @@ public sealed class HttpRagClient : IRagClient
     }
 
     /// <inheritdoc/>
+    public async Task<RagHealthResult?> HealthAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(3));
+            using var result = await RequestAsync(HttpMethod.Get, "v1/health", null, null, timeout.Token);
+            var root = result.RootElement;
+            static bool Flag(JsonElement root, string name) =>
+                root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
+            var embeddingReady = root.TryGetProperty("embedding", out _)
+                ? Flag(root, "embedding")
+                : Flag(root, "ollama");
+            var rerankerReady = Flag(root, "reranker");
+            RagModelHealth Model(string role, bool ready, int? dimensions) =>
+                root.TryGetProperty("models", out var models) && models.ValueKind == JsonValueKind.Object &&
+                models.TryGetProperty(role, out var model) && model.ValueKind == JsonValueKind.Object
+                    ? new RagModelHealth(
+                        model.TryGetProperty("model", out var name) && name.ValueKind == JsonValueKind.String
+                            ? name.GetString() : null,
+                        ready,
+                        dimensions,
+                        model.TryGetProperty("source", out var source) && source.ValueKind == JsonValueKind.String
+                            ? source.GetString() : null)
+                    : new RagModelHealth(null, ready, dimensions, null);
+            int? embeddingDimensions = null;
+            if (root.TryGetProperty("models", out var modelInfo) && modelInfo.ValueKind == JsonValueKind.Object &&
+                modelInfo.TryGetProperty("embedding", out var embedding) &&
+                embedding.ValueKind == JsonValueKind.Object &&
+                embedding.TryGetProperty("dimensions", out var dims) && dims.TryGetInt32(out var dimValue))
+                embeddingDimensions = dimValue;
+            return new RagHealthResult(embeddingReady, rerankerReady, Flag(root, "qdrant"),
+                Model("embedding", embeddingReady, embeddingDimensions),
+                Model("reranker", rerankerReady, null));
+        }
+        catch (RagClientException) { return null; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+    }
+
+    /// <inheritdoc/>
     public async Task<RagIngestResult> IngestAsync(RagScopeRequest scope, RagDocumentMeta doc, string relativePath,
         CancellationToken ct = default)
     {
@@ -200,6 +240,96 @@ public sealed class HttpRagClient : IRagClient
 
     private static double? DoubleOrNull(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetDouble() : null;
+
+    /// <inheritdoc/>
+    public async Task<RagGenerateResult> GenerateAsync(RagScopeRequest scope, RagGenerateRequest request,
+        CancellationToken ct = default)
+    {
+        using var result = await RequestAsync(HttpMethod.Post, "v1/generate", new
+        {
+            scope = ScopeToken(scope),
+            question = request.Question,
+            mode = request.Mode,
+            sources = request.Sources.Select(source => new Dictionary<string, object?>
+            {
+                ["address"] = source.Address,
+                ["doc_id"] = source.Doc.Id,
+                ["version"] = source.Doc.Version,
+                ["source"] = source.Source,
+                ["title"] = source.Title,
+                ["section"] = source.Section,
+                ["page"] = source.Page,
+                ["text"] = source.Text
+            }).ToArray(),
+            llm = new Dictionary<string, object?>
+            {
+                ["provider"] = request.Generation.Provider,
+                ["model"] = request.Generation.Model,
+                ["api_key"] = request.Generation.ApiKey
+            }
+        }, null, ct);
+        var root = result.RootElement;
+        var citations = new List<RagCitation>();
+        if (root.TryGetProperty("citations", out var citationArray) && citationArray.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in citationArray.EnumerateArray())
+            {
+                var doc = item.GetProperty("doc");
+                citations.Add(new RagCitation(
+                    item.GetProperty("n").GetInt32(),
+                    item.GetProperty("chunk_id").GetString() ?? "",
+                    new RagDocRef(doc.GetProperty("id").GetString() ?? "", doc.GetProperty("version").GetInt32()),
+                    item.GetProperty("source").GetString() ?? "",
+                    item.GetProperty("title").GetString() ?? "",
+                    item.GetProperty("section").GetString() ?? "",
+                    item.TryGetProperty("page", out var page) && page.ValueKind == JsonValueKind.Number
+                        ? page.GetInt32() : null,
+                    DoubleOrNull(item, "rerank_score")));
+            }
+        }
+        var messages = new List<RagPromptMessage>();
+        if (root.TryGetProperty("messages", out var messageArray) && messageArray.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in messageArray.EnumerateArray())
+            {
+                messages.Add(new RagPromptMessage(
+                    item.TryGetProperty("role", out var role) ? role.GetString() ?? "" : "",
+                    item.TryGetProperty("content", out var content) ? content.GetString() ?? "" : ""));
+            }
+        }
+        var promptTokens = 0;
+        var completionTokens = 0;
+        var totalTokens = 0;
+        if (root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
+        {
+            if (usage.TryGetProperty("prompt_tokens", out var prompt) && prompt.TryGetInt32(out var promptValue))
+                promptTokens = promptValue;
+            if (usage.TryGetProperty("completion_tokens", out var completion) &&
+                completion.TryGetInt32(out var completionValue))
+                completionTokens = completionValue;
+            if (usage.TryGetProperty("total_tokens", out var total) && total.TryGetInt32(out var totalValue))
+                totalTokens = totalValue;
+        }
+        if (totalTokens == 0) totalTokens = promptTokens + completionTokens;
+        var latency = new Dictionary<string, long>(StringComparer.Ordinal);
+        if (root.TryGetProperty("latency_ms", out var latencyElement) &&
+            latencyElement.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var item in latencyElement.EnumerateObject())
+                if (item.Value.ValueKind == JsonValueKind.Number && item.Value.TryGetInt64(out var value))
+                    latency[item.Name] = value;
+        }
+        return new RagGenerateResult(
+            root.TryGetProperty("answer", out var answer) ? answer.GetString() ?? "" : "",
+            citations,
+            messages,
+            root.TryGetProperty("provider", out var provider) ? provider.GetString() ?? "unknown" : "unknown",
+            root.TryGetProperty("model", out var model) ? model.GetString() ?? "" : "",
+            root.TryGetProperty("mode", out var mode) ? mode.GetString() ?? request.Mode : request.Mode,
+            root.TryGetProperty("prompt_version", out var promptVersion) ? promptVersion.GetString() ?? "v1" : "v1",
+            new RagUsage(promptTokens, completionTokens, totalTokens),
+            latency);
+    }
 
     /// <inheritdoc/>
     public IAsyncEnumerable<RagEvent> QueryAsync(RagScopeRequest scope, string question, string mode, int topK,

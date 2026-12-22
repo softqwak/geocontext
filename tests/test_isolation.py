@@ -24,8 +24,7 @@ class Isolation(unittest.TestCase):
         self.assertTrue(model["volumes"]["tls"]["external"])
         self.assertFalse(model.get("secrets"))
         self.assertEqual(model["networks"]["default"]["name"], "cybercore-apps-net")
-        self.assertEqual(model["networks"]["agents"]["name"], "cybercore-agents-net")
-        self.assertTrue(model["networks"]["agents"]["external"])
+        self.assertNotIn("agents", model["networks"])
         self.assertEqual(model["networks"]["rag"]["name"], "cybercore-rag-net")
         self.assertTrue(model["networks"]["rag"]["internal"])
         self.assertEqual(model["networks"]["rag-egress"]["name"], "cybercore-rag-egress")
@@ -35,7 +34,7 @@ class Isolation(unittest.TestCase):
         self.assertEqual(frontend["networks"]["default"]["aliases"], ["geocontext-frontend"])
         self.assertFalse(frontend.get("ports"))
         gateway = model["services"]["gateway"]
-        self.assertEqual(set(gateway["networks"]), {"default", "agents"})
+        self.assertEqual(set(gateway["networks"]), {"default"})
         self.assertEqual(gateway["depends_on"]["geocontext"]["condition"], "service_healthy")
         self.assertEqual(gateway["depends_on"]["frontend"]["condition"], "service_healthy")
         self.assertIn("/etc/caddy/Caddyfile", str(gateway["volumes"]))
@@ -54,14 +53,9 @@ class Isolation(unittest.TestCase):
         self.assertEqual(set(model["services"]["geocontext"]["networks"]), {"default", "rag"})
         self.assertEqual(model["services"]["geocontext"]["environment"]["Rag__Enabled"], "false")
 
-    def test_standalone_templates(self):
-        base = ROOT / "deploy/standalone"
-        agents = config(base / "cybercore-agents")
+    def test_gateway_template(self):
         gateway = config(ROOT / "gateway")
-        self.assertEqual(set(agents["services"]), {"agent-1", "agent-2"})
         self.assertEqual(set(gateway["services"]), {"gateway"})
-        self.assertEqual(agents["networks"]["default"]["name"], "cybercore-agents-net")
-        for model in agents, gateway:
-            self.assertTrue(all(v["external"] for v in model["volumes"].values()))
-            self.assertTrue(all(n["external"] for n in model["networks"].values()))
-            self.assertNotIn("../GeoContext", json.dumps(model))
+        self.assertTrue(all(v["external"] for v in gateway["volumes"].values()))
+        self.assertTrue(all(n["external"] for n in gateway["networks"].values()))
+        self.assertNotIn("../GeoContext", json.dumps(gateway))

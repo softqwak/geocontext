@@ -80,7 +80,10 @@
         "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
         "confidenceExplanation": { "type": "string", "minLength": 1 },
         "answer": { "type": "string" },
-        "evidence": { "type": "array", "items": { "$ref": "#/$defs/EvidenceRecord" } }
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/EvidenceRecord" } },
+        "model": {
+          "oneOf": [{ "$ref": "#/$defs/ModelExchange" }, { "type": "null" }]
+        }
       },
       "allOf": [
         {
@@ -88,6 +91,42 @@
           "then": { "properties": { "answer": { "minLength": 1 } } }
         }
       ]
+    },
+    "ModelMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "content"],
+      "properties": {
+        "role": { "type": "string" },
+        "content": { "type": "string" }
+      }
+    },
+    "ModelUsage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["promptTokens", "completionTokens", "totalTokens"],
+      "properties": {
+        "promptTokens": { "type": "integer", "minimum": 0 },
+        "completionTokens": { "type": "integer", "minimum": 0 },
+        "totalTokens": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ModelExchange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "model", "promptVersion", "messages", "response", "usage"],
+      "properties": {
+        "provider": { "type": "string", "minLength": 1 },
+        "model": { "type": "string", "minLength": 1 },
+        "promptVersion": { "type": "string" },
+        "messages": { "type": "array", "items": { "$ref": "#/$defs/ModelMessage" } },
+        "response": { "type": "string" },
+        "usage": { "$ref": "#/$defs/ModelUsage" },
+        "latencyMs": {
+          "type": "object",
+          "additionalProperties": { "type": "integer" }
+        }
+      }
     }
   }
 }

@@ -15,7 +15,7 @@
 
 ```powershell
 # 1. Сгенерировать локальный секрет (вне Git, например в ../cybercore-agents/.local)
-$dir = '..\cybercore-agents\.local'
+$dir = '.local'
 New-Item -ItemType Directory -Force $dir | Out-Null
 $secret = Join-Path $dir 'rag_scope_secret'
 if (!(Test-Path $secret)) {

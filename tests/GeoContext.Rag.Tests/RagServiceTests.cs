@@ -196,6 +196,47 @@ public class RagServiceTests
         Assert.Contains("только данные", llm.Messages[1].Content.ToLowerInvariant());
     }
 
+    /// <summary>Генерация по явным источникам строит промпт, возвращает сообщения, цитаты и расход токенов.</summary>
+    [Fact]
+    public void GenerateByExplicitSourcesBuildsPromptAndCapturesExchange()
+    {
+        using var env = new RagTestEnv();
+        var llm = new CaptureLlm("Ширина охранной зоны 50 метров [1].");
+        env.Service.Llm = llm;
+        var scope = env.Service.CheckScope(ScopeToken.Sign(RagTestEnv.Secret, Alice, ["material:abc/1"], 60));
+        var sources = new List<SourceMeta>
+        {
+            new()
+            {
+                ChunkId = "source-1",
+                Doc = new HitDoc { Id = "material:abc", Version = 1, Address = "material:abc/1" },
+                Source = "Регламент", Title = "Регламент", Text = "Охранная зона составляет 50 метров от береговой линии."
+            }
+        };
+        var result = env.Service.Generate(scope, "Можно ли строить в 25 метрах?", "fast", sources,
+            new RagGenerationOptions("local", "test-model", null));
+        Assert.Equal("Ширина охранной зоны 50 метров [1].", result.Answer);
+        Assert.Equal(2, result.Messages.Count);
+        Assert.Equal("system", result.Messages[0].Role);
+        Assert.Contains("Охранная зона составляет 50 метров", llm.Messages![1].Content);
+        Assert.Contains("Можно ли строить в 25 метрах?", llm.Messages[1].Content);
+        Assert.Equal("custom", result.Provider);
+        Assert.Equal("test-model", result.Model);
+        Assert.Equal("v1", result.PromptVersion);
+        var citation = Assert.Single(result.Citations);
+        Assert.Equal(1, citation.N);
+        Assert.Equal("material:abc", citation.Doc.Id);
+        Assert.True(result.Usage.PromptTokens > 0);
+        Assert.True(result.Usage.CompletionTokens > 0);
+        Assert.Equal(result.Usage.PromptTokens + result.Usage.CompletionTokens, result.Usage.TotalTokens);
+        Assert.True(result.LatencyMs.ContainsKey("total"));
+
+        var forbiddenScope = env.Service.CheckScope(ScopeToken.Sign(RagTestEnv.Secret, Alice, ["material:other/1"], 60));
+        var denied = Assert.Throws<RagException>(() =>
+            env.Service.Generate(forbiddenScope, "Вопрос?", "fast", sources));
+        Assert.Equal("forbidden", denied.Code);
+    }
+
     /// <summary>Цитаты проверяются до сохранения: неизвестный номер и чужой документ отклоняются.</summary>
     [Fact]
     public void CitationValidation()
@@ -236,13 +277,13 @@ public class RagServiceTests
         public bool Health() => false;
     }
 
-    private sealed class CaptureLlm : ILlm
+    private sealed class CaptureLlm(string? answer = null) : ILlm
     {
         public List<ChatMessage>? Messages { get; private set; }
         public IEnumerable<string> Stream(IReadOnlyList<ChatMessage> messages, LlmCallOptions options)
         {
             Messages = messages.ToList();
-            yield return "Доступ по пропуску [1].";
+            yield return answer ?? "Доступ по пропуску [1].";
         }
         public bool Health() => true;
     }

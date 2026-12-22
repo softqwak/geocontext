@@ -41,6 +41,7 @@ public class AccountEndpointsTests
         builder.Services.AddScoped<ILlmKeyStore, ProtectedLlmKeyStore>();
         builder.Services.AddSingleton<IDocumentStorage>(new DocumentFileStorage(folder.Path));
         builder.Services.AddSingleton(new RagSettings { Enabled = true, BaseUrl = "http://127.0.0.1:1" });
+        builder.Services.AddSingleton<IRagClient>(sp => new HttpRagClient(sp.GetRequiredService<RagSettings>()));
         builder.Services.AddSingleton(new StoragePaths(folder.Path, folder.Path, folder.Path));
         builder.Services.AddScoped<AccountService>();
         await using var app = builder.Build();
@@ -75,6 +76,15 @@ public class AccountEndpointsTests
         Assert.Contains("openai", providers);
         Assert.Contains("local", providers);
         Assert.False(node.GetProperty("llm").GetProperty("keyStatus").GetProperty("configured").GetBoolean());
+        var models = node.GetProperty("models");
+        Assert.Equal("down", models.GetProperty("status").GetString());
+        Assert.Equal("embedding", models.GetProperty("embedding").GetProperty("role").GetString());
+        Assert.False(models.GetProperty("embedding").GetProperty("ready").GetBoolean());
+        Assert.Equal("bge-m3", models.GetProperty("embedding").GetProperty("model").GetString());
+        Assert.Equal("reranker", models.GetProperty("reranker").GetProperty("role").GetString());
+        Assert.False(models.GetProperty("generation").GetProperty("external").GetBoolean());
+        var modelsOnly = await client.GetFromJsonAsync<JsonElement>("/api/v2/node/models");
+        Assert.Equal("down", modelsOnly.GetProperty("status").GetString());
 
         var rag = await client.GetFromJsonAsync<JsonElement>("/api/v2/node/rag");
         Assert.Equal(1, rag.GetProperty("version").GetInt32());

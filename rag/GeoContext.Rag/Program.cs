@@ -56,6 +56,42 @@ public sealed class QueryRequestDto
     public LlmRequestDto? Llm { get; set; }
 }
 
+/// <summary>Явно переданный источник для генерации.</summary>
+public sealed class GenerateSourceDto
+{
+    /// <summary>Адрес версии в scope-токене.</summary>
+    public string Address { get; set; } = "";
+    /// <summary>Идентификатор документа.</summary>
+    public string DocId { get; set; } = "";
+    /// <summary>Версия документа.</summary>
+    public int Version { get; set; } = 1;
+    /// <summary>Имя источника.</summary>
+    public string Source { get; set; } = "";
+    /// <summary>Заголовок.</summary>
+    public string Title { get; set; } = "";
+    /// <summary>Раздел.</summary>
+    public string Section { get; set; } = "";
+    /// <summary>Страница.</summary>
+    public int? Page { get; set; }
+    /// <summary>Текст фрагмента.</summary>
+    public string Text { get; set; } = "";
+}
+
+/// <summary>Запрос генерации по явно переданным источникам.</summary>
+public sealed class GenerateRequestDto
+{
+    /// <summary>Scope-токен.</summary>
+    public string? Scope { get; set; }
+    /// <summary>Вопрос.</summary>
+    public string Question { get; set; } = "";
+    /// <summary>Режим.</summary>
+    public string Mode { get; set; } = "fast";
+    /// <summary>Источники генерации.</summary>
+    public List<GenerateSourceDto> Sources { get; set; } = [];
+    /// <summary>Явный поставщик, модель и ключ генерации для запроса.</summary>
+    public LlmRequestDto? Llm { get; set; }
+}
+
 /// <summary>Параметры внешнего или локального поставщика генерации.</summary>
 public sealed class LlmRequestDto
 {
@@ -152,6 +188,21 @@ public static class RagHost
             var scope = svc.CheckScope(request.Scope ?? throw new RagException("unauthorized", "Не передан scope-токен", 401));
             return Results.Json(svc.Search(scope, request.Query, request.TopK, request.Filters, request.Rerank, request.Mode),
                 ContractJson);
+        });
+
+        app.MapPost("/v1/generate", (GenerateRequestDto request, RagService svc) =>
+        {
+            var scope = svc.CheckScope(request.Scope ?? throw new RagException("unauthorized", "Не передан scope-токен", 401));
+            var generation = request.Llm == null ? null :
+                new RagGenerationOptions(request.Llm.Provider, request.Llm.Model, request.Llm.ApiKey);
+            var sources = request.Sources.Select((source, index) => new SourceMeta
+            {
+                ChunkId = "source-" + (index + 1),
+                Doc = new HitDoc { Id = source.DocId, Version = source.Version, Address = source.Address },
+                Source = source.Source, Title = source.Title, Section = source.Section, Page = source.Page,
+                Text = source.Text
+            }).ToList();
+            return Results.Json(svc.Generate(scope, request.Question, request.Mode, sources, generation), ContractJson);
         });
 
         app.MapPost("/v1/query", async (QueryRequestDto request, HttpContext ctx, RagService svc) =>

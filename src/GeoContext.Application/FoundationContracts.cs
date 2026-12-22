@@ -174,6 +174,34 @@ public sealed record EvidenceRecord(
     ImmutableArray<AuthorRecord> MaterialAuthors,
     SignatureRecord MaterialSignature);
 
+/// <summary>Сообщение, отправленное модели.</summary>
+/// <param name="Role">Роль: system или user.</param>
+/// <param name="Content">Текст сообщения.</param>
+public sealed record ModelMessage(string Role, string Content);
+
+/// <summary>Расход токенов при вызове модели.</summary>
+/// <param name="PromptTokens">Токены запроса.</param>
+/// <param name="CompletionTokens">Токены ответа.</param>
+/// <param name="TotalTokens">Всего токенов.</param>
+public sealed record ModelUsage(int PromptTokens, int CompletionTokens, int TotalTokens);
+
+/// <summary>Сохранённый обмен с моделью: запрос, ответ и сведения о вызове.</summary>
+/// <param name="Provider">Поставщик генерации.</param>
+/// <param name="Model">Модель.</param>
+/// <param name="PromptVersion">Версия промпта.</param>
+/// <param name="Messages">Сообщения, отправленные модели.</param>
+/// <param name="Response">Ответ модели.</param>
+/// <param name="Usage">Расход токенов.</param>
+/// <param name="LatencyMs">Тайминги вызова в миллисекундах.</param>
+public sealed record ModelExchange(
+    string Provider,
+    string Model,
+    string PromptVersion,
+    ImmutableArray<ModelMessage> Messages,
+    string Response,
+    ModelUsage Usage,
+    IReadOnlyDictionary<string, long>? LatencyMs = null);
+
 /// <summary>Ответ по одному вопросу отчёта.</summary>
 /// <param name="Question">Точная версия вопроса из снимка запуска.</param>
 /// <param name="Position">Позиция вопроса.</param>
@@ -193,7 +221,11 @@ public sealed record ReportQuestionAnswer(
     double Confidence,
     string ConfidenceExplanation,
     string Answer,
-    ImmutableArray<EvidenceRecord> Evidence);
+    ImmutableArray<EvidenceRecord> Evidence)
+{
+    /// <summary>Обмен с моделью для этого ответа; отсутствует у результатов без LLM.</summary>
+    public ModelExchange? Model { get; init; }
+}
 
 /// <summary>Содержимое подписанного отчёта, привязанного к запуску.</summary>
 /// <param name="Run">Точная версия запуска.</param>
@@ -273,7 +305,11 @@ public sealed record StatementEvidenceRecord(string Fragment, Address Material, 
 /// <param name="Evidence">Материалы-основания с индивидуальными политиками.</param>
 public sealed record StatementResultSource(StatementResearchSource Research, StatementQuestionSource Question,
     StatementRunSource Run, StatementResultInfo Result, string Status, double Confidence,
-    string ConfidenceExplanation, string Answer, ImmutableArray<StatementEvidenceRecord> Evidence);
+    string ConfidenceExplanation, string Answer, ImmutableArray<StatementEvidenceRecord> Evidence)
+{
+    /// <summary>Обмен с моделью из отчёта-основания; отсутствует у старых результатов.</summary>
+    public ModelExchange? Model { get; init; }
+}
 
 /// <summary>Содержимое подписанного утверждения.</summary>
 /// <param name="Title">Заголовок утверждения.</param>
@@ -743,7 +779,20 @@ public static class FoundationContent
                         if (string.IsNullOrWhiteSpace(evidence.MaterialAuthorDid))
                             errors.Add("Не указан автор материала в доказательстве.");
                     }
+                ValidateModelExchange(answer.Model, errors);
             }
+    }
+
+    private static void ValidateModelExchange(ModelExchange? model, List<string> errors)
+    {
+        if (model == null) return;
+        if (string.IsNullOrWhiteSpace(model.Provider)) errors.Add("Не указан поставщик модели.");
+        if (string.IsNullOrWhiteSpace(model.Model)) errors.Add("Не указана модель.");
+        if (model.Messages.IsDefault) errors.Add("Не указаны сообщения модели.");
+        if (model.Response == null) errors.Add("Не указан ответ модели.");
+        if (model.Usage == null || model.Usage.PromptTokens < 0 || model.Usage.CompletionTokens < 0 ||
+            model.Usage.TotalTokens < 0)
+            errors.Add("Некорректный расход токенов модели.");
     }
 
     private static void ValidateStatementContexts(List<StatementContext>? statements, List<string> errors)
@@ -833,6 +882,7 @@ public static class FoundationContent
                 if (evidence.Signature == null) errors.Add("Не указана подпись материала в утверждении.");
                 if (evidence.Policy == null) errors.Add("Не указана политика материала в утверждении.");
             }
+            ValidateModelExchange(source.Model, errors);
         }
     }
 }

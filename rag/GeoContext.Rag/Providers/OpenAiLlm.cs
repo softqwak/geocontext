@@ -6,10 +6,18 @@ using System.Text.Json;
 namespace GeoContext.Rag;
 
 /// <summary>Потоковый клиент OpenAI-совместимого API /chat/completions.</summary>
-public sealed class OpenAiLlm(HttpClient http, OpenAiOptions openAi, string apiKey) : ILlm
+public sealed class OpenAiLlm(HttpClient http, OpenAiOptions openAi, string apiKey) : ILlm, IUsageReportingLlm
 {
     /// <inheritdoc/>
-    public IEnumerable<string> Stream(IReadOnlyList<ChatMessage> messages, LlmCallOptions options)
+    public IEnumerable<string> Stream(IReadOnlyList<ChatMessage> messages, LlmCallOptions options) =>
+        StreamCore(messages, options, null);
+
+    /// <inheritdoc/>
+    public IEnumerable<string> StreamWithUsage(IReadOnlyList<ChatMessage> messages, LlmCallOptions options,
+        Action<UsageInfo> onUsage) => StreamCore(messages, options, onUsage);
+
+    private IEnumerable<string> StreamCore(IReadOnlyList<ChatMessage> messages, LlmCallOptions options,
+        Action<UsageInfo>? onUsage)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post,
             $"{openAi.BaseUrl.TrimEnd('/')}/chat/completions");
@@ -38,6 +46,13 @@ public sealed class OpenAiLlm(HttpClient http, OpenAiOptions openAi, string apiK
             using var doc = JsonDocument.Parse(payload);
             if (doc.RootElement.TryGetProperty("error", out _))
                 throw new RagException("service_unavailable", "Ошибка внешнего провайдера", 503);
+            if (onUsage != null && doc.RootElement.TryGetProperty("usage", out var usage) &&
+                usage.ValueKind == JsonValueKind.Object)
+            {
+                var prompt = usage.TryGetProperty("prompt_tokens", out var p) && p.TryGetInt32(out var pv) ? pv : 0;
+                var completion = usage.TryGetProperty("completion_tokens", out var c) && c.TryGetInt32(out var cv) ? cv : 0;
+                onUsage(new UsageInfo { PromptTokens = prompt, CompletionTokens = completion });
+            }
             if (!doc.RootElement.TryGetProperty("choices", out var choices) ||
                 choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0) continue;
             var choice = choices[0];

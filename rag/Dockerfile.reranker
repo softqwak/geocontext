@@ -1,0 +1,6 @@
+FROM ghcr.io/ggml-org/llama.cpp:server@sha256:717b514ae769fce39288dcc6eec8f19314d19e8339020881beae7fce03e6928e AS runtime
+WORKDIR /app
+EXPOSE 8080
+ADD --checksum=sha256:a43c7c9b11a4c1517e5bf95151960e1621d1b72f7a493364b01e386cf1aaa1d3 https://huggingface.co/gpustack/bge-reranker-v2-m3-GGUF/resolve/main/bge-reranker-v2-m3-Q8_0.gguf /models/bge-reranker-v2-m3-Q8_0.gguf
+ENTRYPOINT ["/app/llama-server"]
+CMD ["--model", "/models/bge-reranker-v2-m3-Q8_0.gguf", "--alias", "bge-reranker-v2-m3", "--reranking", "--pooling", "rank", "--host", "0.0.0.0", "--port", "8080", "--ctx-size", "8192", "-b", "512", "-ub", "512"]

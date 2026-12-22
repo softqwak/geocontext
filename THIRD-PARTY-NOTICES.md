@@ -26,6 +26,9 @@ UNKNOWN означает отсутствие современного поля 
 | Tailscale Funnel | Необязательная публикация через внешний сервис | Условия поставщика |
 | PowerShell, Python | Сценарии запуска и проверок | MIT для PowerShell Core, PSF License для CPython |
 | GitHub Actions | Внешний CI | Условия GitHub, actions/checkout и actions/setup-dotnet под MIT |
+| llama.cpp server, образ ghcr.io/ggml-org/llama.cpp:server | Сервер моделей в образах embedding и reranker | MIT, зависимости образа сохраняют свои лицензии |
+| bge-m3 (BAAI/bge-m3), GGUF Q8_0 | Локальные эмбеддинги в образе embedding | MIT, условия модели BAAI/bge-m3 |
+| bge-reranker-v2-m3 (BAAI/bge-reranker-v2-m3), GGUF Q8_0 | Локальный реранкер в образе reranker | Apache-2.0, условия модели BAAI/bge-reranker-v2-m3 |
 
 Автоматическая проверка прямых NuGet-пакетов не охватывает содержимое ОС и образы сторонних поставщиков.
 

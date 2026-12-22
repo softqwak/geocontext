@@ -26,10 +26,6 @@ services:
       AllowedHosts: "${GEO_ALLOWED_HOSTS:-geocontext.localhost;localhost}"
       LocalOrigin: "${GEO_LOCAL_ORIGIN:-https://geocontext.localhost}"
       PrivateNetwork: "${GEO_PRIVATE_NETWORK:-false}"
-      LocalAgents__0__Name: "${GEO_AGENT1_NAME:-Север}"
-      LocalAgents__0__Url: "${GEO_AGENT1_URL:-https://agent1.localhost}"
-      LocalAgents__1__Name: "${GEO_AGENT2_NAME:-Вега}"
-      LocalAgents__1__Url: "${GEO_AGENT2_URL:-https://agent2.localhost}"
       Rag__Enabled: "${RAG_ENABLED:-false}"
       Rag__BaseUrl: "http://rag:8000"
       Rag__SecretFile: "/run/secrets/rag_scope_secret"
@@ -65,13 +61,11 @@ services:
       - "127.0.0.1:80:80"
       - "127.0.0.1:443:443"
       - "127.0.0.1:18080:18080"
-      - "127.0.0.1:18081:18081"
-      - "127.0.0.1:18082:18082"
       - "127.0.0.1:18083:18083"
     volumes:
       - ./gateway/Caddyfile:/etc/caddy/Caddyfile:ro
       - tls:/data
-    networks: [default, agents]
+    networks: [default]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/apps/http/servers/"]
       interval: 10s
@@ -152,9 +146,6 @@ networks:
   default:
     external: true
     name: cybercore-apps-net
-  agents:
-    external: true
-    name: cybercore-agents-net
   rag:
     internal: true
     name: cybercore-rag-net

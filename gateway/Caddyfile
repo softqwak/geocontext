@@ -135,35 +135,7 @@ geocontext.localhost {
     import app
 }
 
-agent1.localhost {
-    tls internal
-    log {
-        output stdout
-        format json
-    }
-    import edge
-    route {
-        reverse_proxy agent-1:8080 {
-            import upstream
-        }
-    }
-}
-
-agent2.localhost {
-    tls internal
-    log {
-        output stdout
-        format json
-    }
-    import edge
-    route {
-        reverse_proxy agent-2:8080 {
-            import upstream
-        }
-    }
-}
-
-# Приватный контур Tailscale Serve. Слушают только loopback-порты 127.0.0.1:18080-18082
+# Приватный контур Tailscale Serve. Слушают только loopback-порты 127.0.0.1:18080 и 18083
 # (проброшены в compose), TLS завершает Tailscale; наружу в интернет не публикуются.
 :18080 {
     log {
@@ -172,32 +144,6 @@ agent2.localhost {
     }
     import edge
     import app
-}
-
-:18081 {
-    log {
-        output stdout
-        format json
-    }
-    import edge
-    route {
-        reverse_proxy agent-1:8080 {
-            import upstream
-        }
-    }
-}
-
-:18082 {
-    log {
-        output stdout
-        format json
-    }
-    import edge
-    route {
-        reverse_proxy agent-2:8080 {
-            import upstream
-        }
-    }
 }
 
 # Редирект HTTP→HTTPS для Tailscale Serve на порту 80 (только loopback).
