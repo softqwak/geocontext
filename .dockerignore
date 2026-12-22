@@ -3,7 +3,7 @@
 !src/**
 !tests/**
 !rag/GeoContext.Rag/**
-!rag/openapi.yaml
+!contracts/**
 !deploy/rag/README.md
 !Directory.Build.props
 !GeoContext.slnx

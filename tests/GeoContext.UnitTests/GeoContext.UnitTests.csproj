@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <ItemGroup>
   <ProjectReference Include="../../src/GeoContext.Application/GeoContext.Application.csproj" />
+  <ProjectReference Include="../../src/GeoContext.Infrastructure/GeoContext.Infrastructure.csproj" />
   <PackageReference Include="Microsoft.NET.Test.Sdk" />
   <PackageReference Include="xunit" />
   <PackageReference Include="xunit.runner.visualstudio" />

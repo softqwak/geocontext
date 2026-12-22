@@ -3,7 +3,7 @@
 - name: Сервисная основа исследований v2
   href: ../../../docs/service-foundations.md
 - name: Контракт API v2 (OpenAPI)
-  href: ../../../docs/service-foundations.openapi.json
+  href: ../../../contracts/service-foundations.openapi.json
 - name: Проект протокола входа
   href: ../../../docs/viewer-v2.md
 - name: Справочник .NET

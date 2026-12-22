@@ -353,7 +353,7 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
 
 ## 12. Разрешённые вопросы контракта
 
-Машиночитаемый контракт маршрутов и представлений — [service-foundations.openapi.json](service-foundations.openapi.json).
+Машиночитаемый контракт маршрутов и представлений — [service-foundations.openapi.json](../contracts/service-foundations.openapi.json).
 Формальные JSON Schema содержимого запуска, отчёта и утверждения — [foundation-run.schema.json](schemas/foundation-run.schema.json),
 [foundation-report.schema.json](schemas/foundation-report.schema.json) и
 [foundation-statement.schema.json](schemas/foundation-statement.schema.json). Решения ниже считаются
@@ -392,7 +392,7 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
 ### 12.3. Точный HTTP-контракт
 
 - Все маршруты, параметры, тела запросов/ответов, статусы и заголовки зафиксированы в
-  `service-foundations.openapi.json`; таблица в разделе 8 — краткая карта.
+  `contracts/service-foundations.openapi.json`; таблица в разделе 8 — краткая карта.
 - Общие правила: cookie `__Host-geo`; `Origin` для изменяющих методов; `Cache-Control: no-store`;
   `Idempotency-Key` на создающих/запускающих операциях; `If-Match`/`ETag` на изменениях;
   `application/problem+json` с устойчивым `code`; `cursor`/`limit` с непрозрачным `nextCursor`;

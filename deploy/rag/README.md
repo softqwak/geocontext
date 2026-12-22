@@ -1,7 +1,7 @@
 # Развёртывание RAG в локальном стенде
 
 Сервис `rag` реализован на .NET (`rag/GeoContext.Rag`) и предоставляет внутренний HTTP-контракт `/v1`
-([openapi.yaml](../../rag/openapi.yaml)). В локальном стенде он запускается профилем `rag` корневого
+([openapi.yaml](../../contracts/rag.openapi.yaml)). В локальном стенде он запускается профилем `rag` корневого
 `compose.yaml` вместе с Qdrant:
 
 - `rag` и `qdrant` не публикуют порты на хост и подключены только к внутренней сети `cybercore-rag-net`;

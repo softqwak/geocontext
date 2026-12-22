@@ -37,7 +37,7 @@ class RagDeploy(unittest.TestCase):
         self.assertEqual(config["service"]["token_secret_file"], "/run/secrets/rag_scope_secret")
         self.assertEqual(config["qdrant"]["url"], "http://qdrant:6333")
         self.assertEqual(config["providers"]["mode"], "real")
-        spec = (ROOT / "rag/openapi.yaml").read_text(encoding="utf-8")
+        spec = (ROOT / "contracts/rag.openapi.yaml").read_text(encoding="utf-8")
         for path in ("/v1/health:", "/v1/ingest:", "/v1/jobs/{job_id}:", "/v1/documents/{doc_id}/{version}:",
                      "/v1/search:", "/v1/query:"):
             self.assertIn(path, spec)

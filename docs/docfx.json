@@ -9,7 +9,7 @@
       {"files": ["*.md", "toc.yml", "docs/*.md", "docs/nav/*/toc.yml", "docs/adr/*.md", "docs/rag/*.md", "deploy/rag/README.md", "api/**.yml"]}
     ],
     "resource": [
-      {"files": ["rag/openapi.yaml", "tests/fixtures/mvp/*", "docs/service-foundations.openapi.json", "docs/schemas/*.json"]}
+      {"files": ["contracts/rag.openapi.yaml", "tests/fixtures/mvp/*", "contracts/service-foundations.openapi.json", "docs/schemas/*.json"]}
     ],
     "dest": "site",
     "template": ["default", "modern", "docs/theme"],
