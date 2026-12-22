@@ -1,10 +1,10 @@
 # Сборка GeocontextAgent.exe (Windows x64, self-contained single-file).
 # Запускать из репозитория geocontext:
-#   powershell -ExecutionPolicy Bypass -File deploy\friend-agent\build.ps1
+#   powershell -ExecutionPolicy Bypass -File deploy\local-agent\build.ps1
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = (Resolve-Path (Join-Path $here '..\..')).Path
-$output = Join-Path $root 'artifacts\friend-agent\win-x64'
+$output = Join-Path $root 'artifacts\local-agent\win-x64'
 
 dotnet publish (Join-Path $here 'GeocontextAgent.csproj') `
     -c Release -r win-x64 --self-contained true `

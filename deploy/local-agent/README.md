@@ -1,9 +1,9 @@
-# GeocontextAgent.exe — локальный агент для друга одним файлом
+# GeocontextAgent.exe — локальный агент одним файлом
 
-Windows-лаунчер (C#/.NET, self-contained single-file, ~36 МБ) для сценария «друг запускает
-один файл и получает локального агента Cybercore для входа в `https://app.geocontext.ru`».
-Python и PowerShell-файлы на компьютере друга не нужны: PowerShell используется только
-встроенный в Windows для запуска `start.ps1` из скачанного набора.
+Windows-лаунчер (C#/.NET, self-contained single-file, ~36 МБ): запускает локального агента
+Cybercore для входа в `https://app.geocontext.ru`. Python и PowerShell-файлы на компьютере
+не нужны: PowerShell используется только встроенный в Windows для запуска `start.ps1` из
+скачанного набора.
 
 ## Что делает exe
 
@@ -11,10 +11,10 @@ Python и PowerShell-файлы на компьютере друга не нуж
    (UAC), скачивает официальный установщик Docker Desktop, проверяет его подпись, ставит в
    тихом режиме с backend WSL 2 и запускает Docker Desktop. Если Docker уже установлен, но
    не запущен — запускает его и ждёт готовности движка.
-2. Скачивает готовый набор агента
-   `geocontext-agent-friend.zip` из `softqwak/geocontext-distribution`, сверяет SHA-256
+2. Скачивает готовый набор локального агента
+   `geocontext-localagent.zip` из `softqwak/geocontext-distribution`, сверяет SHA-256
    (по файлу `.sha256` из репозитория; резервная сумма зашита в exe).
-3. Распаковывает набор в `%LOCALAPPDATA%\GeoContext\FriendAgent`, сохраняя `.local` и `data`
+3. Распаковывает набор в `%LOCALAPPDATA%\GeoContext\LocalAgent`, сохраняя `.local` и `data`
    при повторных запусках.
 4. Запускает `start.ps1`: поднимает `agent` и Caddy на `127.0.0.1:9443` (или свободном порту
    рядом, если 9443 занят), добавляет корневой сертификат в доверенные текущего пользователя,
@@ -22,9 +22,9 @@ Python и PowerShell-файлы на компьютере друга не нуж
 
 ## Использование
 
-Запустить `GeocontextAgent.exe` двойным щелчком. Друг передаёт владельцу `app.geocontext.ru`
-только **адрес агента и DID** из итогового вывода (они также сохраняются в
-`%LOCALAPPDATA%\GeoContext\FriendAgent\.local\credentials.txt`). Пароль остаётся у друга.
+Запустить `GeocontextAgent.exe` двойным щелчком. Для подключения к `app.geocontext.ru`
+передаются только **адрес агента и DID** из итогового вывода (они также сохраняются в
+`%LOCALAPPDATA%\GeoContext\LocalAgent\.local\credentials.txt`). Пароль остаётся на компьютере.
 
 Параметры командной строки:
 
@@ -32,7 +32,7 @@ Python и PowerShell-файлы на компьютере друга не нуж
 | --- | --- |
 | `--kit <zip>` | локальный архив набора (отладка/офлайн) |
 | `--sha256 <hash>` | ожидаемый SHA-256 локального архива |
-| `--workdir <dir>` | каталог установки вместо `%LOCALAPPDATA%\GeoContext\FriendAgent` |
+| `--workdir <dir>` | каталог установки вместо `%LOCALAPPDATA%\GeoContext\LocalAgent` |
 | `--no-run` | только скачать, проверить и распаковать набор |
 | `--no-pause` | не ждать нажатия клавиши в конце |
 | `--skip-docker-install` | не пытаться устанавливать Docker Desktop |
@@ -41,10 +41,10 @@ Python и PowerShell-файлы на компьютере друга не нуж
 ## Сборка
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File deploy\friend-agent\build.ps1
+powershell -ExecutionPolicy Bypass -File deploy\local-agent\build.ps1
 ```
 
-Результат — `artifacts\friend-agent\win-x64\GeocontextAgent.exe` и `.sha256`.
+Результат — `artifacts\local-agent\win-x64\GeocontextAgent.exe` и `.sha256`.
 
 ## Ограничения
 

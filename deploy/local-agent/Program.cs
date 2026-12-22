@@ -8,16 +8,16 @@ using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace GeoContext.FriendAgent;
+namespace GeoContext.LocalAgent;
 
 internal static class Program
 {
     private const string DefaultKitUrl =
-        "https://media.githubusercontent.com/media/softqwak/geocontext-distribution/main/dist/geocontext-agent-friend.zip";
+        "https://media.githubusercontent.com/media/softqwak/geocontext-distribution/main/dist/geocontext-localagent.zip";
     private const string DefaultShaUrl =
-        "https://raw.githubusercontent.com/softqwak/geocontext-distribution/main/dist/geocontext-agent-friend.zip.sha256";
+        "https://raw.githubusercontent.com/softqwak/geocontext-distribution/main/dist/geocontext-localagent.zip.sha256";
     private const string EmbeddedKitSha256 =
-        "e8b3bda4395b9784b6716f4c02441abb23fd2e0e57f9731df4f07385a7f139f5";
+        "de10ee16eeda8b734a7d1d02b588f208c591910f8be1f81a4d1d7c6378f59de4";
     private const string DockerInstallerUrl =
         "https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe";
     private const string DockerDesktopExe = @"C:\Program Files\Docker\Docker\Docker Desktop.exe";
@@ -135,7 +135,7 @@ internal static class Program
         Console.WriteLine("Параметры:");
         Console.WriteLine("  --kit <zip>          локальный архив набора (для отладки)");
         Console.WriteLine("  --sha256 <hash>      ожидаемый SHA-256 архива");
-        Console.WriteLine("  --workdir <dir>      каталог установки (по умолчанию %LOCALAPPDATA%\\GeoContext\\FriendAgent)");
+        Console.WriteLine("  --workdir <dir>      каталог установки (по умолчанию %LOCALAPPDATA%\\GeoContext\\LocalAgent)");
         Console.WriteLine("  --no-run             только скачать и распаковать набор");
         Console.WriteLine("  --no-pause           не ждать нажатия клавиши в конце");
         Console.WriteLine("  --skip-docker-install  не пытаться устанавливать Docker Desktop");
@@ -168,7 +168,7 @@ internal static class Program
         Info("Docker готов.");
 
         var workDir = string.IsNullOrWhiteSpace(options.WorkDir)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GeoContext", "FriendAgent")
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GeoContext", "LocalAgent")
             : Path.GetFullPath(options.WorkDir);
         Directory.CreateDirectory(workDir);
         Info($"Каталог агента: {workDir}");
@@ -384,7 +384,7 @@ internal static class Program
         }
 
         Step("Скачивание набора агента");
-        var target = Path.Combine(Path.GetTempPath(), "geocontext-agent-friend.zip");
+        var target = Path.Combine(Path.GetTempPath(), "geocontext-localagent.zip");
         Info("Архив: " + DefaultKitUrl);
         await DownloadFileAsync(DefaultKitUrl, target);
         return target;
