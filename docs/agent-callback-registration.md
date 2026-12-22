@@ -14,6 +14,34 @@
 4. При смене IP или DNS переподтвердите запись в агенте: новые запросы с изменившимся адресом отклоняются с `callback_ip_changed` до повторного подтверждения.
 5. Отзыв записи действует немедленно: новые запуски входа отклоняются, а уже выданные утверждения живут не более 60 секунд и погашаются сервисом.
 
+## Регистрация через API агента
+
+Тот же реестр доступен по защищённому JWT API агента. Нужны DID агента и пароль принципала; пароль передаётся только агенту и не сохраняется в репозитории.
+
+1. Получите JWT:
+   ```text
+   POST https://agent.example/api/auth/login
+   Content-Type: application/json
+
+   {"did":"did:cybercore:...","password":"<пароль принципала>"}
+   ```
+   Ответ содержит `token`; дальнейшие запросы идут с `Authorization: Bearer <token>`.
+2. Выполните предпросмотр без сохранения:
+   ```text
+   POST https://agent.example/api/viewer/v2/clients/preview
+   Authorization: Bearer <token>
+   Content-Type: application/json
+
+   {"serviceDid":"did:cybercore:...","displayName":"Геоконтекст",
+    "callbackUrl":"https://app.geocontext.ru/auth/callback",
+    "exchangePath":"/api/geocontext/viewer/session","expiresAt":null,"confirmed":false}
+   ```
+   Ответ содержит `serviceDid`, `publicKey`, `origin`, `callbackUrl`, `exchangePath` и `confirmedIps`. Сверьте `origin` и `confirmedIps` с DNS A-записью callback-хоста.
+3. Подтвердите и сохраните запись, повторив запрос на `POST https://agent.example/api/viewer/v2/clients` с тем же телом, но `"confirmed": true`. Ответ — запись со `status: "active"` и `confirmedIps`. Для точного совпадения активной записи операция идемпотентна (обновляет `confirmedAt`/`confirmedBy`); при смене callback или exchangePath прежняя запись того же сервиса отзывается автоматически.
+4. Управление: `GET /api/viewer/v2/clients` — список; `POST /api/viewer/v2/clients/{id}/reconfirm` — повторно подтвердить IP после смены DNS; `POST /api/viewer/v2/clients/{id}/revoke` — отозвать запись.
+
+Для локального alpha-агента с самоподписанным корнем используйте его корневой сертификат (например, `curl --cacert root.crt ...` или `ssl.create_default_context(cafile=...)` в Python); для постоянного агента с публичным сертификатом достаточно обычного HTTPS. Заголовок `Origin` для не-браузерного API-клиента можно не передавать; при передаче он должен совпадать с origin агента.
+
 Проверка: откройте `https://app.geocontext.ru/login`, укажите HTTPS-origin агента и войдите. На экране согласия агент должен показать «Геоконтекст», точный callback и запрашиваемые данные (подтверждение DID агента и присутствие владельца). Пароль агента вводится только на стороне агента и на узел не передаётся. При отказе в согласии переход на callback не выполняется.
 
 Если вход не проходит:
