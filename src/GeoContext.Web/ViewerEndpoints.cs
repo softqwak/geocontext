@@ -125,7 +125,8 @@ internal static class ViewerEndpoints
 
     private static string HostOf(string origin) => new Uri(origin).Host;
 
-    internal static void MapViewer(this WebApplication app, Deployment deployment, ViewerV2Signer signer)
+    internal static void MapViewer(this WebApplication app, Deployment deployment, ViewerV2Signer signer,
+        PublicAgentDirectory directory)
     {
         var did = signer.Did;
         app.MapGet("/health", (Store db, AuditStore audit) =>
@@ -145,10 +146,10 @@ internal static class ViewerEndpoints
         }
 
         var start = app.MapPost("/auth/start", (Start input, HttpContext ctx, Store db, Journal journal) =>
-            StartLogin(ctx, input.Agent, db, journal, deployment, signer, asPage: false));
+            StartLogin(ctx, input.Agent, db, journal, deployment, signer, asPage: false, directory));
         var exchange = app.MapPost(ViewerV2.ExchangePath, (HttpContext ctx, Store db, Journal journal) =>
             deployment.ViewerV2
-                ? ExchangeV2(ctx, db, journal, deployment)
+                ? ExchangeV2(ctx, db, journal, deployment, directory)
                 : ExchangeLegacy(ctx, db, journal, did));
         if (deployment.Public)
         {
@@ -185,28 +186,38 @@ internal static class ViewerEndpoints
     }
 
     internal static IResult StartLogin(HttpContext ctx, string? agent, Store db, Journal journal,
-        Deployment deployment, ViewerV2Signer signer, bool asPage)
+        Deployment deployment, ViewerV2Signer signer, bool asPage, PublicAgentDirectory? directory = null)
     {
+        var agents = directory?.LoginAgents() ?? deployment.Agents;
         if (!Viewer.TryAgentOrigin(agent, out var origin))
         {
             journal.Write(ctx, AuditEvent.InvalidAgent);
             return asPage
-                ? Results.Content(LoginPage.Html(deployment.Agents,
+                ? Results.Content(LoginPage.Html(agents,
                     "Укажите HTTPS-адрес агента без пути и параметров.", agent), "text/html; charset=utf-8", statusCode: 400)
                 : Problem(ctx, 422, "invalid_agent", "Укажите HTTPS-адрес агента без пути и параметров.");
         }
         if (deployment.ViewerV2)
         {
-            var configured = deployment.Agents.SingleOrDefault(a =>
-                string.Equals(a.Url, origin, StringComparison.OrdinalIgnoreCase));
+            AgentHint? configured = null;
+            if (directory is null)
+            {
+                configured = deployment.Agents.SingleOrDefault(a =>
+                    string.Equals(a.Url, origin, StringComparison.OrdinalIgnoreCase));
+            }
+            else if (directory.TryResolve(origin, out var resolved))
+            {
+                configured = resolved;
+            }
             if (configured is null)
             {
-                journal.Write(ctx, AuditEvent.InvalidAgent);
+                var isNew = directory?.RecordRequest(origin) ?? false;
+                journal.Write(ctx, isNew ? AuditEvent.AgentRequested : AuditEvent.InvalidAgent);
+                const string message = "Этот агент не подключён к узлу. Заявка на подключение отправлена владельцу узла — подтвердите агента в личном кабинете.";
                 return asPage
-                    ? Results.Content(LoginPage.Html(deployment.Agents,
-                        "Этот агент не подключён к узлу. Используйте подтверждённого агента.", agent),
+                    ? Results.Content(LoginPage.Html(agents, message, agent),
                         "text/html; charset=utf-8", statusCode: 400)
-                    : Problem(ctx, 422, "unknown_agent", "Этот агент не подключён к узлу.");
+                    : Problem(ctx, 422, "unknown_agent", message);
             }
             var now = Now();
             var state = ViewerV2.NewState();
@@ -277,7 +288,8 @@ internal static class ViewerEndpoints
         return Results.NoContent();
     }
 
-    private static async Task<IResult> ExchangeV2(HttpContext ctx, Store db, Journal journal, Deployment deployment)
+    private static async Task<IResult> ExchangeV2(HttpContext ctx, Store db, Journal journal, Deployment deployment,
+        PublicAgentDirectory directory)
     {
         using var body = await ReadBody(ctx);
         if (body is null || body.RootElement.ValueKind != JsonValueKind.Object)
@@ -319,7 +331,7 @@ internal static class ViewerEndpoints
             journal.Write(ctx, error == "unsupported_version" ? AuditEvent.UnsupportedProtocol : AuditEvent.InvalidAssertion);
             return Results.Unauthorized();
         }
-        if (!deployment.IsOwnerDid(proof.Subject) || proof.ServiceDid != attempt.ServiceDid ||
+        if (!directory.IsOwnerDid(proof.Subject) || proof.ServiceDid != attempt.ServiceDid ||
             proof.Callback != attempt.Callback || proof.ExchangePath != attempt.ExchangePath)
         {
             journal.Write(ctx, AuditEvent.InvalidAssertion);

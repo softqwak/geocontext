@@ -97,6 +97,44 @@ public class PublicCabinetTests
         Assert.Throws<InvalidOperationException>(() => Deployment.Read(empty));
     }
 
+    /// <summary>Заявка неизвестного агента сохраняется, а добавленный через кабинет агент переживает перезапуск.</summary>
+    [Fact]
+    public void PublicAgentDirectoryKeepsRequestsAndDynamicAgents()
+    {
+        using var folder = new Temp();
+        var deployment = Deployment.Read(Config());
+        var data = Path.Combine(folder.Path, "data");
+        Directory.CreateDirectory(data);
+        var storage = new StoragePaths(data, folder.Path, folder.Path);
+        var directory = new PublicAgentDirectory(deployment, storage);
+
+        Assert.Single(directory.List());
+        Assert.True(directory.RecordRequest("https://new.test"));
+        Assert.False(directory.RecordRequest("https://new.test"));
+        var request = Assert.Single(directory.Requests());
+        Assert.Equal(2, request.Attempts);
+
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var did = Viewer.Did(key);
+        Assert.Equal("invalid_did", directory.AddAgent("Новый", "https://new.test", "did:cybercore:bad").Error);
+        var (agent, error) = directory.AddAgent("Новый", "https://new.test", did);
+        Assert.Null(error);
+        Assert.NotNull(agent);
+        Assert.Empty(directory.Requests());
+        Assert.True(directory.IsOwnerDid(did));
+        Assert.True(directory.TryResolve("https://new.test", out var resolved));
+        Assert.Equal(did, resolved.Did);
+        Assert.Equal("did_exists", directory.AddAgent("Другой", "https://other.test", did).Error);
+        Assert.False(directory.RemoveAgent(AgentOrigin));
+
+        var reloaded = new PublicAgentDirectory(deployment, storage);
+        Assert.Equal(2, reloaded.List().Count);
+        Assert.True(reloaded.IsOwnerDid(did));
+        Assert.True(reloaded.RemoveAgent("https://new.test"));
+        Assert.False(reloaded.IsOwnerDid(did));
+        Assert.Single(new PublicAgentDirectory(deployment, storage).List());
+    }
+
     /// <summary>Полный сценарий входа /2, отказы и доступ к API кабинета.</summary>
     [Fact]
     public async Task PublicCabinetFlowAndNegativeCases()
@@ -122,6 +160,7 @@ public class PublicCabinetTests
         var storage = new StoragePaths(data, keys, auditDir);
         builder.Services.AddSingleton(deployment);
         builder.Services.AddSingleton(storage);
+        builder.Services.AddSingleton<PublicAgentDirectory>();
         builder.Services.AddDbContext<Store>(o => o.UseSqlite($"Data Source={Path.Combine(data, "geo.db")};Pooling=False"));
         builder.Services.AddDbContext<AuditStore>(o => o.UseSqlite($"Data Source={Path.Combine(auditDir, "events.db")};Pooling=False"));
         builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keys));
@@ -169,12 +208,13 @@ public class PublicCabinetTests
         app.UseViewer(deployment);
         app.UseRouting();
         app.UseRateLimiter();
-        app.MapViewer(deployment, signer);
+        var directory = app.Services.GetRequiredService<PublicAgentDirectory>();
+        app.MapViewer(deployment, signer, directory);
         app.MapFoundation("__Host-geo");
-        app.MapCompatibility(deployment, signer);
+        app.MapCompatibility(deployment, signer, directory);
         app.MapDocuments("__Host-geo", deployment);
         app.MapRag("__Host-geo");
-        app.MapAccount("__Host-geo");
+        app.MapAccount("__Host-geo", directory);
         app.Urls.Add("http://127.0.0.1:0");
         await app.StartAsync();
         using var handler = new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false };
@@ -226,6 +266,8 @@ public class PublicCabinetTests
             "app.geocontext.test");
         Assert.Equal(HttpStatusCode.BadRequest, badAgent.Response.StatusCode);
         Assert.Contains("не подключён", badAgent.Body);
+        Assert.Single(directory.Requests());
+        Assert.Equal("https://unknown.test", directory.Requests()[0].Url);
         var wrongOrigin = await Send(HttpMethod.Post, "/auth/start", "app.geocontext.test", "https://evil.test",
             json: """{"agent":"https://agent.test"}""");
         Assert.Equal(HttpStatusCode.Forbidden, wrongOrigin.Response.StatusCode);

@@ -10,6 +10,7 @@ var storage = StoragePaths.Read(builder.Configuration);
 storage.EnsureCreated();
 builder.Services.AddSingleton(deployment);
 builder.Services.AddSingleton(storage);
+builder.Services.AddSingleton<PublicAgentDirectory>();
 if (deployment.Public)
 {
     var loginPerMinute = int.TryParse(builder.Configuration["RateLimits:LoginPerMinute"], out var loginLimit) && loginLimit > 0
@@ -130,10 +131,11 @@ app.Use(Journal.Observe);
 app.UseViewer(deployment);
 app.UseRouting();
 if (deployment.Public) app.UseRateLimiter();
-app.MapViewer(deployment, viewerSigner);
+var agentDirectory = app.Services.GetRequiredService<PublicAgentDirectory>();
+app.MapViewer(deployment, viewerSigner, agentDirectory);
 app.MapFoundation(ViewerEndpoints.SessionCookie);
-app.MapCompatibility(deployment, viewerSigner);
+app.MapCompatibility(deployment, viewerSigner, agentDirectory);
 app.MapDocuments(ViewerEndpoints.SessionCookie, deployment);
 app.MapRag(ViewerEndpoints.SessionCookie);
-app.MapAccount(ViewerEndpoints.SessionCookie);
+app.MapAccount(ViewerEndpoints.SessionCookie, agentDirectory);
 app.Run();

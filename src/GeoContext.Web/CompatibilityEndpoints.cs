@@ -8,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 
 internal static class CompatibilityEndpoints
 {
-    internal static void MapCompatibility(this WebApplication app, Deployment deployment, ViewerV2Signer signer)
+    internal static void MapCompatibility(this WebApplication app, Deployment deployment, ViewerV2Signer signer,
+        PublicAgentDirectory directory)
     {
         static long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var did = signer.Did;
@@ -17,7 +18,7 @@ internal static class CompatibilityEndpoints
         {
             if (db.Read(ctx.Request.Cookies[ViewerEndpoints.SessionCookie], Now()) is not Ticket ticket)
                 return Results.Unauthorized();
-            var owner = !deployment.Public || deployment.IsOwnerDid(ticket.Subject);
+            var owner = !deployment.Public || directory.IsOwnerDid(ticket.Subject);
             return Results.Ok(new
             {
                 agent = new { id = ticket.Subject, name = ShortDid(ticket.Subject) },
@@ -36,13 +37,13 @@ internal static class CompatibilityEndpoints
             ViewerEndpoints.Logout(ctx, db, journal));
         app.MapGet("/api/v1/session/agents", () => Results.Ok(new
         {
-            items = deployment.Agents.Select(a => new { name = a.Name, url = a.Url }).ToArray()
+            items = directory.LoginAgents().Select(a => new { name = a.Name, url = a.Url }).ToArray()
         }));
         var login = app.MapGet("/api/v1/session/login", (HttpContext ctx, Store db, Journal journal, string? agent) =>
         {
             if (string.IsNullOrWhiteSpace(agent))
-                return Results.Content(LoginPage.Html(deployment.Agents), "text/html; charset=utf-8");
-            return ViewerEndpoints.StartLogin(ctx, agent, db, journal, deployment, signer, asPage: true);
+                return Results.Content(LoginPage.Html(directory.LoginAgents()), "text/html; charset=utf-8");
+            return ViewerEndpoints.StartLogin(ctx, agent, db, journal, deployment, signer, asPage: true, directory);
         });
         if (deployment.Public) login.RequireRateLimiting("login");
 

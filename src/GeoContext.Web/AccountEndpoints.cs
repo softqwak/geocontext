@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 internal static class AccountEndpoints
 {
-    internal static void MapAccount(this WebApplication app, string cookie)
+    internal static void MapAccount(this WebApplication app, string cookie, PublicAgentDirectory? directory = null)
     {
         var group = app.MapGroup("/api/v2");
         group.AddEndpointFilter(async (context, next) =>
@@ -173,6 +173,61 @@ internal static class AccountEndpoints
             return Results.NoContent();
         });
 
+        if (directory is not null)
+        {
+            object DirectoryState() => new
+            {
+                items = directory.List().Select(a => new
+                {
+                    name = a.Name,
+                    url = a.Url,
+                    did = a.Did,
+                    source = a.Source,
+                    addedAt = a.AddedAt
+                }).ToArray(),
+                requests = directory.Requests().Select(r => new
+                {
+                    url = r.Url,
+                    attempts = r.Attempts,
+                    firstSeenAt = r.FirstSeenAt,
+                    lastSeenAt = r.LastSeenAt
+                }).ToArray()
+            };
+
+            group.MapGet("/agents", () => Results.Json(DirectoryState()));
+
+            group.MapPost("/agents", (HttpContext http, AgentTrustInput input, Journal journal, PublicAgentDirectory agents) =>
+            {
+                var (agent, error) = agents.AddAgent(input.Name, input.Url, input.Did);
+                if (agent is null)
+                {
+                    var status = error switch
+                    {
+                        "agent_exists" or "did_exists" => 409,
+                        _ => 422
+                    };
+                    return Problem(http, status, error ?? "invalid_agent", AgentErrorText(error));
+                }
+                journal.Write(http, AuditEvent.AgentTrusted, Owner(http).Subject);
+                return Results.Json(DirectoryState());
+            });
+
+            group.MapPost("/agents/remove", (HttpContext http, AgentUrlInput input, Journal journal,
+                PublicAgentDirectory agents) =>
+            {
+                if (!agents.RemoveAgent(input.Url))
+                    return Problem(http, 404, "agent_not_found", "Агент не найден среди добавленных через кабинет.");
+                journal.Write(http, AuditEvent.AgentRemoved, Owner(http).Subject);
+                return Results.Json(DirectoryState());
+            });
+
+            group.MapPost("/agents/requests/dismiss", (HttpContext http, AgentUrlInput input, PublicAgentDirectory agents) =>
+            {
+                agents.DismissRequest(input.Url);
+                return Results.Json(DirectoryState());
+            });
+        }
+
         group.MapGet("/node/operations", () => Results.Json(new
         {
             items = new object[]
@@ -214,6 +269,18 @@ internal static class AccountEndpoints
                 detail = "Операция не найдена."
             }, statusCode: 404, contentType: "application/problem+json"));
     }
+
+    private static string AgentErrorText(string? code) => code switch
+    {
+        "invalid_name" => "Укажите имя агента длиной до 200 символов.",
+        "invalid_agent" => "Укажите HTTPS-адрес агента без пути и параметров.",
+        "invalid_did" => "Укажите корректный DID агента did:cybercore:...",
+        "agent_exists" => "Агент с таким адресом уже подключён.",
+        "did_exists" => "Агент с таким DID уже подключён.",
+        "limit_reached" => "Достигнут предел дополнительных агентов.",
+        "not_public" => "Подключение агентов доступно только в публичном кабинете.",
+        _ => "Не удалось добавить агента."
+    };
 
     private static async Task<object> BuildModels(AccountService service, RagSettings rag, IRagClient ragClient,
         CancellationToken ct)
@@ -281,3 +348,6 @@ internal static class AccountEndpoints
         }
     }
 }
+
+internal sealed record AgentTrustInput(string? Name, string? Url, string? Did);
+internal sealed record AgentUrlInput(string? Url);

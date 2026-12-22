@@ -29,6 +29,12 @@ public enum AuditEvent
     UnsupportedProtocol = 1408,
     /// <summary>Превышен лимит запросов.</summary>
     RateLimited = 1409,
+    /// <summary>Неизвестный агент запросил подключение к узлу.</summary>
+    AgentRequested = 1410,
+    /// <summary>Агент добавлен в доверенные через кабинет.</summary>
+    AgentTrusted = 1204,
+    /// <summary>Доверенный агент удалён через кабинет.</summary>
+    AgentRemoved = 1205,
     /// <summary>Сохранён ключ внешнего LLM.</summary>
     LlmKeySet = 1201,
     /// <summary>Удалён ключ внешнего LLM.</summary>
