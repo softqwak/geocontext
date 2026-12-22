@@ -61,21 +61,16 @@ internal sealed record Deployment(bool Public, string Origin, IReadOnlyList<Loca
     {
         var configured = config.GetSection("LocalAgents").GetChildren().ToArray();
         if (configured.Length == 0)
-            return [new("Север", "https://agent1.localhost"), new("Вега", "https://agent2.localhost")];
+            return [];
         var agents = new List<LocalAgent>(configured.Length);
         foreach (var item in configured)
         {
             var name = item["Name"]?.Trim();
             var url = item["Url"]?.Trim();
-            if (string.IsNullOrWhiteSpace(name) || !IsAgentOrigin(url))
+            if (string.IsNullOrWhiteSpace(name) || !Viewer.TryAgentOrigin(url, out var origin))
                 throw new InvalidOperationException("Недопустимый локальный агент.");
-            agents.Add(new(name, url!));
+            agents.Add(new(name, origin));
         }
         return agents;
     }
-
-    private static bool IsAgentOrigin(string? value) =>
-        Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
-        uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo == "" &&
-        uri.PathAndQuery == "/" && uri.Fragment == "" && !uri.IsUnc;
 }

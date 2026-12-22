@@ -2,6 +2,8 @@
   href: ../../../README.md
 - name: Первая локальная альфа
   href: ../../../docs/alpha.md
+- name: Вход через внешнего агента
+  href: ../../../docs/adr/0022-external-agent-login.md
 - name: Переносимая версия Windows
   href: ../../../docs/portable.md
 - name: Эксплуатация

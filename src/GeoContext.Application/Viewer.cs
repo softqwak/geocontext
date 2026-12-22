@@ -42,6 +42,23 @@ public static class Viewer
         }
     }
 
+    /// <summary>Проверяет, что адрес задаёт HTTPS-origin агента без пути, параметров и учётных данных.</summary>
+    /// <param name="value">Адрес агента из запроса или настройки.</param>
+    /// <param name="origin">Нормализованный адрес вида https://host[:port].</param>
+    /// <returns>Истина, если адрес указывает на origin агента.</returns>
+    public static bool TryAgentOrigin(string? value, out string origin)
+    {
+        origin = string.Empty;
+        if (string.IsNullOrWhiteSpace(value) || value != value.Trim() ||
+            !Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo != "" ||
+            uri.PathAndQuery != "/" || uri.Fragment != "" || uri.IsUnc ||
+            string.IsNullOrEmpty(uri.Host))
+            return false;
+        origin = uri.GetLeftPart(UriPartial.Authority);
+        return true;
+    }
+
     /// <summary>Проверяет отсоединённую подпись P1363 по открытому ключу из DID.</summary>
     /// <param name="did">DID ключа.</param>
     /// <param name="message">Подписанные байты.</param>

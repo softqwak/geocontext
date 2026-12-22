@@ -55,8 +55,7 @@ internal static class ViewerEndpoints
         app.MapFoundation(session);
         app.MapPost("/auth/start", (Start input, HttpContext ctx, Store db, Journal journal) =>
         {
-            if (!Uri.TryCreate(input.Agent, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
-                uri.UserInfo != "" || uri.PathAndQuery != "/" || uri.Fragment != "" || uri.IsUnc)
+            if (!Viewer.TryAgentOrigin(input.Agent, out var origin))
             { journal.Write(ctx, AuditEvent.InvalidAgent); return Results.UnprocessableEntity(); }
             var state = Store.Token();
             var browser = Store.Token();
@@ -64,7 +63,7 @@ internal static class ViewerEndpoints
             ctx.Response.Cookies.Append(attempt, browser, Cookie(300));
             var callback = deployment.Origin + "/auth/callback?state=" + state;
             var url = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(
-                uri.GetLeftPart(UriPartial.Authority) + "/api/viewer/open", new Dictionary<string, string?>
+                origin + "/api/viewer/open", new Dictionary<string, string?>
                 {
                     ["aud"] = did,
                     ["url"] = callback,
