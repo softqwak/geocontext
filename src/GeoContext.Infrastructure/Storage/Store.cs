@@ -17,6 +17,13 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
     public DbSet<LoginAttempt> Attempts => Set<LoginAttempt>();
     /// <summary>Незавершённые попытки входа VIEWER-ASSERTION/2.</summary>
     public DbSet<LoginAttemptV2> AttemptsV2 => Set<LoginAttemptV2>();
+    /// <summary>Связывает попытки входа /2 с таблицей, созданной миграцией для существующих баз.</summary>
+    /// <param name="modelBuilder">Построитель модели EF Core.</param>
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<LoginAttemptV2>().ToTable("LoginAttemptsV2");
+    }
+
     /// <summary>Создаёт случайный секрет.</summary>
     /// <returns>256 бит в шестнадцатеричном виде.</returns>
     public static string Token() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));

@@ -107,6 +107,31 @@ public class StoreTests
         }
     }
 
+    /// <summary>Попытка /2 работает в базе, где миграция создала только LoginAttemptsV2.</summary>
+    [Fact]
+    public void V2AttemptUsesMigratedTableOnLegacyDatabase()
+    {
+        using var folder = new Temp();
+        var options = new DbContextOptionsBuilder<Store>()
+            .UseSqlite($"Data Source={folder.Path}/test.db;Pooling=False").Options;
+        const string state = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+        using (var legacy = new Store(options))
+        {
+            legacy.Database.EnsureCreated();
+            legacy.Database.ExecuteSqlRaw("DROP TABLE IF EXISTS LoginAttemptsV2");
+            legacy.Database.ExecuteSqlRaw("DROP TABLE IF EXISTS AttemptsV2");
+            legacy.Database.ExecuteSqlRaw("PRAGMA user_version=6");
+        }
+        using var db = new Store(options);
+        db.Upgrade();
+        var attempt = new LoginAttemptV2(
+            Store.Digest(state), Store.Digest("browser"), "https://agent.example", "did:cybercore:agent",
+            "did:cybercore:service", "https://app.geocontext.example/auth/callback",
+            "/api/geocontext/viewer/session", Store.Digest("challenge"), "hash", 1300, 1300);
+        Assert.True(db.BeginV2(attempt, 1000));
+        Assert.NotNull(db.FindAttemptV2(state, 1000));
+    }
+
     sealed class Temp : IDisposable
     {
         public string Path { get; } = Directory.CreateTempSubdirectory().FullName;
