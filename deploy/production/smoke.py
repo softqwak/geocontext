@@ -91,6 +91,7 @@ https://{CABINET_HOST} {{
 
             page, headers = request("/", 200, authority=PUBLIC_HOST)
             assert b"did:cybercore:" in page and b"<script" not in page
+            assert b'id="features"' in page and b"https://app.geocontext.ru/" in page
             assert any(k.lower() == "strict-transport-security" for k, _ in headers)
             request("/", 404, authority="other.invalid")
             for path in ("/health", "/api/auth/me", "/api/v1/session"):

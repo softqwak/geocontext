@@ -200,6 +200,14 @@ public class PublicCabinetTests
         var landingPage = await Send(HttpMethod.Get, "/", "geocontext.test");
         Assert.Equal(HttpStatusCode.OK, landingPage.Response.StatusCode);
         Assert.Contains(ServiceDid, landingPage.Body);
+        Assert.Contains("id=\"features\"", landingPage.Body);
+        Assert.Contains("https://app.geocontext.ru/", landingPage.Body);
+        Assert.DoesNotContain("<script", landingPage.Body, StringComparison.OrdinalIgnoreCase);
+        var landingCsp = string.Join("; ", landingPage.Response.Headers.GetValues("Content-Security-Policy"));
+        Assert.Contains("default-src 'none'", landingCsp);
+        Assert.Contains("style-src 'unsafe-inline'", landingCsp);
+        Assert.Contains("img-src data:", landingCsp);
+        Assert.DoesNotContain("script-src", landingCsp);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/health", "geocontext.test")).Response.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/api/auth/me", "geocontext.test")).Response.StatusCode);
         var health = await Send(HttpMethod.Get, "/health", "app.geocontext.test");

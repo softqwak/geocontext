@@ -2,51 +2,1122 @@ using System.Net;
 
 namespace GeoContext;
 
-/// <summary>Информационная страница публичного узла без входа и рабочих разделов.</summary>
+/// <summary>Публичная витрина узла: рассказывает о продукте и показывает идентификатор сервиса без входа и рабочих разделов.</summary>
 internal static class PublicPage
 {
-    /// <summary>Формирует самостоятельную HTML-страницу с идентификатором узла.</summary>
+    /// <summary>Формирует самостоятельную HTML-страницу витрины с идентификатором узла.</summary>
     /// <param name="did">Постоянный идентификатор сервиса.</param>
-    /// <returns>Разметка страницы без внешних ресурсов и сценариев.</returns>
+    /// <returns>Разметка страницы без сценариев и внешних ресурсов.</returns>
     internal static string Html(string did) => $$"""
         <!doctype html>
         <html lang="ru">
         <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>Публичный узел · Геоконтекст</title>
+        <title>Геоконтекст — что означает расположение объекта?</title>
+        <meta name="description" content="Геоконтекст — открытый проект для исследования пространственных связей и их значения по документам и картам: локальный RAG с цитатами, исследования, отчёты и вход через агента Cybercore.">
+        <meta name="theme-color" content="#06251f">
+        <meta name="color-scheme" content="light dark">
+        <link rel="canonical" href="https://geocontext.ru/">
+        <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%23073a2e'/%3E%3Cpath d='M7 24.5c4.5-8.5 11.5-12 22-10M8 18.5c4.8-7.3 12.2-10.3 20-8M11 29c5.5-5.4 11.2-6.8 18.5-5.2' fill='none' stroke='%23c9ee6f' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='16.5' cy='16.5' r='3.6' fill='%23c9ee6f'/%3E%3C/svg%3E">
+        <meta property="og:type" content="website">
+        <meta property="og:site_name" content="Геоконтекст">
+        <meta property="og:locale" content="ru_RU">
+        <meta property="og:title" content="Геоконтекст — что означает расположение объекта?">
+        <meta property="og:description" content="Связываем геометрию места с документами, нормами и выводами — чтобы решение можно было проверить.">
+        <meta property="og:url" content="https://geocontext.ru/">
         <style>
-        :root { color-scheme: light dark; }
-        body { margin: 0; font: 16px/1.6 system-ui, sans-serif; background: #f4f6f4; color: #1d2420; }
-        main { max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem; }
-        header { margin-bottom: 1.5rem; font-weight: 600; }
-        h1 { font-size: 1.6rem; line-height: 1.25; }
-        .lead { color: #43524a; }
-        section { margin: 1.5rem 0; padding: 1rem; border: 1px solid #ccd6d0; border-radius: 4px; }
-        code { display: block; margin-top: .35rem; overflow-wrap: anywhere; }
-        a { color: #1f6b4f; }
-        footer { margin-top: 2rem; color: #5d6b63; font-size: .9rem; }
+        :root {
+          color-scheme: light dark;
+          --bg: #f3efe4;
+          --surface: #eae4d5;
+          --card: #fffdf8;
+          --ink: #10251f;
+          --ink-soft: #30473f;
+          --muted: #586c64;
+          --line: rgba(16, 37, 31, .13);
+          --line-strong: rgba(16, 37, 31, .24);
+          --brand: #0a6b50;
+          --brand-soft: rgba(10, 107, 80, .1);
+          --accent: #c9ee6f;
+          --accent-ink: #10251f;
+          --amber: #b87414;
+          --coral: #c4573a;
+          --focus: #0a6b50;
+          --shadow: 0 28px 60px -26px rgba(9, 35, 28, .28);
+          --hero: #06251f;
+          --hero-ink: #f3f7ef;
+          --hero-muted: #b2c8bd;
+          --hero-line: rgba(230, 246, 238, .14);
+          --display: Georgia, "Times New Roman", "Noto Serif", serif;
+          --sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+          --mono: "Cascadia Code", "SF Mono", Consolas, "Liberation Mono", monospace;
+          --wrap: 1180px;
+        }
         @media (prefers-color-scheme: dark) {
-          body { background: #151917; color: #e6ece8; }
-          .lead, footer { color: #a7b4ad; }
-          section { border-color: #34423b; }
-          a { color: #7fd0a8; }
+          :root {
+            --bg: #0b1411;
+            --surface: #101b17;
+            --card: #13211c;
+            --ink: #edf5f0;
+            --ink-soft: #c8d8d0;
+            --muted: #9ab0a6;
+            --line: rgba(226, 245, 235, .12);
+            --line-strong: rgba(226, 245, 235, .24);
+            --brand: #7ad6b0;
+            --brand-soft: rgba(122, 214, 176, .12);
+            --amber: #f2bd67;
+            --coral: #ff9c7d;
+            --focus: #c9ee6f;
+            --shadow: 0 28px 60px -24px rgba(0, 0, 0, .65);
+          }
+        }
+        *, *::before, *::after { box-sizing: border-box; }
+        html { scroll-behavior: smooth; scroll-padding-top: 92px; -webkit-text-size-adjust: 100%; }
+        body {
+          margin: 0;
+          background: var(--bg);
+          color: var(--ink);
+          font: 16px/1.62 var(--sans);
+          -webkit-font-smoothing: antialiased;
+          text-rendering: optimizeLegibility;
+          overflow-x: clip;
+        }
+        h1, h2, h3, p, figure, blockquote, ol, ul { margin: 0; }
+        h1, h2, h3 { font-family: var(--display); font-weight: 400; line-height: 1.05; letter-spacing: -.028em; text-wrap: balance; }
+        a { color: inherit; }
+        svg { flex: none; }
+        :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; border-radius: 8px; }
+        .wrap { width: min(100% - 40px, var(--wrap)); margin-inline: auto; }
+        .skip-link {
+          position: fixed; top: -100px; left: 16px; z-index: 100;
+          padding: 11px 18px; border-radius: 12px;
+          background: var(--accent); color: var(--accent-ink);
+          font-weight: 700; text-decoration: none;
+        }
+        .skip-link:focus { top: 14px; }
+
+        /* Header */
+        .site-header {
+          position: sticky; top: 0; z-index: 60;
+          color: var(--hero-ink);
+          background: rgba(5, 30, 25, .84);
+          border-bottom: 1px solid rgba(235, 250, 242, .1);
+          -webkit-backdrop-filter: blur(18px) saturate(1.25);
+          backdrop-filter: blur(18px) saturate(1.25);
+          --focus: var(--accent);
+        }
+        .header-inner { display: flex; align-items: center; gap: 24px; min-height: 72px; }
+        .brand { display: inline-flex; align-items: center; gap: 11px; text-decoration: none; flex: none; }
+        .brand-mark { width: 35px; height: 35px; color: var(--accent); }
+        .brand-text { display: grid; line-height: 1.1; font-weight: 700; font-size: 17px; letter-spacing: .005em; }
+        .brand-text small { margin-top: 4px; color: var(--hero-muted); font-size: 9.5px; font-weight: 600; letter-spacing: .2em; text-transform: uppercase; }
+        .nav { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+        .nav a {
+          padding: 9px 13px; border-radius: 999px; white-space: nowrap;
+          color: var(--hero-muted); font-size: 14px; font-weight: 500; text-decoration: none;
+          transition: color .2s, background .2s;
+        }
+        .nav a:hover { color: var(--hero-ink); background: rgba(255, 255, 255, .07); }
+        .header-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+        .header-github {
+          display: inline-flex; align-items: center; gap: 7px; padding: 9px 11px; border-radius: 999px;
+          color: var(--hero-muted); font-size: 13.5px; font-weight: 550; text-decoration: none;
+          transition: color .2s, background .2s;
+        }
+        .header-github:hover { color: var(--hero-ink); background: rgba(255, 255, 255, .07); }
+        .btn {
+          display: inline-flex; align-items: center; justify-content: center; gap: 9px;
+          min-height: 50px; padding: 0 22px; border-radius: 999px;
+          font-size: 15px; font-weight: 650; line-height: 1.2; letter-spacing: .005em;
+          text-align: center; text-decoration: none; white-space: nowrap;
+          transition: transform .2s ease, background .2s ease, border-color .2s ease, box-shadow .2s ease;
+        }
+        .btn svg { width: 17px; height: 17px; transition: transform .2s ease; }
+        .btn-primary { background: var(--accent); color: var(--accent-ink); box-shadow: 0 14px 32px -14px rgba(201, 238, 111, .6); }
+        .btn-primary:hover { background: #d9f88c; transform: translateY(-2px); }
+        .btn-primary:hover .arrow { transform: translate(2px, -2px); }
+        .btn-ghost { color: var(--hero-ink); border: 1px solid rgba(235, 250, 242, .24); background: rgba(255, 255, 255, .045); }
+        .btn-ghost:hover { background: rgba(255, 255, 255, .1); border-color: rgba(235, 250, 242, .42); transform: translateY(-2px); }
+        .btn-ghost:hover .down { transform: translateY(2px); }
+        .btn-small { min-height: 40px; padding: 0 17px; font-size: 13.5px; }
+        .btn-sm { min-height: 40px; padding: 0 17px; font-size: 13.5px; box-shadow: none; }
+
+        /* Hero */
+        .hero {
+          position: relative; isolation: isolate; overflow: hidden;
+          padding: 66px 0 122px; color: var(--hero-ink);
+          background:
+            radial-gradient(880px 540px at 88% 2%, rgba(201, 238, 111, .13), transparent 64%),
+            radial-gradient(720px 560px at 2% 96%, rgba(53, 158, 128, .24), transparent 70%),
+            linear-gradient(158deg, #05201b 0%, #073329 50%, #06241e 100%);
+          --focus: var(--accent);
+        }
+        .hero-contours { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+        .hero-grid { display: grid; grid-template-columns: minmax(0, 1.03fr) minmax(0, .97fr); gap: 62px; align-items: center; }
+        .hero-pill {
+          display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px 8px 12px;
+          border: 1px solid var(--hero-line); border-radius: 999px; background: rgba(255, 255, 255, .045);
+          color: #dcebe3; font-size: 11.5px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase;
+        }
+        .hero-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(201, 238, 111, .16); animation: pulse 2.8s ease-in-out infinite; }
+        .hero h1 { margin-top: 26px; font-size: clamp(2.85rem, 5.3vw, 5rem); line-height: .99; letter-spacing: -.038em; color: #f5f9f3; }
+        .hero h1 em { color: var(--accent); font-style: italic; }
+        .hero-lead { margin-top: 25px; max-width: 545px; color: var(--hero-muted); font-size: clamp(1.02rem, 1.3vw, 1.16rem); line-height: 1.68; }
+        .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 33px; }
+        .hero-note { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 23px; color: #9eb8ac; font-size: 13px; }
+        .hero-note span { display: inline-flex; align-items: center; gap: 7px; }
+        .hero-note svg { width: 15px; height: 15px; color: var(--accent); }
+
+        .hero-visual { position: relative; min-width: 0; }
+        .map-card {
+          position: relative; padding: 14px; border-radius: 28px;
+          background: linear-gradient(180deg, #123d33 0%, #0a2d25 100%);
+          border: 1px solid rgba(225, 245, 235, .17);
+          box-shadow: 0 44px 90px -30px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .08);
+        }
+        .map-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 2px 5px 13px; color: #b8d0c5; font-size: 12px; }
+        .map-top strong { color: #f0f6f2; font-weight: 600; }
+        .map-window { display: inline-flex; align-items: center; gap: 10px; }
+        .map-dots { display: inline-flex; gap: 5px; }
+        .map-dots i { width: 7px; height: 7px; border-radius: 50%; background: rgba(235, 250, 242, .24); }
+        .map-dots i:first-child { background: var(--accent); }
+        .map-badge { padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(235, 250, 242, .16); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: #c7dcd2; }
+        .map-canvas { position: relative; aspect-ratio: 640 / 508; overflow: hidden; border-radius: 18px; border: 1px solid rgba(255, 255, 255, .08); background: #0a2822; }
+        .map-canvas > svg { display: block; width: 100%; height: 100%; }
+        .map-label {
+          position: absolute; display: inline-flex; align-items: center; gap: 7px;
+          padding: 6px 10px; border-radius: 10px; white-space: nowrap;
+          background: rgba(5, 28, 23, .86); border: 1px solid rgba(223, 242, 233, .16);
+          color: #eaf3ee; font-size: 11px; font-weight: 600; line-height: 1.2; letter-spacing: .01em;
+          box-shadow: 0 8px 20px rgba(0, 0, 0, .28);
+          -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+        }
+        .map-label i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+        .map-label.parcel { top: 10.5%; left: 6%; }
+        .map-label.parcel i { background: var(--accent); }
+        .map-label.zone { top: 11%; right: 5%; }
+        .map-label.zone i { background: #ffc56f; }
+        .map-label.hit { top: 37%; left: 57.5%; color: #ffe6a9; border-color: rgba(255, 213, 110, .32); }
+        .map-label.hit i { background: #ffd56e; box-shadow: 0 0 0 3px rgba(255, 213, 110, .18); }
+        .map-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; padding: 13px 5px 2px; color: #a9c3b7; font-size: 11.5px; }
+        .legend { display: flex; flex-wrap: wrap; gap: 7px 14px; }
+        .legend span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+        .legend i { width: 9px; height: 9px; border-radius: 3px; flex: none; }
+        .sw-parcel { background: rgba(201, 238, 111, .85); }
+        .sw-zone { background: #ffc56f; }
+        .sw-hit { background: #ffe08a; }
+        .map-coords { font-family: var(--mono); font-size: 10.5px; letter-spacing: .03em; color: #89a99b; white-space: nowrap; }
+        .float-card {
+          position: absolute; right: -14px; bottom: 50px; z-index: 3; width: 264px; padding: 16px 17px 15px;
+          border-radius: 18px; background: #fbf8ef; color: #15271f; border: 1px solid rgba(255, 255, 255, .8);
+          box-shadow: 0 26px 54px -18px rgba(0, 0, 0, .62);
+          transform: rotate(-1.4deg);
+        }
+        .float-tag { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 999px; background: #e2efe7; color: #0a6149; font-size: 10px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; }
+        .float-card p { margin: 10px 0 9px; font: 400 16.5px/1.36 var(--display); letter-spacing: -.012em; }
+        .float-card small { display: block; color: #5b6d65; font-size: 11.5px; line-height: 1.45; }
+        .float-card small b { color: #0a6149; font-weight: 650; }
+
+        /* Trust bar */
+        .trust-wrap { position: relative; z-index: 5; margin-top: -62px; }
+        .trust-bar {
+          display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+          padding: 21px 6px; border-radius: 24px; background: var(--card); color: var(--ink);
+          border: 1px solid var(--line); box-shadow: var(--shadow);
+        }
+        .trust-item { display: flex; align-items: center; gap: 13px; padding: 2px 22px; border-left: 1px solid var(--line); min-width: 0; }
+        .trust-item:first-child { border-left: 0; }
+        .trust-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; flex: none; background: var(--brand-soft); color: var(--brand); }
+        .trust-icon svg { width: 20px; height: 20px; }
+        .trust-item b { display: block; font-size: 14px; font-weight: 650; line-height: 1.28; }
+        .trust-item span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.38; }
+
+        /* Sections */
+        .section { padding: 112px 0; }
+        .section-head { max-width: 780px; margin-bottom: 50px; }
+        .section-head.center { margin-inline: auto; text-align: center; }
+        .eyebrow { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 18px; color: var(--brand); font-size: 11.5px; font-weight: 700; letter-spacing: .18em; line-height: 1.2; text-transform: uppercase; }
+        .eyebrow::before { content: ""; width: 26px; height: 1px; background: currentColor; opacity: .65; }
+        .section-head.center .eyebrow::after { content: ""; width: 26px; height: 1px; background: currentColor; opacity: .65; }
+        .h2 { font-size: clamp(2.05rem, 3.8vw, 3.35rem); line-height: 1.06; letter-spacing: -.032em; }
+        .h2 em { font-style: italic; color: var(--brand); }
+        .section-lead { margin-top: 22px; max-width: 680px; color: var(--muted); font-size: clamp(1.01rem, 1.25vw, 1.14rem); line-height: 1.68; }
+        .section-head.center .section-lead { margin-inline: auto; }
+        .on-dark { color: var(--hero-ink); }
+        .on-dark .eyebrow { color: var(--accent); }
+        .on-dark .h2 em { color: var(--accent); }
+        .on-dark .section-lead { color: var(--hero-muted); }
+
+        /* About */
+        .about { padding-top: 132px; }
+        .about-grid { display: grid; grid-template-columns: 1.06fr .94fr; gap: 64px; align-items: end; margin-bottom: 58px; }
+        .about-text p + p { margin-top: 16px; color: var(--ink-soft); font-size: 15.5px; line-height: 1.68; }
+        .about-text .section-lead { margin-top: 0; }
+        .layers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+        .layer {
+          position: relative; display: flex; flex-direction: column; min-height: 286px; padding: 28px;
+          border-radius: 24px; background: var(--card); border: 1px solid var(--line); overflow: hidden;
+          transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+        }
+        .layer::before { content: ""; position: absolute; inset: 0 0 auto; height: 3px; background: var(--layer-color, var(--brand)); opacity: .85; }
+        .layer:hover { transform: translateY(-4px); box-shadow: var(--shadow); border-color: var(--line-strong); }
+        .layer-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 30px; }
+        .layer-icon { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; color: var(--layer-color, var(--brand)); background: var(--layer-bg, var(--brand-soft)); }
+        .layer-icon svg { width: 22px; height: 22px; }
+        .layer-num { font: italic 400 28px/1 var(--display); color: var(--line-strong); letter-spacing: -.02em; }
+        .layer h3 { font-size: 27px; margin-bottom: 10px; }
+        .layer p { color: var(--muted); font-size: 14.5px; line-height: 1.64; }
+        .layer-tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: auto; padding-top: 22px; }
+        .layer-1 { --layer-color: var(--brand); --layer-bg: var(--brand-soft); }
+        .layer-2 { --layer-color: var(--amber); --layer-bg: rgba(184, 116, 20, .12); }
+        .layer-3 { --layer-color: var(--coral); --layer-bg: rgba(196, 87, 58, .12); }
+
+        /* How */
+        .how { background: var(--surface); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+        .how-grid { display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, .98fr); gap: 72px; align-items: start; }
+        .steps { list-style: none; padding: 0; margin-top: 40px; }
+        .steps li { position: relative; display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 18px; padding-bottom: 27px; }
+        .steps li:last-child { padding-bottom: 0; }
+        .steps li:not(:last-child)::before { content: ""; position: absolute; left: 23px; top: 50px; bottom: 2px; width: 1px; background: linear-gradient(var(--line-strong), var(--line)); }
+        .step-num { position: relative; z-index: 1; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--card); border: 1px solid var(--line-strong); color: var(--brand); font: 650 12.5px/1 var(--mono); letter-spacing: .04em; }
+        .steps h3 { margin: 6px 0 7px; font-size: 23px; letter-spacing: -.022em; }
+        .steps p { max-width: 475px; color: var(--muted); font-size: 14.5px; line-height: 1.64; }
+        .report-wrap { position: relative; z-index: 0; }
+        .report-card {
+          position: relative; padding: 28px; border-radius: 24px; background: var(--card);
+          border: 1px solid var(--line); box-shadow: var(--shadow);
+        }
+        .report-card::before { content: ""; position: absolute; z-index: -1; inset: 16px -14px -14px 16px; border-radius: 24px; background: var(--card); border: 1px solid var(--line); opacity: .7; }
+        .report-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 23px; }
+        .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px; border-radius: 999px; font-size: 11px; font-weight: 650; line-height: 1.2; letter-spacing: .04em; white-space: nowrap; }
+        .chip-green { color: var(--brand); background: var(--brand-soft); }
+        .chip-amber { color: var(--amber); background: rgba(184, 116, 20, .12); }
+        .chip-plain { color: var(--muted); background: var(--surface); border: 1px solid var(--line); }
+        .report-state { display: inline-flex; align-items: center; gap: 7px; color: var(--brand); font-size: 12px; font-weight: 650; }
+        .report-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+        .label { display: block; margin-bottom: 7px; color: var(--muted); font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+        .report-card h3 { font-size: 26px; line-height: 1.15; letter-spacing: -.022em; }
+        .answer { margin-top: 21px; padding: 17px 18px 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
+        .answer .label { color: var(--brand); }
+        .answer p { color: var(--ink-soft); font-size: 14.5px; line-height: 1.62; }
+        .cites { margin-top: 20px; }
+        .cite { display: flex; align-items: flex-start; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+        .cite:first-of-type { border-top: 0; }
+        .cite-num { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 8px; flex: none; background: var(--brand-soft); color: var(--brand); font: 650 11px/1 var(--mono); }
+        .cite b { display: block; font-size: 13.5px; font-weight: 650; line-height: 1.35; }
+        .cite span { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 1.4; }
+        .report-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--line-strong); color: var(--muted); font-size: 11.5px; }
+
+        /* Features */
+        .features-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 18px; }
+        .feature {
+          position: relative; display: flex; flex-direction: column; grid-column: span 4; min-height: 274px; padding: 28px;
+          border-radius: 24px; background: var(--card); border: 1px solid var(--line); overflow: hidden;
+          transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+        }
+        .feature:hover { transform: translateY(-4px); box-shadow: var(--shadow); border-color: var(--line-strong); }
+        .span-7 { grid-column: span 7; }
+        .span-5 { grid-column: span 5; }
+        .span-6 { grid-column: span 6; }
+        .feature-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 21px; border-radius: 14px; background: var(--brand-soft); color: var(--brand); }
+        .feature-icon svg { width: 21px; height: 21px; }
+        .feature-icon.amber { background: rgba(184, 116, 20, .12); color: var(--amber); }
+        .feature-icon.coral { background: rgba(196, 87, 58, .12); color: var(--coral); }
+        .feature h3 { margin-bottom: 9px; font-size: 25px; letter-spacing: -.024em; }
+        .feature p { color: var(--muted); font-size: 14.5px; line-height: 1.64; }
+        .tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: auto; padding-top: 22px; }
+        .tag { display: inline-flex; align-items: center; padding: 5px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-soft); font-size: 11.5px; font-weight: 600; line-height: 1.25; white-space: nowrap; }
+        .flow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 20px; }
+        .flow span { display: inline-flex; align-items: center; min-height: 28px; padding: 0 10px; border-radius: 9px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-soft); font: 600 11.5px/1 var(--sans); white-space: nowrap; }
+        .flow span.key { color: var(--brand); border-color: rgba(10, 107, 80, .28); background: var(--brand-soft); }
+        .flow b { color: var(--muted); font-weight: 400; font-size: 12px; }
+        .rag-sample { margin-top: 21px; padding: 13px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+        .tags-after-sample { margin-top: 0; padding-top: 18px; }
+        .rag-query { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-size: 12.5px; font-weight: 550; }
+        .rag-query svg { width: 15px; height: 15px; color: var(--brand); }
+        .rag-bars { display: grid; gap: 6px; margin: 11px 0 10px; }
+        .rag-bars i { display: block; height: 5px; border-radius: 99px; background: linear-gradient(90deg, var(--line-strong) 0 64%, transparent 64%); }
+        .rag-bars i:nth-child(2) { background: linear-gradient(90deg, var(--line-strong) 0 86%, transparent 86%); }
+        .rag-bars i:nth-child(3) { background: linear-gradient(90deg, var(--line-strong) 0 48%, transparent 48%); }
+        .rag-cite { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11.5px; }
+        .rag-cite b { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 6px; background: var(--brand-soft); color: var(--brand); font: 650 10px/1 var(--mono); }
+
+        /* Principles */
+        .principles {
+          position: relative; isolation: isolate; overflow: hidden; color: var(--hero-ink); --focus: var(--accent);
+          background:
+            radial-gradient(820px 500px at 90% 0%, rgba(201, 238, 111, .11), transparent 62%),
+            linear-gradient(158deg, #06231d 0%, #08342a 58%, #05201b 100%);
+        }
+        .principles .section-head { max-width: 840px; }
+        .principles-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+        .principle { padding: 30px; border-radius: 22px; background: rgba(255, 255, 255, .045); border: 1px solid var(--hero-line); }
+        .principle .num { display: inline-flex; align-items: center; gap: 9px; color: var(--accent); font: 650 11.5px/1 var(--mono); letter-spacing: .06em; }
+        .principle .num::after { content: ""; width: 24px; height: 1px; background: currentColor; opacity: .5; }
+        .principle h3 { margin: 16px 0 9px; font-size: 28px; letter-spacing: -.024em; }
+        .principle p { color: var(--hero-muted); font-size: 14.5px; line-height: 1.66; }
+        .manifesto {
+          display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 26px; align-items: center;
+          margin-top: 18px; padding: 34px 38px; border-radius: 22px;
+          background: linear-gradient(120deg, rgba(201, 238, 111, .13), rgba(255, 255, 255, .035));
+          border: 1px solid rgba(201, 238, 111, .25);
+        }
+        .manifesto-mark { font: 400 96px/.7 var(--display); color: var(--accent); opacity: .9; }
+        .manifesto blockquote { font: italic 400 clamp(1.35rem, 2.25vw, 2rem)/1.25 var(--display); letter-spacing: -.02em; color: #f3f8f2; }
+        .manifesto cite { display: block; margin-top: 12px; color: #a8c3b7; font: 500 12px/1.4 var(--sans); font-style: normal; letter-spacing: .06em; text-transform: uppercase; }
+
+        /* Status */
+        .status-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+        .status-col { padding: 28px; border-radius: 24px; background: var(--card); border: 1px solid var(--line); }
+        .status-head { display: flex; align-items: center; gap: 11px; margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+        .status-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--dot, var(--brand)); box-shadow: 0 0 0 4px var(--dot-ring, var(--brand-soft)); }
+        .status-now { --dot: var(--brand); --dot-ring: var(--brand-soft); }
+        .status-next { --dot: var(--amber); --dot-ring: rgba(184, 116, 20, .14); }
+        .status-later { --dot: #7d9188; --dot-ring: rgba(125, 145, 136, .16); }
+        .status-head h3 { font-size: 25px; letter-spacing: -.022em; }
+        .status-col ul { list-style: none; padding: 0; display: grid; gap: 13px; }
+        .status-col li { position: relative; padding-left: 22px; color: var(--ink-soft); font-size: 14.5px; line-height: 1.55; }
+        .status-col li::before { content: ""; position: absolute; left: 2px; top: .58em; width: 6px; height: 6px; border-radius: 50%; background: var(--dot, var(--brand)); }
+        .status-later li::before { background: transparent; border: 1.5px solid #7d9188; }
+        .status-note { margin-top: 22px; color: var(--muted); font-size: 13px; }
+
+        /* FAQ */
+        .faq { padding-top: 24px; }
+        .faq-grid { display: grid; grid-template-columns: .82fr 1.18fr; gap: 64px; align-items: start; }
+        .faq-intro { position: sticky; top: 104px; }
+        .faq-intro .section-lead { max-width: 420px; }
+        .text-link { display: inline-flex; align-items: center; gap: 8px; margin-top: 26px; color: var(--brand); font-size: 14px; font-weight: 650; text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 2px; }
+        .text-link svg { width: 15px; height: 15px; transition: transform .2s ease; }
+        .text-link:hover svg { transform: translate(2px, -2px); }
+        .faq-list { display: grid; gap: 11px; }
+        .faq-list details { border-radius: 17px; background: var(--card); border: 1px solid var(--line); transition: border-color .2s ease, box-shadow .2s ease; }
+        .faq-list details[open] { border-color: var(--line-strong); box-shadow: 0 18px 40px -28px rgba(9, 35, 28, .35); }
+        .faq-list summary { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 19px 21px; cursor: pointer; list-style: none; font-size: 15.5px; font-weight: 650; line-height: 1.4; }
+        .faq-list summary::-webkit-details-marker { display: none; }
+        .faq-list summary::after { content: "+"; display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; border: 1px solid var(--line-strong); color: var(--brand); font: 400 19px/1 var(--sans); transition: background .2s, transform .2s; }
+        .faq-list details[open] summary::after { content: "−"; background: var(--brand-soft); transform: rotate(180deg); }
+        .faq-body { padding: 0 21px 21px; max-width: 660px; color: var(--muted); font-size: 14.5px; line-height: 1.68; }
+
+        /* CTA */
+        .cta { padding: 20px 0 104px; }
+        .cta-card {
+          position: relative; isolation: isolate; overflow: hidden; padding: 62px 64px; border-radius: 30px; color: var(--hero-ink); --focus: var(--accent);
+          background:
+            radial-gradient(560px 320px at 90% 8%, rgba(201, 238, 111, .22), transparent 66%),
+            linear-gradient(135deg, #07392d 0%, #0a5a45 56%, #083327 100%);
+          border: 1px solid rgba(255, 255, 255, .13);
+          box-shadow: 0 40px 80px -34px rgba(7, 55, 43, .55);
+        }
+        .cta-contours { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+        .cta-content { position: relative; max-width: 700px; }
+        .cta-card .h2 { font-size: clamp(2.25rem, 4.4vw, 3.75rem); color: #f5f9f3; }
+        .cta-card .h2 em { color: var(--accent); }
+        .cta-card p { margin-top: 20px; max-width: 560px; color: #c2d6cc; font-size: 16px; line-height: 1.66; }
+        .cta-card .hero-actions { margin-top: 30px; }
+        .cta-note { display: flex; align-items: center; gap: 8px; margin-top: 20px; color: #a6c1b5; font-size: 12.5px; }
+        .cta-note svg { width: 15px; height: 15px; color: var(--accent); }
+
+        /* Footer */
+        .site-footer { padding: 62px 0 28px; color: #d8e7df; background: #051b16; border-top: 1px solid rgba(235, 250, 242, .08); --focus: var(--accent); }
+        .footer-grid { display: grid; grid-template-columns: 1.35fr .65fr .65fr; gap: 48px; padding-bottom: 38px; border-bottom: 1px solid rgba(235, 250, 242, .12); }
+        .footer-brand .brand { color: #f2f7f3; }
+        .footer-brand p { max-width: 330px; margin-top: 18px; color: #98b1a5; font-size: 13.5px; line-height: 1.65; }
+        .footer-title { margin-bottom: 16px; color: #f2f7f3; font-size: 11.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+        .footer-links { list-style: none; padding: 0; display: grid; gap: 10px; }
+        .footer-links a { color: #a9c1b5; font-size: 13.5px; text-decoration: none; transition: color .2s; }
+        .footer-links a:hover { color: var(--accent); }
+        .node-id { margin-top: 32px; padding: 21px 23px; border-radius: 18px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(235, 250, 242, .12); }
+        .node-id-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
+        .node-id-head b { font-size: 12px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: #dbeae2; }
+        .node-id-head span { padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(201, 238, 111, .28); color: var(--accent); font: 650 10px/1.2 var(--mono); letter-spacing: .04em; }
+        .did { display: block; margin-top: 11px; color: #cbdcd3; font: 12.5px/1.68 var(--mono); overflow-wrap: anywhere; cursor: text; -webkit-user-select: all; user-select: all; }
+        .node-id p { margin-top: 9px; color: #89a499; font-size: 12px; line-height: 1.55; }
+        .node-id code { color: #b6cdc1; font-family: var(--mono); font-size: 11.5px; }
+        .footer-bottom { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 24px; padding-top: 24px; color: #839e93; font-size: 12.5px; }
+        .footer-bottom a { color: #a9c1b5; text-decoration: none; }
+        .footer-bottom a:hover { color: var(--accent); }
+
+        @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(.82); } }
+        @keyframes ping { 0% { transform: scale(.6); opacity: .55; } 80%, 100% { transform: scale(1.65); opacity: 0; } }
+        .map-ping { transform-origin: 348px 236px; animation: ping 3.2s ease-out infinite; }
+
+        /* Responsive */
+        .nowrap { white-space: nowrap; }
+        @media (max-width: 1100px) {
+          .nav { display: none; }
+          .header-actions { margin-left: auto; }
+          .hero { padding-top: 50px; }
+          .hero-grid { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+          .hero-copy { max-width: 700px; }
+          .hero h1 { font-size: clamp(2.9rem, 8.2vw, 5rem); }
+          .hero-visual { width: min(100%, 620px); margin-inline: auto; }
+          .float-card { right: 8px; bottom: 58px; }
+        }
+        @media (max-width: 1080px) {
+          .trust-item { padding-inline: 16px; }
+          .how-grid, .faq-grid { gap: 46px; }
+          .about-grid { gap: 44px; }
+        }
+        @media (max-width: 980px) {
+          .trust-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 20px; padding: 22px 6px; }
+          .trust-item:nth-child(odd) { border-left: 0; }
+          .about-grid { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 26px; }
+          .about-text .section-lead { max-width: 720px; }
+          .layers { grid-template-columns: minmax(0, 1fr); }
+          .layer { min-height: 0; }
+          .layer-top { margin-bottom: 22px; }
+          .how-grid { grid-template-columns: minmax(0, 1fr); gap: 48px; }
+          .report-wrap { width: min(100%, 620px); margin-inline: auto; }
+          .features-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .feature, .span-7, .span-5, .span-6 { grid-column: span 1; }
+          .status-grid { grid-template-columns: minmax(0, 1fr); }
+          .faq-grid { grid-template-columns: minmax(0, 1fr); gap: 34px; }
+          .faq-intro { position: static; }
+          .faq-intro .section-lead { max-width: 640px; }
+          .footer-grid { grid-template-columns: 1fr 1fr; }
+          .footer-brand { grid-column: 1 / -1; }
+        }
+        @media (max-width: 720px) {
+          .section { padding: 82px 0; }
+          .about { padding-top: 116px; }
+          .cta { padding-bottom: 78px; }
+          .cta-card { padding: 44px 28px; border-radius: 26px; }
+          .manifesto { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 28px 26px; }
+          .manifesto-mark { font-size: 64px; height: 34px; }
+          .float-card { position: relative; right: auto; bottom: auto; width: auto; margin: 12px 2px 2px; transform: none; }
+          .cta-contours { display: none; }
+          .flow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+          .flow b { display: none; }
+          .flow span { justify-content: center; }
+          .features-grid { grid-template-columns: minmax(0, 1fr); }
+          .feature { min-height: 0; }
+          .report-card { padding: 23px; }
+          .report-card::before { inset: 12px -9px -10px 12px; }
+          .principles-grid { grid-template-columns: minmax(0, 1fr); }
+          .trust-wrap { margin-top: -48px; }
+        }
+        @media (max-width: 560px) {
+          .wrap { width: min(100% - 28px, var(--wrap)); }
+          .header-inner { min-height: 64px; gap: 12px; }
+          .header-github { display: none; }
+          .brand-mark { width: 32px; height: 32px; }
+          .brand-text { font-size: 16px; }
+          .brand-text small { font-size: 9px; }
+          .btn-sm { min-height: 38px; padding: 0 15px; font-size: 13px; }
+          .hero { padding: 40px 0 108px; }
+          .hero-pill { font-size: 10px; letter-spacing: .09em; padding: 7px 12px 7px 10px; }
+          .hero h1 { margin-top: 21px; font-size: clamp(2.55rem, 12.2vw, 3.4rem); }
+          .hero-lead { margin-top: 20px; }
+          .hero-actions { margin-top: 27px; }
+          .hero-actions .btn { flex: 1 1 auto; }
+          .hero-note { gap: 7px 14px; font-size: 12px; }
+          .map-card { padding: 10px; border-radius: 23px; }
+          .map-top { padding: 2px 3px 10px; font-size: 11px; }
+          .map-badge { display: none; }
+          .map-canvas { border-radius: 15px; }
+          .map-label { padding: 5px 7px; font-size: 9.5px; gap: 5px; border-radius: 8px; }
+          .map-label i { width: 6px; height: 6px; }
+          .map-label.parcel { top: 5%; left: 3%; }
+          .map-label.zone { top: 15%; right: 3%; }
+          .map-label.hit { top: 41%; left: 50%; }
+          .map-foot { padding: 11px 3px 2px; font-size: 10.5px; }
+          .map-coords { display: none; }
+          .float-card { margin-top: 10px; }
+          .trust-bar { grid-template-columns: minmax(0, 1fr); row-gap: 0; padding: 6px 18px; }
+          .trust-item { border-left: 0; border-top: 1px solid var(--line); padding: 14px 4px; }
+          .trust-item:first-child { border-top: 0; }
+          .trust-icon { width: 37px; height: 37px; }
+          .h2 { font-size: clamp(1.92rem, 8.6vw, 2.5rem); }
+          .section-head { margin-bottom: 34px; }
+          .layer, .feature, .status-col, .principle { padding: 23px; border-radius: 20px; }
+          .steps li { grid-template-columns: 42px minmax(0, 1fr); gap: 14px; padding-bottom: 23px; }
+          .step-num { width: 42px; height: 42px; font-size: 11.5px; }
+          .steps li:not(:last-child)::before { left: 20px; top: 44px; }
+          .steps h3 { font-size: 21px; }
+          .report-card { padding: 20px; }
+          .report-card h3 { font-size: 23px; }
+          .report-foot { align-items: flex-start; flex-direction: column; }
+          .manifesto blockquote { font-size: 1.32rem; }
+          .faq-list summary { padding: 17px 17px; font-size: 14.5px; }
+          .faq-body { padding: 0 17px 18px; font-size: 14px; }
+          .cta-card { padding: 36px 23px; }
+          .cta-card .hero-actions .btn { flex: 1 1 100%; }
+          .footer-grid { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+          .footer-brand { grid-column: auto; }
+          .node-id { padding: 18px; }
+          .did { font-size: 11.5px; }
+          .footer-bottom { align-items: flex-start; flex-direction: column; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          html { scroll-behavior: auto; }
+          *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
         }
         </style>
         </head>
         <body>
-        <main>
-        <header>◎ Геоконтекст</header>
-        <h1>Что означает расположение объекта?</h1>
-        <p class="lead">Геоконтекст — открытый проект для исследования пространственных связей и их значения по документам и картам.</p>
-        <section>
-        <b>Идентификатор узла</b>
-        <code>{{WebUtility.HtmlEncode(did)}}</code>
-        </section>
-        <p>Сейчас доступна только эта страница. Вход через Cybercore откроется после обновления протокола. Анализ геометрий находится в разработке.</p>
-        <a href="https://github.com/softqwak/geocontext">Исходный код и документация</a>
-        <footer>Cybercore / Публичный узел</footer>
+        <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+        <header class="site-header">
+          <div class="wrap header-inner">
+            <a class="brand" href="#top" aria-label="Геоконтекст — наверх">
+              <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
+                <rect x="1.25" y="1.25" width="33.5" height="33.5" rx="11" fill="none" stroke="currentColor" stroke-opacity=".32" stroke-width="1.5"/>
+                <path d="M7 24.5c4.5-8.5 11.5-12 22-10M8 18.5c4.8-7.3 12.2-10.3 20-8M11 29c5.5-5.4 11.2-6.8 18.5-5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                <path d="M8 18.5c4.8-7.3 12.2-10.3 20-8M11 29c5.5-5.4 11.2-6.8 18.5-5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".55"/>
+                <circle cx="16.5" cy="16.5" r="3.6" fill="currentColor"/>
+              </svg>
+              <span class="brand-text">Геоконтекст<small>от Cybercore</small></span>
+            </a>
+            <nav class="nav" aria-label="Основная навигация">
+              <a href="#about">Зачем</a>
+              <a href="#how">Как это работает</a>
+              <a href="#features">Возможности</a>
+              <a href="#principles">Принципы</a>
+              <a href="#status">Статус</a>
+              <a href="#faq">Вопросы</a>
+            </nav>
+            <div class="header-actions">
+              <a class="header-github" href="https://github.com/softqwak/geocontext" target="_blank" rel="noopener noreferrer" aria-label="Исходный код на GitHub">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 19c-4 1.5-4-2.5-6-3m12 6v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V22"/></svg>
+                <span>GitHub</span>
+              </a>
+              <a class="btn btn-primary btn-sm" href="https://app.geocontext.ru/">Войти в кабинет
+                <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+              </a>
+            </div>
+          </div>
+        </header>
+
+        <main id="content">
+          <section class="hero" id="top" aria-labelledby="hero-title">
+            <svg class="hero-contours" viewBox="0 0 1440 860" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <g fill="none" stroke="#c7e8d9" stroke-width="1.1">
+                <path d="M-120 170C140 30 370 260 610 116 840-22 1010 250 1250 112c104-60 220-34 320-92" opacity=".17"/>
+                <path d="M-130 248C130 112 350 340 600 198 830 68 990 348 1240 204c112-64 230-20 330-80" opacity=".12"/>
+                <path d="M-120 330C120 200 340 420 590 280 820 150 980 440 1230 296c120-70 230-30 330-90" opacity=".09"/>
+                <path d="M-120 670C170 560 390 760 650 640 890 528 1060 770 1300 640c90-50 180-20 270-70" opacity=".12"/>
+                <path d="M-120 760C170 650 390 850 650 730 890 618 1060 860 1300 730c90-50 180-20 270-70" opacity=".08"/>
+              </g>
+              <g fill="none" stroke="#c9ee6f" stroke-width="1.1" opacity=".16">
+                <ellipse cx="1140" cy="170" rx="260" ry="128" transform="rotate(-12 1140 170)"/>
+                <ellipse cx="1148" cy="190" rx="190" ry="88" transform="rotate(-12 1148 190)"/>
+                <ellipse cx="1154" cy="206" rx="118" ry="50" transform="rotate(-12 1154 206)"/>
+              </g>
+              <g fill="#c9ee6f" opacity=".22">
+                <circle cx="152" cy="152" r="2.2"/><circle cx="1430" cy="452" r="2.2"/><circle cx="86" cy="610" r="2"/><circle cx="742" cy="40" r="1.8"/>
+              </g>
+            </svg>
+
+            <div class="wrap hero-grid">
+              <div class="hero-copy">
+                <p class="hero-pill"><span class="dot" aria-hidden="true"></span>Открытый проект · MIT · 0.3.0-alpha.1</p>
+                <h1 id="hero-title">Что означает<br><em>расположение</em><br>объекта?</h1>
+                <p class="hero-lead">Геоконтекст связывает геометрию места с документами, нормами и выводами — чтобы решение можно было проверить, а не принимать на веру.</p>
+                <div class="hero-actions">
+                  <a class="btn btn-primary" href="https://app.geocontext.ru/">Войти в кабинет
+                    <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+                  </a>
+                  <a class="btn btn-ghost" href="#how">Как это работает
+                    <svg class="down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg>
+                  </a>
+                </div>
+                <p class="hero-note">
+                  <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 2.9 7.6 7 10 4.1-2.4 7-5.6 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>Вход через подтверждённого агента Cybercore</span>
+                  <span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.4 2.9 7.6 7 10 4.1-2.4 7-5.6 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg>Пароль агента не передаётся узлу</span>
+                </p>
+              </div>
+
+              <div class="hero-visual">
+                <figure class="map-card">
+                  <div class="map-top">
+                    <span class="map-window"><span class="map-dots" aria-hidden="true"><i></i><i></i><i></i></span><strong>Исследование</strong><span>· демо</span></span>
+                    <span class="map-badge">Слои · 3</span>
+                  </div>
+                  <div class="map-canvas">
+                    <svg viewBox="0 0 640 508" role="img" aria-labelledby="map-title map-desc">
+                      <title id="map-title">Схема пересечения участка с зоной особого режима</title>
+                      <desc id="map-desc">Демонстрационная карта: контур участка 47:14:1203001 пересекает зону 03. Область пересечения выделена жёлтой штриховкой.</desc>
+                      <defs>
+                        <linearGradient id="terrain" x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0" stop-color="#0e342c"/><stop offset="1" stop-color="#08231d"/>
+                        </linearGradient>
+                        <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+                          <path d="M40 0H0V40" fill="none" stroke="#d3ebdf" stroke-opacity=".06"/>
+                        </pattern>
+                        <pattern id="hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                          <line x1="0" y1="0" x2="0" y2="9" stroke="#ffe5a3" stroke-width="2.6" stroke-opacity=".62"/>
+                        </pattern>
+                        <clipPath id="parcel-clip">
+                          <polygon points="126,134 322,98 388,226 338,374 160,388 102,252"/>
+                        </clipPath>
+                      </defs>
+                      <rect width="640" height="508" fill="url(#terrain)"/>
+                      <rect width="640" height="508" fill="url(#grid)"/>
+                      <!-- Фоновая топография -->
+                      <g fill="none" stroke="#8fc3ab" stroke-width="1" opacity=".11">
+                        <path d="M-20 74C84 28 154 72 234 44s132-10 184 24"/>
+                        <path d="M-20 108C88 62 158 104 238 78s130-8 180 24"/>
+                        <path d="M-20 142C92 98 160 138 244 112s124-8 176 22"/>
+                        <path d="M430 470c48-46 116-28 148-72s70-62 104-58"/>
+                        <path d="M426 506c50-46 114-30 148-74s72-64 104-60"/>
+                      </g>
+                      <!-- Кварталы и дороги -->
+                      <g fill="#5ba58c" fill-opacity=".07" stroke="#8ec5ad" stroke-opacity=".1">
+                        <path d="M22 196 88 178l22 48-70 26z"/>
+                        <path d="M24 278l62-18 24 50-70 24z"/>
+                        <path d="M36 368l66-22 24 50-74 26z"/>
+                        <path d="M446 64l78-10 12 56-84 12z"/>
+                        <path d="M512 346l84-38 24 54-82 44z"/>
+                      </g>
+                      <g fill="none" stroke="#b6d8c9" stroke-linecap="round">
+                        <path d="M-10 430C88 392 136 332 198 330s112-42 154-102 96-116 176-124 104 6 148-20" stroke-opacity=".12" stroke-width="8"/>
+                        <path d="M-10 430C88 392 136 332 198 330s112-42 154-102 96-116 176-124 104 6 148-20" stroke-opacity=".3" stroke-width="1.4"/>
+                        <path d="M436 520c-14-82 34-128 84-172s60-112 36-196 12-128 74-176" stroke-opacity=".1" stroke-width="7"/>
+                        <path d="M436 520c-14-82 34-128 84-172s60-112 36-196 12-128 74-176" stroke-opacity=".25" stroke-width="1.3"/>
+                      </g>
+                      <!-- Река -->
+                      <path d="M660 20c-70 40-104 76-98 124s-26 80-76 106-12 82-48 114-46 82-48 150" fill="none" stroke="#15524b" stroke-width="24" stroke-linecap="round"/>
+                      <path d="M660 20c-70 40-104 76-98 124s-26 80-76 106-12 82-48 114-46 82-48 150" fill="none" stroke="#4aa396" stroke-opacity=".38" stroke-width="1.5" stroke-linecap="round"/>
+                      <!-- Зона -->
+                      <polygon points="288,48 596,78 612,298 466,438 306,372 342,244 262,154" fill="#ffbe63" fill-opacity=".11"/>
+                      <!-- Участок -->
+                      <polygon points="126,134 322,98 388,226 338,374 160,388 102,252" fill="#c9ee6f" fill-opacity=".12"/>
+                      <!-- Пересечение -->
+                      <g clip-path="url(#parcel-clip)">
+                        <polygon points="288,48 596,78 612,298 466,438 306,372 342,244 262,154" fill="#ffd56e" fill-opacity=".44"/>
+                        <polygon points="288,48 596,78 612,298 466,438 306,372 342,244 262,154" fill="url(#hatch)"/>
+                      </g>
+                      <!-- Контуры -->
+                      <polygon points="288,48 596,78 612,298 466,438 306,372 342,244 262,154" fill="none" stroke="#ffc56f" stroke-width="2" stroke-dasharray="7 6" stroke-linejoin="round"/>
+                      <polygon points="126,134 322,98 388,226 338,374 160,388 102,252" fill="none" stroke="#d7f785" stroke-width="2.6" stroke-linejoin="round"/>
+                      <g fill="#0c3028" stroke="#d7f785" stroke-width="2">
+                        <circle cx="126" cy="134" r="4.2"/><circle cx="322" cy="98" r="4.2"/><circle cx="388" cy="226" r="4.2"/><circle cx="338" cy="374" r="4.2"/><circle cx="160" cy="388" r="4.2"/><circle cx="102" cy="252" r="4.2"/>
+                      </g>
+                      <!-- Маркер пересечения -->
+                      <circle class="map-ping" cx="348" cy="236" r="23" fill="#ffe08a" opacity=".38"/>
+                      <circle cx="348" cy="236" r="15" fill="#ffe08a" fill-opacity=".16" stroke="#ffe08a" stroke-opacity=".5" stroke-width="1.2"/>
+                      <circle cx="348" cy="236" r="5.5" fill="#ffe08a" stroke="#0b2b24" stroke-width="2.2"/>
+                      <!-- Масштаб и север -->
+                      <g transform="translate(28 466)" fill="none" stroke="#c4dccf" stroke-linecap="round">
+                        <path d="M0 0v7m0-3.5h64m0-3.5v7M32-2.5V2.5M64-2.5V2.5" stroke-width="1.4" opacity=".65"/>
+                        <text x="0" y="24" fill="#9ab9ab" stroke="none" font-family="Segoe UI, sans-serif" font-size="10.5" letter-spacing=".4">0</text>
+                        <text x="28" y="24" fill="#9ab9ab" stroke="none" font-family="Segoe UI, sans-serif" font-size="10.5" letter-spacing=".4">250</text>
+                        <text x="58" y="24" fill="#9ab9ab" stroke="none" font-family="Segoe UI, sans-serif" font-size="10.5" letter-spacing=".4">500 м</text>
+                      </g>
+                      <g transform="translate(592 456)">
+                        <circle r="21" fill="#08251f" fill-opacity=".78" stroke="#c4dccf" stroke-opacity=".3"/>
+                        <path d="M0-12 5 3 0 0-5 3Z" fill="#c9ee6f"/>
+                        <text x="0" y="-15" text-anchor="middle" fill="#dcebe3" font-family="Segoe UI, sans-serif" font-size="9.5" font-weight="600">С</text>
+                      </g>
+                    </svg>
+                    <span class="map-label parcel"><i aria-hidden="true"></i>Участок 47:14:1203001</span>
+                    <span class="map-label zone"><i aria-hidden="true"></i>Зона 03 · особый режим</span>
+                    <span class="map-label hit"><i aria-hidden="true"></i>Пересечение · 0,8 га</span>
+                  </div>
+                  <figcaption class="map-foot">
+                    <span class="legend"><span><i class="sw-parcel"></i>Участок</span><span><i class="sw-zone"></i>Зона</span><span><i class="sw-hit"></i>Пересечение</span></span>
+                    <span class="map-coords">57.63° N · 39.87° E</span>
+                  </figcaption>
+                  <div class="float-card" aria-label="Пример цитаты из документа">
+                    <span class="float-tag">Документ · ред. 4</span>
+                    <p>«В границах зоны ограничено размещение объектов…»</p>
+                    <small><b>п. 4.2</b> · цитата привязана к источнику</small>
+                  </div>
+                </figure>
+              </div>
+            </div>
+          </section>
+
+          <div class="trust-wrap">
+            <div class="wrap">
+              <div class="trust-bar" role="list" aria-label="Ключевые свойства Геоконтекста">
+                <div class="trust-item" role="listitem">
+                  <span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></span>
+                  <div><b>MIT · открытый код</b><span>исходники, документация, поставка</span></div>
+                </div>
+                <div class="trust-item" role="listitem">
+                  <span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 5 6v5c0 4.4 2.9 7.6 7 10 4.1-2.4 7-5.6 7-10V6l-7-3Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+                  <div><b>DID + P-256</b><span>подписанный вход через агента</span></div>
+                </div>
+                <div class="trust-item" role="listitem">
+                  <span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></span>
+                  <div><b>Локальный RAG</b><span>поиск по документам с цитатами</span></div>
+                </div>
+                <div class="trust-item" role="listitem">
+                  <span class="trust-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/></svg></span>
+                  <div><b>Ваш узел</b><span>данные и модели под вашим контролем</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <section class="section about" id="about" aria-labelledby="about-title">
+            <div class="wrap">
+              <div class="about-grid">
+                <div>
+                  <p class="eyebrow">Зачем</p>
+                  <h2 class="h2" id="about-title">Карта отвечает «где».<br><em>Геоконтекст</em> — «что это значит».</h2>
+                </div>
+                <div class="about-text">
+                  <p class="section-lead">Расположение объекта становится значимым, когда с ним связаны документы, нормы и решения. Участок пересекает зону с особым режимом, у дома есть адрес и вид использования, а у каждого документа — своя редакция и область действия.</p>
+                  <p>Геоконтекст собирает эти слои в одно исследование: что с чем сопоставлено, какие источники использованы и на чём держится вывод.</p>
+                </div>
+              </div>
+              <div class="layers">
+                <article class="layer layer-1">
+                  <div class="layer-top">
+                    <span class="layer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15M15 6v15"/></svg></span>
+                    <span class="layer-num" aria-hidden="true">01</span>
+                  </div>
+                  <h3>Геометрия</h3>
+                  <p>Границы участков, зон и объектов как версионируемые GeoJSON-слои. Координаты и редакции — основа для воспроизводимых пространственных отношений.</p>
+                  <div class="layer-tags"><span class="tag">GeoJSON</span><span class="tag">версии слоёв</span><span class="tag">карта</span></div>
+                </article>
+                <article class="layer layer-2">
+                  <div class="layer-top">
+                    <span class="layer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h10l4 4v14H5V3Z"/><path d="M15 3v4h4M8.5 12h7M8.5 16h5"/></svg></span>
+                    <span class="layer-num" aria-hidden="true">02</span>
+                  </div>
+                  <h3>Контекст</h3>
+                  <p>Библиотека документов и локальный RAG: поиск находит релевантные фрагменты, а ответ приходит вместе с проверяемыми цитатами и ссылками на редакции.</p>
+                  <div class="layer-tags"><span class="tag">локальный RAG</span><span class="tag">цитаты</span><span class="tag">редакции</span></div>
+                </article>
+                <article class="layer layer-3">
+                  <div class="layer-top">
+                    <span class="layer-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.5"/></svg></span>
+                    <span class="layer-num" aria-hidden="true">03</span>
+                  </div>
+                  <h3>Вывод</h3>
+                  <p>Исследование связывает вопрос, материалы и запуск в отчёт с основаниями. Результат можно проверить, сравнить с прошлыми версиями и выгрузить в JSON или GeoJSON.</p>
+                  <div class="layer-tags"><span class="tag">отчёт</span><span class="tag">история запусков</span><span class="tag">экспорт</span></div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <section class="section how" id="how" aria-labelledby="how-title">
+            <div class="wrap">
+              <div class="how-grid">
+                <div>
+                  <p class="eyebrow">Как это работает</p>
+                  <h2 class="h2" id="how-title">От вопроса к проверяемому выводу — четыре шага.</h2>
+                  <ol class="steps">
+                    <li>
+                      <span class="step-num" aria-hidden="true">01</span>
+                      <div><h3>Соберите библиотеку</h3><p>Загрузите документы и пространственные данные. Версии материалов сохраняются, а оригиналы остаются на вашем узле.</p></div>
+                    </li>
+                    <li>
+                      <span class="step-num" aria-hidden="true">02</span>
+                      <div><h3>Сформулируйте исследование</h3><p>Опишите вопрос, выберите контекст и материалы. Каждый запуск фиксирует, какие именно версии источников в нём участвуют.</p></div>
+                    </li>
+                    <li>
+                      <span class="step-num" aria-hidden="true">03</span>
+                      <div><h3>Запустите поиск и анализ</h3><p>Локальный RAG найдёт релевантные фрагменты и проверит цитаты. Для генерации итогового ответа можно подключить внешнюю LLM и в любой момент сменить её.</p></div>
+                    </li>
+                    <li>
+                      <span class="step-num" aria-hidden="true">04</span>
+                      <div><h3>Проверьте вывод</h3><p>Отчёт содержит ответ, основания и ссылки на источники. Его можно сравнить с прошлыми запусками и выгрузить в JSON или GeoJSON.</p></div>
+                    </li>
+                  </ol>
+                </div>
+                <div class="report-wrap">
+                  <figure class="report-card">
+                    <div class="report-meta">
+                      <span class="chip chip-green">Пример отчёта</span>
+                      <span class="report-state"><i aria-hidden="true"></i>Готов</span>
+                    </div>
+                    <span class="label">Вопрос исследования</span>
+                    <h3>Что означает пересечение участка с зоной 03?</h3>
+                    <div class="answer">
+                      <span class="label">Вывод</span>
+                      <p>Участок частично попадает в зону с особым режимом. В границах пересечения действуют ограничения по виду использования территории.</p>
+                    </div>
+                    <div class="cites">
+                      <span class="label">Основания</span>
+                      <div class="cite">
+                        <span class="cite-num">1</span>
+                        <div><b>Регламент зоны, п. 4.2</b><span>редакция 4 · цитата проверена по источнику</span></div>
+                      </div>
+                      <div class="cite">
+                        <span class="cite-num">2</span>
+                        <div><b>Карта зон, слой 03</b><span>редакция 12 · GeoJSON</span></div>
+                      </div>
+                    </div>
+                    <figcaption class="report-foot">
+                      <span>Запуск № 18 · 12.12.2026</span>
+                      <span>Иллюстрация интерфейса</span>
+                    </figcaption>
+                  </figure>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="section" id="features" aria-labelledby="features-title">
+            <div class="wrap">
+              <div class="section-head center">
+                <p class="eyebrow">Возможности</p>
+                <h2 class="h2" id="features-title">Всё для исследования, где важны основания.</h2>
+                <p class="section-lead">Библиотека, поиск, версии и отчёты — в одном контуре. Вы видите не только ответ, но и путь к нему.</p>
+              </div>
+              <div class="features-grid">
+                <article class="feature span-7">
+                  <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5M8.5 11h5M11 8.5v5"/></svg></span>
+                  <h3>Поиск, которому можно доверять</h3>
+                  <p>Гибридный поиск по документам, реранжирование и проверка цитат. Ответ собирается из ваших источников, а не из памяти модели.</p>
+                  <div class="rag-sample" aria-hidden="true">
+                    <div class="rag-query"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>Где действуют ограничения по участку?</div>
+                    <div class="rag-bars"><i></i><i></i><i></i></div>
+                    <div class="rag-cite"><b>1</b>фрагмент найден в редакции 4 · цитата подтверждена</div>
+                  </div>
+                  <div class="tags tags-after-sample"><span class="tag">локальный RAG</span><span class="tag">реранкер</span><span class="tag">цитаты</span></div>
+                </article>
+                <article class="feature span-5">
+                  <span class="feature-icon amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/></svg></span>
+                  <h3>Исследования и версии</h3>
+                  <p>Неизменяемые версии материалов, вопросов и отчётов. Видно, какие редакции источников использованы в каждом запуске, и чем один запуск отличается от другого.</p>
+                  <div class="tags"><span class="tag">версии</span><span class="tag">история запусков</span><span class="tag">экспорт</span></div>
+                </article>
+                <article class="feature span-5">
+                  <span class="feature-icon coral" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8M16 7l3 3M13 10l2 2"/></svg></span>
+                  <h3>Вход через вашего агента</h3>
+                  <p>Подтверждённый агент Cybercore подписывает вход ключом P-256. Пароль агента остаётся у него и на узел не передаётся.</p>
+                  <div class="flow" aria-label="Схема входа: браузер, агент, подпись P-256, сессия">
+                    <span>Браузер</span><b aria-hidden="true">→</b><span>Агент</span><b aria-hidden="true">→</b><span class="key">Подпись P-256</span><b aria-hidden="true">→</b><span>Сессия</span>
+                  </div>
+                </article>
+                <article class="feature span-7">
+                  <span class="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M9 9v11"/></svg></span>
+                  <h3>Кабинет владельца</h3>
+                  <p>Личная статистика, состояние узла, карта сервисов, настройки локального RAG и подключение внешней LLM — в одном рабочем пространстве. Права владельца подтверждаются сервером.</p>
+                  <div class="tags"><span class="tag">мониторинг узла</span><span class="tag">настройки RAG</span><span class="tag">ключ LLM</span><span class="tag">аудит</span></div>
+                </article>
+                <article class="feature span-6">
+                  <span class="feature-icon amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/></svg></span>
+                  <h3>Свобода вычислителя</h3>
+                  <p>Библиотека, поиск и сохранённые результаты остаются доступными без внешней LLM. Для генерации можно подключить OpenAI-совместимый API: ключ хранится зашифрованным и не возвращается в браузер.</p>
+                  <div class="tags"><span class="tag">выбор LLM</span><span class="tag">write-only ключ</span><span class="tag">локальные модели</span></div>
+                </article>
+                <article class="feature span-6">
+                  <span class="feature-icon coral" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg></span>
+                  <h3>Открытый код и переносимость</h3>
+                  <p>MIT-лицензия, открытая документация, Docker-поставка и переносимый комплект для Windows. Узел можно развернуть независимо и адаптировать под свои задачи.</p>
+                  <div class="tags"><span class="tag">MIT</span><span class="tag">Docker</span><span class="tag">Windows</span><span class="tag">API v2</span></div>
+                </article>
+              </div>
+            </div>
+          </section>
+
+          <section class="section principles on-dark" id="principles" aria-labelledby="principles-title">
+            <svg class="hero-contours" viewBox="0 0 1440 760" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <g fill="none" stroke="#c7e8d9" stroke-width="1.1" opacity=".1">
+                <path d="M-100 120C180 20 380 210 620 90S1000 220 1240 90c110-56 210-30 300-80"/>
+                <path d="M-100 200C180 100 380 290 620 170S1000 300 1240 170c110-56 210-30 300-80"/>
+                <path d="M-100 620C200 520 420 700 680 580S1040 720 1280 600c80-40 160-30 240-60"/>
+              </g>
+            </svg>
+            <div class="wrap">
+              <div class="section-head">
+                <p class="eyebrow">Принципы</p>
+                <h2 class="h2" id="principles-title">Технологии служат владельцу данных, а не наоборот.</h2>
+                <p class="section-lead">Геоконтекст строится вокруг трёх вопросов: можно ли проверить вывод, остаются ли данные у владельца и можно ли заменить вычислителя, не теряя доступ к работе.</p>
+              </div>
+              <div class="principles-grid">
+                <article class="principle">
+                  <span class="num">01</span>
+                  <h3>Проверяемый вывод</h3>
+                  <p>У результата видны основания: версии источников, цитаты, модель и параметры запуска. История версий не переписывается, а ключевые действия попадают в журнал аудита.</p>
+                </article>
+                <article class="principle">
+                  <span class="num">02</span>
+                  <h3>Суверенитет владельца</h3>
+                  <p>Данные по умолчанию остаются на вашем узле. Передача наружу — только по явному решению: вы выбираете, какие сведения и какому вычислителю отправить.</p>
+                </article>
+                <article class="principle">
+                  <span class="num">03</span>
+                  <h3>Независимость от вычислителя</h3>
+                  <p>Отключение или смена LLM не лишает доступа к библиотеке, поиску и сохранённым результатам. Владение информацией не должно зависеть от владения вычислениями.</p>
+                </article>
+                <article class="principle">
+                  <span class="num">04</span>
+                  <h3>Открытость и переносимость</h3>
+                  <p>Код открыт под MIT, форматы данных открыты, а комплект поставки позволяет развернуть узел без инфраструктуры автора и изменить его под свои задачи.</p>
+                </article>
+              </div>
+              <figure class="manifesto">
+                <span class="manifesto-mark" aria-hidden="true">«</span>
+                <div>
+                  <blockquote>Владение информацией не должно зависеть от владения вычислительными ресурсами.</blockquote>
+                  <cite>Из концепции Геоконтекста · принцип V</cite>
+                </div>
+              </figure>
+            </div>
+          </section>
+
+          <section class="section" id="status" aria-labelledby="status-title">
+            <div class="wrap">
+              <div class="section-head">
+                <p class="eyebrow">Статус</p>
+                <h2 class="h2" id="status-title">Честно о том, что уже работает.</h2>
+                <p class="section-lead">Проект развивается в открытую. Ниже — фактическое состояние версии <span class="nowrap">0.3.0-alpha.1</span>: без обещаний, которые ещё не реализованы.</p>
+              </div>
+              <div class="status-grid">
+                <article class="status-col status-now">
+                  <div class="status-head"><span class="status-dot" aria-hidden="true"></span><h3>Уже в alpha-версии</h3></div>
+                  <ul>
+                    <li>Личный кабинет, библиотека материалов и версии</li>
+                    <li>Исследования, запуски и отчёты с цитатами</li>
+                    <li>Локальный RAG: поиск, реранкер, настройки</li>
+                    <li>Вход через внешнего агента по VIEWER-ASSERTION/2</li>
+                    <li>Внешняя LLM: зашифрованный ключ и генерация</li>
+                    <li>Журнал аудита, подписи объектов и экспорт</li>
+                  </ul>
+                </article>
+                <article class="status-col status-next">
+                  <div class="status-head"><span class="status-dot" aria-hidden="true"></span><h3>В разработке</h3></div>
+                  <ul>
+                    <li>Геометрический анализ: пересечения, DE-9IM, оценка качества</li>
+                    <li>Пространственные предикаты и производные GeoJSON-слои</li>
+                    <li>Связи и репликация между независимыми узлами</li>
+                    <li>Фоновые операции и сценарии обслуживания</li>
+                    <li>Калибровка индексов полноты и логической связи</li>
+                  </ul>
+                </article>
+                <article class="status-col status-later">
+                  <div class="status-head"><span class="status-dot" aria-hidden="true"></span><h3>В планах</h3></div>
+                  <ul>
+                    <li>Обмен разрешёнными выводами между узлами</li>
+                    <li>Распределённое хранение и проверка копий</li>
+                    <li>Ранжирование версий интерпретаций по индексам G / S / C / Q</li>
+                    <li>Менеджер обновлений для автономных установок</li>
+                    <li>Расширение геометрического модуля и работа с погрешностями координат</li>
+                  </ul>
+                </article>
+              </div>
+              <p class="status-note">Проект находится в активной разработке: состав функций и интерфейсы могут меняться. Следить за изменениями можно в <a href="https://github.com/softqwak/geocontext" target="_blank" rel="noopener noreferrer">репозитории на GitHub</a>.</p>
+            </div>
+          </section>
+
+          <section class="section faq" id="faq" aria-labelledby="faq-title">
+            <div class="wrap faq-grid">
+              <div class="faq-intro">
+                <p class="eyebrow">Вопросы</p>
+                <h2 class="h2" id="faq-title">Коротко о главном.</h2>
+                <p class="section-lead">Как устроены вход, хранение данных и границы применимости.</p>
+                <a class="text-link" href="https://github.com/softqwak/geocontext/issues" target="_blank" rel="noopener noreferrer">Задать вопрос на GitHub
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+                </a>
+              </div>
+              <div class="faq-list">
+                <details open>
+                  <summary>Как войти в кабинет?</summary>
+                  <div class="faq-body">Кабинет находится на <a href="https://app.geocontext.ru/">app.geocontext.ru</a>. Вход возможен только через подтверждённого агента Cybercore: агент подтверждает вашу личность и подписывает утверждение, а пароль агента на узел не передаётся.</div>
+                </details>
+                <details>
+                  <summary>Где хранятся мои данные?</summary>
+                  <div class="faq-body">Библиотека, материалы, история и результаты исследований хранятся на узле. Наружу уходят только те сведения, которые вы явно решили передать, например запрос к подключённой внешней LLM. Ключ LLM хранится на сервере в зашифрованном виде и не возвращается в браузер.</div>
+                </details>
+                <details>
+                  <summary>Обязательна ли внешняя LLM?</summary>
+                  <div class="faq-body">Нет. Библиотека, поиск по документам и чтение сохранённых результатов работают без неё. Внешняя LLM нужна для генерации итогового текста; поставщика и модель можно сменить, а доступ к вашим данным при этом сохраняется.</div>
+                </details>
+                <details>
+                  <summary>Можно ли развернуть Геоконтекст у себя?</summary>
+                  <div class="faq-body">Да. Код открыт под лицензией MIT. Есть Docker-поставка и переносимый комплект для Windows; инструкции и профили установки находятся в репозиториях <a href="https://github.com/softqwak/geocontext" target="_blank" rel="noopener noreferrer">geocontext</a> и <a href="https://github.com/softqwak/geocontext-distribution" target="_blank" rel="noopener noreferrer">geocontext-distribution</a>.</div>
+                </details>
+                <details>
+                  <summary>Заменяет ли Геоконтекст юридическую консультацию?</summary>
+                  <div class="faq-body">Нет. Это инструмент для исследования и проверки оснований. Он показывает источники и цитаты, но ответственность за решение и сверку с официальными документами остаётся за пользователем.</div>
+                </details>
+              </div>
+            </div>
+          </section>
+
+          <section class="cta" aria-labelledby="cta-title">
+            <div class="wrap">
+              <div class="cta-card">
+                <svg class="cta-contours" viewBox="0 0 1180 440" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+                  <g fill="none" stroke="#d7f0e3" stroke-width="1.1" opacity=".14">
+                    <path d="M520 40c120 90 240 96 380 30s230-20 340 50"/>
+                    <path d="M500 100c126 94 252 100 396 32s240-20 354 52"/>
+                    <path d="M480 164c132 96 266 102 414 34s250-22 366 52"/>
+                    <path d="M560 420c120-72 232-74 370-18s220 10 320-50"/>
+                    <path d="M550 376c122-74 236-76 376-18s222 8 322-52"/>
+                  </g>
+                  <g fill="none" stroke="#c9ee6f" stroke-width="1.2" opacity=".32">
+                    <circle cx="1010" cy="134" r="118"/><circle cx="1010" cy="134" r="76"/><circle cx="1010" cy="134" r="36"/>
+                  </g>
+                  <circle cx="1010" cy="134" r="5" fill="#c9ee6f"/>
+                </svg>
+                <div class="cta-content">
+                  <p class="eyebrow">Начните исследование</p>
+                  <h2 class="h2" id="cta-title"><span class="nowrap">Ваш контекст.</span> <span class="nowrap">Ваш узел.</span><br><em>Ваши выводы.</em></h2>
+                  <p>Откройте кабинет через подтверждённого агента или разверните собственную копию Геоконтекста — с открытым кодом и данными под вашим контролем.</p>
+                  <div class="hero-actions">
+                    <a class="btn btn-primary" href="https://app.geocontext.ru/">Войти в кабинет
+                      <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+                    </a>
+                    <a class="btn btn-ghost" href="https://github.com/softqwak/geocontext-distribution" target="_blank" rel="noopener noreferrer">Развернуть у себя
+                      <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+                    </a>
+                  </div>
+                  <p class="cta-note">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>
+                    Для входа в публичный кабинет нужен подтверждённый агент Cybercore.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
         </main>
+
+        <footer class="site-footer">
+          <div class="wrap">
+            <div class="footer-grid">
+              <div class="footer-brand">
+                <a class="brand" href="#top" aria-label="Геоконтекст — наверх">
+                  <svg class="brand-mark" viewBox="0 0 36 36" aria-hidden="true">
+                    <rect x="1.25" y="1.25" width="33.5" height="33.5" rx="11" fill="none" stroke="currentColor" stroke-opacity=".32" stroke-width="1.5"/>
+                    <path d="M7 24.5c4.5-8.5 11.5-12 22-10M8 18.5c4.8-7.3 12.2-10.3 20-8M11 29c5.5-5.4 11.2-6.8 18.5-5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                    <path d="M8 18.5c4.8-7.3 12.2-10.3 20-8M11 29c5.5-5.4 11.2-6.8 18.5-5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity=".55"/>
+                    <circle cx="16.5" cy="16.5" r="3.6" fill="currentColor"/>
+                  </svg>
+                  <span class="brand-text">Геоконтекст<small>от Cybercore</small></span>
+                </a>
+                <p>Открытый инструмент для исследований, в которых расположение объекта обретает смысл, а вывод можно проверить.</p>
+              </div>
+              <div>
+                <p class="footer-title">Продукт</p>
+                <ul class="footer-links">
+                  <li><a href="https://app.geocontext.ru/">Кабинет</a></li>
+                  <li><a href="#about">Зачем</a></li>
+                  <li><a href="#how">Как это работает</a></li>
+                  <li><a href="#features">Возможности</a></li>
+                  <li><a href="#status">Статус</a></li>
+                </ul>
+              </div>
+              <div>
+                <p class="footer-title">Ресурсы</p>
+                <ul class="footer-links">
+                  <li><a href="https://github.com/softqwak/geocontext" target="_blank" rel="noopener noreferrer">Исходный код</a></li>
+                  <li><a href="https://github.com/softqwak/geocontext/tree/main/docs" target="_blank" rel="noopener noreferrer">Документация</a></li>
+                  <li><a href="https://github.com/softqwak/geocontext-distribution" target="_blank" rel="noopener noreferrer">Комплект поставки</a></li>
+                  <li><a href="https://github.com/softqwak/geocontext/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">Лицензия MIT</a></li>
+                </ul>
+              </div>
+            </div>
+            <div class="node-id">
+              <div class="node-id-head"><b>Идентификатор публичного узла</b><span>DID · P-256</span></div>
+              <code class="did">{{WebUtility.HtmlEncode(did)}}</code>
+              <p>Постоянный идентификатор сервиса. Используйте его при регистрации callback <code>https://app.geocontext.ru/auth/callback</code> в агенте Cybercore.</p>
+            </div>
+            <div class="footer-bottom">
+              <span>© 2026 Cybercore · Геоконтекст распространяется под лицензией MIT</span>
+              <span><a href="#top">Наверх ↑</a></span>
+            </div>
+          </div>
+        </footer>
         </body>
         </html>
         """;

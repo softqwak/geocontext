@@ -32,7 +32,7 @@ internal static class ViewerEndpoints
             ctx.Response.Headers["X-Frame-Options"] = "DENY";
             ctx.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
             ctx.Response.Headers.ContentSecurityPolicy = deployment.Public
-                ? "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+                ? "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
                 : "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
 
             var path = ctx.Request.Path.Value ?? "/";
