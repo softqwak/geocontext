@@ -44,7 +44,7 @@ services:
     logging: *logs
     restart: unless-stopped
     build:
-      context: ../geocontext-fronted
+      context: ${GEO_FRONTEND_CONTEXT:-../geocontext-fronted}
       target: production
     networks:
       default:

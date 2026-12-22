@@ -16,9 +16,9 @@ public class FoundationStoreTests
         }
     }
 
-    /// <summary>Старые исследования удаляются, документы RAG, сессии и новые таблицы сохраняются.</summary>
+    /// <summary>Старые исследования, документы RAG, сессии и новые таблицы сохраняются.</summary>
     [Fact]
-    public void UpgradeReplacesOldResearchAndPersistsFoundationData()
+    public void UpgradePreservesOldResearchAndPersistsFoundationData()
     {
         using var folder = new Temp();
         var dbPath = Path.Combine(folder.Path, "geo.db");
@@ -60,9 +60,9 @@ public class FoundationStoreTests
             db.Upgrade();
             Assert.Equal(ticket, Assert.Single(db.Tickets));
             var rows = db.Database.SqlQueryRaw<string>("SELECT Body AS Value FROM Revisions").AsEnumerable().ToList();
-            var kept = Assert.Single(rows);
-            Assert.Contains("\"Kind\":\"document\"", kept);
-            Assert.DoesNotContain("\"Kind\":\"data\"", kept);
+            Assert.Equal(2, rows.Count);
+            Assert.Contains(JsonSerializer.Serialize(documentRevision), rows);
+            Assert.Contains(JsonSerializer.Serialize(oldRevision), rows);
             Assert.Equal(5, db.Database.SqlQueryRaw<int>("PRAGMA user_version").AsEnumerable().Single());
             var store = new FoundationStore(db);
             var service = new FoundationService(store, signer);

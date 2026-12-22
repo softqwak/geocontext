@@ -20,6 +20,8 @@ class RagDeploy(unittest.TestCase):
         self.assertIn("/health /auth/start", caddy)
         self.assertIn("agent1.localhost", caddy)
         self.assertIn("agent2.localhost", caddy)
+        self.assertIn("@rag_runs path /api/rag/runs", caddy)
+        self.assertIn("response_header_timeout 180s", caddy)
         self.assertIn("flush_interval -1", caddy)
         self.assertIn("max_size 16KB", caddy)
         self.assertIn("max_size 26MB", caddy)

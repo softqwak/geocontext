@@ -59,8 +59,7 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
         }
         if (version < 5)
         {
-            // Старые исследования не мигрируют: удаляются только их версии, документы RAG сохраняются.
-            Database.ExecuteSqlRaw("DELETE FROM Revisions WHERE Body NOT LIKE '%\"Kind\":\"document\"%'");
+            // Сохраняем исходную историю в Revisions. Объекты v2 имеют отдельные подписи и политики.
             Database.ExecuteSqlRaw("""
                 CREATE TABLE IF NOT EXISTS InformationObjects(
                     ObjectId TEXT NOT NULL, Version INTEGER NOT NULL, Type TEXT NOT NULL, HomeDid TEXT NOT NULL,

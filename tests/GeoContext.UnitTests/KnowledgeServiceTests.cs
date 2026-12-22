@@ -43,7 +43,7 @@ public class KnowledgeServiceTests
     {
         public List<RagScopeRequest> Scopes { get; } = [];
         public List<RagDocumentMeta> Ingested { get; } = [];
-        public Func<long> NextAnswerMode { get; set; } = () => 0;
+        public bool StallAfterToken { get; set; }
         public bool ThrowOnQuery { get; set; }
         public RagAnswer? Answer { get; set; }
         public RagSearchResult SearchResult { get; set; } = new([], "v1", true, null);
@@ -77,6 +77,7 @@ public class KnowledgeServiceTests
                     "doc.md", "doc", "Раздел", 1, 1.2) { Text = "Фрагмент документа." }
             ]);
             yield return new RagEvent("token", Text: answer.Answer);
+            if (StallAfterToken) await Task.Delay(Timeout.Infinite, ct);
             yield return new RagEvent("done", Answer: answer);
             await Task.CompletedTask;
         }
@@ -323,6 +324,28 @@ public class KnowledgeServiceTests
         var failed = Assert.Single(store.Read(ticket.Subject), r => r.Key == outcome.Run);
         Assert.Null(failed.Execution!.Result);
         Assert.Contains("недоступен", failed.Execution.Failure);
+    }
+
+    /// <summary>Зависший поток после первого токена завершается сбоем, библиотека остаётся доступной.</summary>
+    [Fact]
+    public async Task TimeoutAfterFirstTokenKeepsLibrary()
+    {
+        var (_, store, files, states, rag, ticket) = Create();
+        var service = new KnowledgeService(store, files, states, rag,
+            new RagSettings { Enabled = true, RequestTimeoutSeconds = 1 });
+        var doc = Upload(service, ticket, "a.txt", "Документ.").Revision.Key;
+        var context = store.Append(ticket.Subject, b => b.Prepare(new Proposal("context", "К", [doc])))[0].Key;
+        var problem = store.Append(ticket.Subject, b => b.Prepare(new Proposal("problem", "Вопрос?")))[0].Key;
+        rag.StallAfterToken = true;
+        var events = new List<KnowledgeEvent>();
+        var outcome = await service.RunAsync(ticket, new RagRunProposal(problem, context),
+            e => { events.Add(e); return Task.CompletedTask; }, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Contains(events, e => e.Type == "token");
+        Assert.Equal("gateway_timeout", events[^1].Code);
+        Assert.Null(outcome.Result);
+        Assert.NotNull(service.GetReport(ticket, outcome.Run)!.Failure);
+        Assert.Equal(doc, Assert.Single(service.ListDocuments(ticket)).Revision.Key);
+        Assert.NotNull(service.ReadOriginal(ticket, doc));
     }
 
     /// <summary>Разрыв соединения не оставляет частичный результат и сохраняет сбой запуска.</summary>

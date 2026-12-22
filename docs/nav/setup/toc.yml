@@ -1,5 +1,7 @@
 - name: Установка
   href: ../../../README.md
+- name: Первая локальная альфа
+  href: ../../../docs/alpha.md
 - name: Переносимая версия Windows
   href: ../../../docs/portable.md
 - name: Эксплуатация

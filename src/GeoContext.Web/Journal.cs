@@ -1,9 +1,11 @@
 using System.Diagnostics;
+using System.Reflection;
 using GeoContext;
 
 internal sealed class Journal(AuditStore audit, ILogger<Journal> logger)
 {
-    internal static readonly string Version = typeof(Viewer).Assembly.GetName().Version!.ToString(3);
+    internal static readonly string Version = typeof(Viewer).Assembly
+        .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
 
     internal void Write(HttpContext ctx, AuditEvent code, string? subject = null)
     {

@@ -12,7 +12,7 @@ from urllib.parse import urlsplit, parse_qs
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--secrets", type=Path, required=True, help="Test agent password directory")
-parser.add_argument("--ca", type=Path, default=Path("../cybercore-gateway/.local/root.crt"))
+parser.add_argument("--ca", type=Path, default=Path(".local/root.crt"))
 parser.add_argument("--agents-only", action="store_true")
 parser.add_argument("--research", action="store_true", help="Save synthetic research under test agent 1")
 args = parser.parse_args()
@@ -47,9 +47,8 @@ def client():
 def login(n):
     host=f"agent{n}.localhost"
     send,cookies=client()
-    send(geo,"/",404)
-    send(geo,"/workspace",404)
-    send(geo,"/auth/login",404)
+    assert b"<html" in send(geo, "/").lower()
+    assert b"<html" in send(geo, "/workspace").lower()
     send(geo,"/api/auth/me",401)
     send(geo,"/api/auth/history",401)
     send(geo,"/api/v2/research",401)
@@ -128,7 +127,7 @@ for send,jar,me in (a,b):
     send(geo,"/api/auth/logout",204,{})
     jar[geo]=previous
     send(geo,"/api/auth/me",401)
-    send(geo,"/workspace",404)
+    assert b"<html" in send(geo, "/workspace").lower()
 print("Sessions OK, service",hashlib.sha256(a[2]["serviceDid"].encode()).hexdigest()[:16])
 
 # Validate the actual JSON console sink without printing raw lines.

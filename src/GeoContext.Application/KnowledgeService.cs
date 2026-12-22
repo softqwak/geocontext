@@ -370,10 +370,13 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
         var allowedAddresses = docs.Select(DocAddress).ToHashSet(StringComparer.Ordinal);
         IReadOnlyList<RagSource>? sources = null;
         RagAnswer? answer = null;
+        // ResponseHeadersRead ограничивает ожидание заголовков. Общий срок охватывает и чтение NDJSON.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(settings.RequestTimeoutSeconds, 1, 86400)));
         try
         {
-            await foreach (var item in rag.QueryAsync(Scope(session, [.. allowedAddresses]), problem.Text, mode, topK, ct)
-                               .WithCancellation(ct))
+            await foreach (var item in rag.QueryAsync(Scope(session, [.. allowedAddresses]), problem.Text, mode, topK, deadline.Token)
+                               .WithCancellation(deadline.Token))
             {
                 if (item.Type == "sources")
                 {
@@ -399,6 +402,14 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
                     return new RagRunOutcome(failure, null, message);
                 }
             }
+            deadline.Token.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            const string message = "Истекло время ожидания ответа RAG";
+            var failure = SaveFailure(session, question, mode, topK, message);
+            await emit(new KnowledgeEvent("error", Run: failure, Code: "gateway_timeout", Message: message));
+            return new RagRunOutcome(failure, null, message);
         }
         catch (OperationCanceledException)
         {
