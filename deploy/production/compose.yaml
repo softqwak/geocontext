@@ -15,9 +15,15 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "false"
       DeploymentMode: Public
-      AuthenticationMode: Disabled
-      PublicOrigin: https://${PUBLIC_HOST:?}
-      AllowedHosts: "${PUBLIC_HOST};localhost"
+      AuthenticationMode: ${AUTH_MODE:?}
+      PublicOrigin: ${PUBLIC_ORIGIN:?}
+      LandingOrigin: ${LANDING_ORIGIN:?}
+      AllowedHosts: "${ALLOWED_HOSTS:?}"
+      SessionTtlSeconds: "${SESSION_TTL_SECONDS:-1800}"
+      PublicAgents__0__Name: ${PUBLIC_AGENT_NAME:-}
+      PublicAgents__0__Url: ${PUBLIC_AGENT_URL:-}
+      PublicAgents__0__Did: ${OWNER_DID:-}
+      Rag__Enabled: "false"
     volumes: [database:/data, keys:/keys, audit:/audit]
     networks: [backend]
     healthcheck:
@@ -25,11 +31,24 @@ services:
       interval: 20s
       timeout: 5s
       start_period: 30s
+  frontend:
+    <<: *runtime
+    image: ${FRONTEND_IMAGE:?}
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 20s
+      timeout: 5s
+      start_period: 15s
   gateway:
     <<: *runtime
     image: caddy:2.10-alpine
+    depends_on:
+      geocontext: {condition: service_healthy}
+      frontend: {condition: service_healthy}
     environment:
       PUBLIC_HOST: ${PUBLIC_HOST}
+      CABINET_HOST: ${CABINET_HOST:-}
       ACME_EMAIL: ${ACME_EMAIL:-}
     labels:
       geo.site: ${SITE}

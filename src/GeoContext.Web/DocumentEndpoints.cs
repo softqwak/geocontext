@@ -1,9 +1,10 @@
 using GeoContext;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.RateLimiting;
 
 internal static class DocumentEndpoints
 {
-    internal static void MapDocuments(this WebApplication app, string cookie)
+    internal static void MapDocuments(this WebApplication app, string cookie, Deployment deployment)
     {
         var group = app.MapGroup("/api/documents");
         group.AddEndpointFilter(async (context, next) =>
@@ -33,10 +34,11 @@ internal static class DocumentEndpoints
                 : Results.File(bytes, view.Revision.Document.Mime, view.Revision.Text);
         });
 
-        group.MapPost("/", async (HttpContext http, KnowledgeService service, RagSettings settings) =>
+        var upload = group.MapPost("/", async (HttpContext http, KnowledgeService service, RagSettings settings) =>
         {
             var sizeFeature = http.Features.Get<IHttpMaxRequestBodySizeFeature>();
-            if (sizeFeature is { IsReadOnly: false }) sizeFeature.MaxRequestBodySize = settings.MaxUploadBytes + 65536;
+            if (sizeFeature is { IsReadOnly: false })
+                sizeFeature.MaxRequestBodySize = 26L * 1024 * 1024;
             if (!http.Request.HasFormContentType) return Results.UnprocessableEntity(new { error = "Ожидается multipart/form-data" });
             try
             {
@@ -75,6 +77,7 @@ internal static class DocumentEndpoints
                 return Results.Json(new { error = "Файл превышает допустимый размер" }, statusCode: 413);
             }
         }).DisableAntiforgery();
+        if (deployment.Public) upload.RequireRateLimiting("upload");
 
         group.MapPost("/{id:guid}/{version:int}/index", (Guid id, int version, HttpContext http, KnowledgeService service) =>
         {

@@ -2,9 +2,16 @@
     log {
         output discard
     }
+    servers {
+        timeouts {
+            read_body 60s
+            read_header 10s
+            idle 2m
+        }
+    }
 }
 import common
-# Сертификат для домена Caddy получает и продлевает сам по TLS-ALPN-01 на 443:
+# Сертификаты для обоих доменов Caddy получает и продлевает сам по TLS-ALPN-01 на 443:
 # HTTP-01 на порту 80 отключён, потому что порт 80 может быть занят роутером.
 https://{$PUBLIC_HOST} {
     tls {
@@ -14,4 +21,20 @@ https://{$PUBLIC_HOST} {
         }
     }
     import public
+}
+
+https://{$CABINET_HOST} {
+    tls {
+        issuer acme {
+            email {$ACME_EMAIL}
+            disable_http_challenge
+        }
+    }
+    import edge
+    import cabinet
+}
+
+# Отклоняем запросы с неизвестным Host, даже если TLS-соединение пришло с известным SNI.
+:443 {
+    respond 404
 }

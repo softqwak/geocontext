@@ -61,7 +61,7 @@ def backup(node):
 
 
 def restore(node, archive: Path, identity: Path):
-    if node.running("geocontext") or node.running("gateway"):
+    if any(node.running(name) for name in ("geocontext", "frontend", "gateway")):
         raise ValueError("Восстановление возможно только на новом остановленном узле")
     decrypt = ["age", "-d", "-i", str(identity), str(archive)]
     subprocess.run(decrypt, stdout=subprocess.DEVNULL, check=True)

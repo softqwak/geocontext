@@ -17,3 +17,126 @@
         respond 404
     }
 }
+
+# Защитные заголовки шлюза для кабинета и статики.
+(edge) {
+    header {
+        -Server
+        -X-Powered-By
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy no-referrer
+        Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; media-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+    }
+}
+
+(api_cabinet_upstream) {
+    header_up Host {$CABINET_HOST}
+    header_up -Forwarded
+    header_up -X-Forwarded-For
+    header_up -X-Forwarded-Host
+    header_up -X-Forwarded-Proto
+}
+
+(frontend_upstream) {
+    header_up -Forwarded
+    header_up -X-Forwarded-For
+    header_up -X-Forwarded-Host
+    header_up -X-Forwarded-Proto
+    header_up X-Forwarded-Proto https
+}
+
+# Маршруты приложения кабинета: лимиты и таймауты перенесены из gateway/Caddyfile.
+(cabinet) {
+    route {
+        @wrongHost {
+            not host {$CABINET_HOST}
+        }
+        handle @wrongHost {
+            respond 404
+        }
+        @documents path /api/documents /api/documents/*
+        handle @documents {
+            request_body {
+                max_size 26MB
+            }
+            reverse_proxy geocontext:8080 {
+                import api_cabinet_upstream
+                transport http {
+                    read_timeout 60s
+                    response_header_timeout 60s
+                }
+            }
+        }
+        @materials path /api/v1/materials /api/v1/materials/*
+        handle @materials {
+            request_body {
+                max_size 26MB
+            }
+            reverse_proxy geocontext:8080 {
+                import api_cabinet_upstream
+                transport http {
+                    read_timeout 60s
+                    response_header_timeout 60s
+                }
+            }
+        }
+        @rag_document_runs path /api/rag/document-runs
+        handle @rag_document_runs {
+            request_body {
+                max_size 64KB
+            }
+            reverse_proxy geocontext:8080 {
+                import api_cabinet_upstream
+                transport http {
+                    read_timeout 180s
+                    write_timeout 180s
+                    response_header_timeout 180s
+                }
+            }
+        }
+        @rag_runs path /api/rag/runs
+        handle @rag_runs {
+            request_body {
+                max_size 64KB
+            }
+            reverse_proxy geocontext:8080 {
+                import api_cabinet_upstream
+                flush_interval -1
+                transport http {
+                    read_timeout 180s
+                    write_timeout 180s
+                    response_header_timeout 180s
+                }
+            }
+        }
+        @api path /api/* /health /auth/start
+        handle @api {
+            request_body {
+                max_size 16KB
+            }
+            reverse_proxy geocontext:8080 {
+                import api_cabinet_upstream
+                transport http {
+                    read_timeout 60s
+                    response_header_timeout 60s
+                }
+            }
+        }
+        # Production-сборка кабинета; API, health и запуск входа обслуживает geocontext.
+        handle {
+            request_body {
+                max_size 1MB
+            }
+            reverse_proxy frontend:8080 {
+                import frontend_upstream
+                transport http {
+                    read_timeout 60s
+                    response_header_timeout 60s
+                }
+            }
+        }
+    }
+}

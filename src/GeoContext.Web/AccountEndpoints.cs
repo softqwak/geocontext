@@ -14,7 +14,7 @@ internal static class AccountEndpoints
         {
             var http = context.HttpContext;
             var size = http.Features.Get<IHttpMaxRequestBodySizeFeature>();
-            if (size is { IsReadOnly: false }) size.MaxRequestBodySize = 64 * 1024;
+            if (size is { IsReadOnly: false }) size.MaxRequestBodySize = 16 * 1024;
             var db = http.RequestServices.GetRequiredService<Store>();
             var ticket = db.Read(http.Request.Cookies[cookie], DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             if (ticket == null) return Problem(http, 401, "unauthenticated", "Требуется активный сеанс.");

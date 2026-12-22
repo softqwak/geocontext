@@ -5,6 +5,8 @@ namespace GeoContext;
 /// <summary>События с постоянными идентификаторами для сопоставления журналов.</summary>
 public enum AuditEvent
 {
+    /// <summary>Начата попытка входа.</summary>
+    LoginStarted = 1100,
     /// <summary>Создана сессия.</summary>
     SignedIn = 1101,
     /// <summary>Завершена сессия.</summary>
@@ -23,10 +25,16 @@ public enum AuditEvent
     InvalidAgent = 1406,
     /// <summary>Ошибка формата запроса.</summary>
     BadRequest = 1407,
+    /// <summary>Отклонён неподдерживаемый протокол входа.</summary>
+    UnsupportedProtocol = 1408,
+    /// <summary>Превышен лимит запросов.</summary>
+    RateLimited = 1409,
     /// <summary>Сохранён ключ внешнего LLM.</summary>
     LlmKeySet = 1201,
     /// <summary>Удалён ключ внешнего LLM.</summary>
-    LlmKeyRemoved = 1202
+    LlmKeyRemoved = 1202,
+    /// <summary>Создан новый постоянный ключ узла.</summary>
+    ServiceKeyCreated = 1203
 }
 
 /// <summary>Доступное владельцу действие без внутренних данных аудита.</summary>

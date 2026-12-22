@@ -11,32 +11,71 @@ sys.path.insert(0, str(ROOT / "deploy/production"))
 from manage import Node, settings
 from snapshots import prune
 
+OWNER_DID = "did:cybercore:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEY0BJIx029FDxyOqNxnrO6_u2WymX2KblOxH3L81NFt0A21kVgy_42sfuF3C6glkwGeFsCSjjH5g0lO7fpXR5jg"
+
 
 class Production(unittest.TestCase):
-    def config(self, mode="ip", host="1.1.1.1", bind="192.168.1.50"):
+    def write_env(self, folder, overrides=None):
+        values = {
+            "MODE": "domain", "PUBLIC_HOST": "example.org", "CABINET_HOST": "app.example.org",
+            "BIND_IP": "192.168.1.50", "GEO_IMAGE": "geo:test",
+            "FRONTEND_IMAGE": "geo-frontend:test", "BACKUP_DIR": ".local",
+            "ACME_EMAIL": "a@example.org", "OWNER_DID": OWNER_DID,
+            "PUBLIC_AGENT_NAME": "Агент", "PUBLIC_AGENT_URL": "https://agent.example/",
+            "SESSION_TTL_SECONDS": "1800",
+        }
+        values.update(overrides or {})
+        path = Path(folder) / ".env"
+        path.write_text("".join(f"{key}={value}\n" for key, value in values.items()), encoding="utf-8")
+        return path
+
+    def config(self, mode="domain", host="example.org", bind="192.168.1.50", **overrides):
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / ".env"
-            path.write_text(f"MODE={mode}\nPUBLIC_HOST={host}\nBIND_IP={bind}\n"
-                            "GEO_IMAGE=geo:test\nBACKUP_DIR=.local\nACME_EMAIL=a@example.org")
+            if mode == "ip":
+                values = {"MODE": mode, "PUBLIC_HOST": host, "BIND_IP": bind,
+                          "GEO_IMAGE": "geo:test", "FRONTEND_IMAGE": "geo-frontend:test",
+                          "BACKUP_DIR": ".local", "ACME_EMAIL": "a@example.org"}
+                values.update(overrides)
+                path = Path(folder) / ".env"
+                path.write_text("".join(f"{key}={value}\n" for key, value in values.items()), encoding="utf-8")
+            else:
+                values = {"MODE": mode, "PUBLIC_HOST": host, "BIND_IP": bind}
+                if mode == "domain":
+                    if host != "example.org" and "CABINET_HOST" not in overrides:
+                        values["CABINET_HOST"] = "app." + host
+                values.update(overrides)
+                path = self.write_env(folder, values)
             return Node(settings(path))
 
     def test_isolation(self):
-        for mode, host in [("ip", "1.1.1.1"), ("domain", "example.org"), ("funnel", "a.b.ts.net")]:
+        for mode, host, cabinet in [("domain", "example.org", "app.example.org"),
+                                    ("ip", "1.1.1.1", None)]:
             node = self.config(mode, host)
             model = json.loads(node.run("--profile", "*", "config", "--format", "json",
                                         capture_output=True).stdout)
             self.assertEqual(model["name"], "geocontext-production")
             services = model["services"]
-            self.assertEqual(set(services), {"geocontext", "gateway", "lego"})
+            self.assertEqual(set(services), {"geocontext", "frontend", "gateway", "lego"})
             self.assertTrue(model["networks"]["backend"]["internal"])
             app = services["geocontext"]
             self.assertFalse(app.get("ports"))
-            self.assertEqual(app["environment"]["AuthenticationMode"], "Disabled")
-            self.assertEqual(app["environment"]["PublicOrigin"], "https://" + host)
-            self.assertEqual(services["gateway"]["environment"]["ACME_EMAIL"], "a@example.org")
+            expected_origin = "https://" + (cabinet if mode == "domain" else host)
+            self.assertEqual(app["environment"]["PublicOrigin"], expected_origin)
+            self.assertEqual(app["environment"]["LandingOrigin"], "https://" + host)
+            self.assertEqual(app["environment"]["AuthenticationMode"],
+                             "ViewerV2" if mode == "domain" else "Disabled")
+            self.assertEqual(app["environment"]["Rag__Enabled"], "false")
+            if mode == "domain":
+                self.assertEqual(app["environment"]["PublicAgents__0__Did"], OWNER_DID)
+            frontend = services["frontend"]
+            self.assertEqual(set(frontend["networks"]), {"backend"})
+            self.assertFalse(frontend.get("ports"))
+            self.assertEqual(frontend["image"], "geo-frontend:test")
+            gateway = services["gateway"]
+            self.assertEqual(gateway["environment"]["ACME_EMAIL"], "a@example.org")
             self.assertNotIn("docker.sock", str(model))
             bind = "127.0.0.1" if mode == "funnel" else "192.168.1.50"
-            for port in services["gateway"]["ports"]:
+            for port in gateway["ports"]:
                 self.assertEqual(port["host_ip"], bind)
             lego = services["lego"]
             self.assertEqual(set(lego["networks"]), {"edge"})
@@ -45,17 +84,43 @@ class Production(unittest.TestCase):
             self.assertEqual(lego["ports"][0]["published"], "443")
             self.assertEqual(lego["ports"][0]["target"], 443)
 
+    def test_domain_cabinet_configuration(self):
+        node = self.config()
+        self.assertEqual(node.env["AUTH_MODE"], "ViewerV2")
+        self.assertEqual(node.env["PUBLIC_ORIGIN"], "https://app.example.org")
+        self.assertEqual(node.env["LANDING_ORIGIN"], "https://example.org")
+        self.assertEqual(node.env["ALLOWED_HOSTS"], "app.example.org;example.org;localhost")
+        self.assertEqual(node.env["OWNER_DID"], OWNER_DID)
+        model = json.loads(node.run("--profile", "*", "config", "--format", "json",
+                                    capture_output=True).stdout)
+        env = model["services"]["geocontext"]["environment"]
+        self.assertEqual(env["AuthenticationMode"], "ViewerV2")
+        self.assertEqual(env["PublicOrigin"], "https://app.example.org")
+        self.assertEqual(env["LandingOrigin"], "https://example.org")
+        self.assertEqual(env["PublicAgents__0__Url"], "https://agent.example/")
+        self.assertEqual(env["PublicAgents__0__Did"], OWNER_DID)
+        self.assertEqual(env["AllowedHosts"], "app.example.org;example.org;localhost")
+
     def test_invalid_configuration(self):
         for host in ("127.0.0.1", "192.168.0.1", "100.64.0.1", "203.0.113.42", "1.2.3.4:80"):
             with self.assertRaises(ValueError):
-                self.config(host=host)
+                self.config("ip", host)
         with self.assertRaises(ValueError):
             self.config(bind="0.0.0.0")
         with self.assertRaises(ValueError):
             self.config("funnel", "other.example")
+        for overrides in (
+            {"CABINET_HOST": ""}, {"CABINET_HOST": "example.org"},
+            {"OWNER_DID": "did:cybercore:bad"}, {"PUBLIC_AGENT_URL": "http://agent.example/"},
+            {"PUBLIC_AGENT_URL": "https://agent.example/path"},
+            {"PUBLIC_AGENT_URL": "https://user@agent.example/"},
+            {"FRONTEND_IMAGE": ""}, {"SESSION_TTL_SECONDS": "10"},
+        ):
+            with self.assertRaises(ValueError):
+                self.config(**overrides)
 
     def test_acme(self):
-        node = self.config()
+        node = self.config("ip", "1.1.1.1")
         with patch.object(node, "run") as run:
             node.issue(True)
             args = run.call_args.args
@@ -78,21 +143,25 @@ class Production(unittest.TestCase):
     def test_domain_uses_tls_alpn_only(self):
         config = (ROOT / "deploy/production/caddy/domain").read_text(encoding="utf-8")
         self.assertIn("https://{$PUBLIC_HOST}", config)
+        self.assertIn("https://{$CABINET_HOST}", config)
         self.assertIn("issuer acme", config)
         self.assertIn("email {$ACME_EMAIL}", config)
         self.assertIn("disable_http_challenge", config)
         self.assertIn("import public", config)
+        self.assertIn("import cabinet", config)
         self.assertNotIn(":80", config)
+        common = (ROOT / "deploy/production/caddy/common").read_text(encoding="utf-8")
+        for needle in ("max_size 26MB", "max_size 16KB", "max_size 64KB", "Strict-Transport-Security",
+                       "Permissions-Policy", "Content-Security-Policy", "reverse_proxy frontend:8080"):
+            self.assertIn(needle, common)
         with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / ".env"
-            path.write_text("MODE=domain\nPUBLIC_HOST=example.org\nBIND_IP=192.168.1.50\n"
-                            "GEO_IMAGE=geo:test\nBACKUP_DIR=.local\n")
+            path = self.write_env(folder, {"ACME_EMAIL": ""})
             node = Node(settings(path))
             with self.assertRaises(ValueError):
                 node.start()
 
     def test_renewal_frees_port_443(self):
-        node = self.config()
+        node = self.config("ip", "1.1.1.1")
         with patch.object(node, "run") as run:
             node.renew()
         calls = [call.args for call in run.call_args_list]
@@ -103,19 +172,39 @@ class Production(unittest.TestCase):
         self.assertIn("--service-ports", lego)
 
     def test_start_stops_only_for_ip(self):
-        node = self.config()
+        node = self.config("ip", "1.1.1.1")
         with patch.object(node, "running", return_value=True), \
                 patch.object(node, "active_ip_gateway", return_value=True), \
                 patch.object(node, "run") as run:
             node.start()
         calls = [call.args for call in run.call_args_list]
         self.assertEqual(calls[0], ("stop", "gateway"))
-        self.assertEqual(calls[-1], ("up", "-d", "--wait", "geocontext", "gateway"))
+        self.assertEqual(calls[-1], ("up", "-d", "--wait", "geocontext", "frontend", "gateway"))
         self.assertTrue(any("lego" in args for args in calls))
         node = self.config("domain", "example.org")
         with patch.object(node, "run") as run:
             node.start()
-        self.assertEqual(run.call_args.args, ("up", "-d", "--wait", "geocontext", "gateway"))
+        self.assertEqual(run.call_args.args, ("up", "-d", "--wait", "geocontext", "frontend", "gateway"))
+
+    def test_status_checks_all_services_and_both_certificates(self):
+        node = self.config()
+        states = "\n".join(json.dumps({"Service": name, "State": "running",
+                                       "Health": "healthy" if name != "gateway" else ""})
+                           for name in ("geocontext", "frontend", "gateway"))
+        with patch.object(node, "run") as run, \
+                patch.object(node, "check_tls") as tls:
+            run.side_effect = [type("R", (), {"stdout": states})(), type("R", (), {"stdout": b""})()]
+            backups = Path(tempfile.mkdtemp())
+            node.backups = backups
+            (backups / "geo-20261222T000000Z.tar.age").touch()
+            node.status()
+            self.assertEqual([c.args[0] for c in tls.call_args_list], ["example.org", "app.example.org"])
+        with patch.object(node, "run") as run, patch.object(node, "check_tls") as tls:
+            run.side_effect = [type("R", (), {"stdout": states})(), type("R", (), {"stdout": b""})()]
+            backups = Path(tempfile.mkdtemp())
+            node.backups = backups
+            (backups / "geo-20261222T000000Z.tar.age").touch()
+            self.assertEqual(tls.call_count, 0)
 
     def test_retention(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -10,8 +10,14 @@
   href: ../../../docs/operations.md
 - name: Приватный доступ через Tailscale
   href: ../../../docs/adr/0014-private-tailscale.md
-- name: Публикация по IP
+- name: Публикация по IP и публичный кабинет
   href: ../../../docs/production.md
+- name: Публичный кабинет
+  href: ../../../docs/adr/0025-public-cabinet.md
+- name: Регистрация callback на агенте
+  href: ../../../docs/agent-callback-registration.md
+- name: VIEWER-ASSERTION/2 — формат и векторы
+  href: ../../../docs/viewer-v2-wire.md
 - name: Изоляция публичного узла
   href: ../../../docs/adr/0005-public.md
 - name: Сертификат IP по TLS-ALPN-01

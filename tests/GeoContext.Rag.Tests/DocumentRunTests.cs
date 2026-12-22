@@ -60,7 +60,8 @@ public class DocumentRunTests
                 new Ticket(Store.Digest(bob), "did:test:bob", long.MaxValue));
             db.SaveChanges();
         }
-        api.MapDocuments("session");
+        api.MapDocuments("session", new Deployment(false, AuthenticationKind.LocalTest,
+            "https://geocontext.localhost", "https://geocontext.localhost", [], 1800));
         api.MapRag("session");
         api.Urls.Add(loopback);
         await api.StartAsync();

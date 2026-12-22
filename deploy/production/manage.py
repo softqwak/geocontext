@@ -11,11 +11,37 @@ import ssl
 import subprocess
 import sys
 import time
+import urllib.parse
 import urllib.request
 
 from snapshots import backup, restore
 
 ROOT = Path(__file__).resolve().parent
+DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
+DID = re.compile(r"did:cybercore:[A-Za-z0-9_-]{20,200}")
+
+
+def _validate_domain(host, label):
+    if not isinstance(host, str) or "." not in host or len(host) > 253 or not DOMAIN.fullmatch(host):
+        raise ValueError("Проверьте DNS-имя: " + label)
+
+
+def _validate_image(value, label):
+    if not isinstance(value, str) or not value.strip() or value != value.strip():
+        raise ValueError("Не задан образ: " + label)
+    if any(ch.isspace() for ch in value) or value.startswith("-"):
+        raise ValueError("Недопустимая ссылка на образ: " + label)
+
+
+def _validate_origin(value, label):
+    try:
+        url = urllib.parse.urlsplit(value)
+    except ValueError as error:
+        raise ValueError("Недопустимый адрес: " + label) from error
+    if (url.scheme != "https" or not url.hostname or url.username or url.password
+            or url.path not in ("", "/") or url.query or url.fragment
+            or any(ch.isspace() for ch in value)):
+        raise ValueError("Нужен HTTPS-origin без пути и параметров: " + label)
 
 
 def settings(path):
@@ -29,9 +55,7 @@ def settings(path):
         if not ipaddress.IPv4Address(host).is_global or ipaddress.ip_address(host).is_multicast:
             raise ValueError("Нужен публичный IPv4")
     elif mode in ("domain", "funnel"):
-        if "." not in host or len(host) > 253 or not re.fullmatch(
-                r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", host):
-            raise ValueError("Проверьте DNS-имя")
+        _validate_domain(host, "PUBLIC_HOST")
         if mode == "funnel" and not host.endswith(".ts.net"):
             raise ValueError("Укажите имя узла Funnel")
     else:
@@ -39,15 +63,57 @@ def settings(path):
     bind = ipaddress.IPv4Address(cfg["BIND_IP"])
     if bind.is_unspecified or bind.is_multicast:
         raise ValueError("Нужен конкретный адрес интерфейса")
+    _validate_image(cfg["GEO_IMAGE"], "GEO_IMAGE")
+    _validate_image(cfg["FRONTEND_IMAGE"], "FRONTEND_IMAGE")
+    if mode == "domain":
+        cabinet = cfg.get("CABINET_HOST", "")
+        _validate_domain(cabinet, "CABINET_HOST")
+        if cabinet == host:
+            raise ValueError("CABINET_HOST должен отличаться от PUBLIC_HOST")
+        owner = cfg.get("OWNER_DID", "")
+        if not DID.fullmatch(owner):
+            raise ValueError("Укажите подтверждённый OWNER_DID")
+        _validate_origin(cfg.get("PUBLIC_AGENT_URL", ""), "PUBLIC_AGENT_URL")
+        name = cfg.get("PUBLIC_AGENT_NAME", "Cybercore Agent")
+        if not name or len(name) > 200 or "\n" in name or "\r" in name:
+            raise ValueError("Недопустимое имя агента")
+        ttl = cfg.get("SESSION_TTL_SECONDS", "1800")
+        if not ttl.isdigit() or not 300 <= int(ttl) <= 86400:
+            raise ValueError("SESSION_TTL_SECONDS должен быть в диапазоне 300..86400")
     return cfg
 
 
 def environment(cfg):
     tunnel = cfg["MODE"] == "funnel"
-    return dict(os.environ, SITE=cfg["MODE"], PUBLIC_HOST=cfg["PUBLIC_HOST"],
-                ACME_EMAIL=cfg.get("ACME_EMAIL", ""),
-                GEO_IMAGE=cfg["GEO_IMAGE"], BIND_IP="127.0.0.1" if tunnel else cfg["BIND_IP"],
-                HTTP_PORT="18080" if tunnel else "80", HTTPS_PORT="18443" if tunnel else "443")
+    env = dict(os.environ, SITE=cfg["MODE"], PUBLIC_HOST=cfg["PUBLIC_HOST"],
+               ACME_EMAIL=cfg.get("ACME_EMAIL", ""),
+               GEO_IMAGE=cfg["GEO_IMAGE"], FRONTEND_IMAGE=cfg["FRONTEND_IMAGE"],
+               BIND_IP="127.0.0.1" if tunnel else cfg["BIND_IP"],
+               HTTP_PORT="18080" if tunnel else "80", HTTPS_PORT="18443" if tunnel else "443")
+    if cfg["MODE"] == "domain":
+        env.update(
+            CABINET_HOST=cfg["CABINET_HOST"],
+            AUTH_MODE="ViewerV2",
+            PUBLIC_ORIGIN="https://" + cfg["CABINET_HOST"],
+            LANDING_ORIGIN="https://" + cfg["PUBLIC_HOST"],
+            ALLOWED_HOSTS=";".join([cfg["CABINET_HOST"], cfg["PUBLIC_HOST"], "localhost"]),
+            OWNER_DID=cfg["OWNER_DID"],
+            PUBLIC_AGENT_NAME=cfg.get("PUBLIC_AGENT_NAME", "Cybercore Agent"),
+            PUBLIC_AGENT_URL=cfg["PUBLIC_AGENT_URL"],
+            SESSION_TTL_SECONDS=cfg.get("SESSION_TTL_SECONDS", "1800"),
+        )
+    else:
+        # Режимы ip и funnel сохраняют только витрину без входа.
+        env.update(
+            CABINET_HOST="",
+            AUTH_MODE="Disabled",
+            PUBLIC_ORIGIN="https://" + cfg["PUBLIC_HOST"],
+            LANDING_ORIGIN="https://" + cfg["PUBLIC_HOST"],
+            ALLOWED_HOSTS=";".join([cfg["PUBLIC_HOST"], "localhost"]),
+            OWNER_DID="", PUBLIC_AGENT_NAME="", PUBLIC_AGENT_URL="",
+            SESSION_TTL_SECONDS="1800",
+        )
+    return env
 
 
 class Node:
@@ -109,7 +175,7 @@ class Node:
                 raise ValueError("Для домена требуется ACME_EMAIL")
         elif staging:
             raise ValueError("Пробная выдача только для IP")
-        self.run("up", "-d", "--wait", "geocontext", "gateway")
+        self.run("up", "-d", "--wait", "geocontext", "frontend", "gateway")
 
     def renew(self):
         # TLS-ALPN-01 принимает lego на 443, поэтому рабочий шлюз кратковременно
@@ -132,18 +198,20 @@ class Node:
                 self.run("stop", "gateway")
                 raise ValueError("Внешний IP изменился. Шлюз остановлен, обновите PUBLIC_HOST.")
 
-    def check_tls(self):
+    def check_tls(self, host=None):
+        host = host or self.host
         if self.mode == "funnel":
-            targets = [self.host]
+            targets = [host]
         else:
             # Docker Desktop на Windows может не пропускать подключение с самого
             # хоста к собственному LAN-адресу, поэтому запасной вариант — PUBLIC_HOST.
-            targets = [self.env["BIND_IP"], self.host]
+            targets = [self.env["BIND_IP"], host]
+        last_error = None
         for address in targets:
             try:
                 with socket.create_connection((address, 443), timeout=8) as sock:
                     context = ssl.create_default_context()
-                    with context.wrap_socket(sock, server_hostname=self.host) as tls:
+                    with context.wrap_socket(sock, server_hostname=host) as tls:
                         not_after = tls.getpeercert()["notAfter"]
                 break
             except (TimeoutError, ConnectionError) as error:
@@ -151,7 +219,7 @@ class Node:
         else:
             raise last_error
         hours = (ssl.cert_time_to_seconds(not_after) - time.time()) / 3600
-        print(f"TLS: {hours:.1f} ч")
+        print(f"TLS {host}: {hours:.1f} ч")
         if hours < 48:
             raise ValueError("Сертификат истекает менее чем через 48 часов")
 
@@ -159,13 +227,19 @@ class Node:
         self.check_ip()
         states = self.run("ps", "-a", "--format", "json", stdout=subprocess.PIPE).stdout
         services = {row["Service"]: row for row in map(json.loads, states.splitlines())}
-        for name in ("geocontext", "gateway"):
+        for name in ("geocontext", "frontend", "gateway"):
             row = services.get(name, {})
             print(name, row.get("State"), row.get("Health"))
-            if row.get("State") != "running" or name == "geocontext" and row.get("Health") != "healthy":
+            if row.get("State") != "running":
+                raise ValueError("Узел недоступен")
+            if name in ("geocontext", "frontend") and row.get("Health") != "healthy":
                 raise ValueError("Узел недоступен")
         self.run("exec", "-T", "geocontext", "df", "-h", "/data", "/audit", "/keys")
-        self.check_tls()
+        if self.mode == "domain":
+            self.check_tls(self.host)
+            self.check_tls(self.cfg["CABINET_HOST"])
+        else:
+            self.check_tls()
         last = max((f.stat().st_mtime for f in self.backups.glob("geo-*.tar.age")), default=0)
         if time.time() - last > 36 * 3600:
             raise ValueError("Нет свежей резервной копии")

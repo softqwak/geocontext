@@ -49,6 +49,64 @@ public class StoreTests
         Assert.Single(check.Tickets);
     }
 
+    /// <summary>Обмен /2 атомарно погашает state, challenge и nonce и не допускает повтор или чужой браузер.</summary>
+    [Fact]
+    public async Task SingleV2ExchangeAcrossConnections()
+    {
+        using var folder = new Temp();
+        var options = new DbContextOptionsBuilder<Store>()
+            .UseSqlite($"Data Source={folder.Path}/test.db;Pooling=False").Options;
+        const string state = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
+        const string challenge = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8";
+        const string requestHash = "88a2f7f35e75504fc411d9a984faa57beec6f4565a5f62487d70688810cafa51";
+        const string agentDid = "did:cybercore:agent";
+        const long now = 1000;
+        LoginAttemptV2 Attempt(string id = state, long expires = 1300) => new(
+            Store.Digest(id), Store.Digest("browser"), "https://agent.example", agentDid,
+            "did:cybercore:service", "https://app.geocontext.example/auth/callback",
+            "/api/geocontext/viewer/session", Store.Digest(challenge), requestHash, 1300, expires);
+        VerifiedV2 Proof(string nonce = "one") => new(agentDid, agentDid, nonce, 1100,
+            "did:cybercore:service", "https://app.geocontext.example/auth/callback",
+            "/api/geocontext/viewer/session", requestHash, 1300, Store.Digest(challenge));
+        using (var db = new Store(options))
+        {
+            db.Upgrade();
+            Assert.True(db.BeginV2(Attempt(), now));
+            Assert.Null(db.ExchangeV2(state, "different", Proof(), now, 1800));
+            Assert.NotNull(db.FindAttemptV2(state, now));
+            Assert.Null(db.FindAttemptV2(state, 1300));
+        }
+        var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => Task.Run(() =>
+        {
+            using var db = new Store(options);
+            return db.ExchangeV2(state, "browser", Proof("same"), now, 1800);
+        })));
+        var token = Assert.Single(results, value => value != null);
+        using (var check = new Store(options))
+        {
+            Assert.Equal(agentDid, check.Read(token, now + 1)?.Subject);
+            Assert.Equal(agentDid, check.Read(token, now + 1799)?.Subject);
+            Assert.Null(check.Read(token, now + 1800));
+            Assert.Single(check.Nonces);
+            Assert.Single(check.Tickets);
+            Assert.Null(check.FindAttemptV2(state, now));
+        }
+        const string second = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh9";
+        var nextAttempt = Attempt(second) with
+        {
+            Id = Store.Digest(second), BrowserHash = Store.Digest("browser")
+        };
+        using (var replay = new Store(options))
+        {
+            Assert.True(replay.BeginV2(nextAttempt, now));
+        }
+        using (var replay = new Store(options))
+        {
+            Assert.Null(replay.ExchangeV2(second, "browser", Proof("same"), now, 1800));
+            Assert.Single(replay.Nonces);
+        }
+    }
+
     sealed class Temp : IDisposable
     {
         public string Path { get; } = Directory.CreateTempSubdirectory().FullName;

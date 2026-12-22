@@ -6,5 +6,6 @@
 }
 import common
 :80 {
+    import edge
     import public
 }

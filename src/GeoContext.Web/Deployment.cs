@@ -2,34 +2,110 @@ using System.Net;
 
 namespace GeoContext;
 
-internal sealed record LocalAgent(string Name, string Url);
+internal enum AuthenticationKind
+{
+    LocalTest,
+    Disabled,
+    ViewerV2
+}
 
-internal sealed record Deployment(bool Public, string Origin, IReadOnlyList<LocalAgent> Agents)
+internal sealed record AgentHint(string Name, string Url, string Did);
+
+internal sealed record Deployment(
+    bool Public,
+    AuthenticationKind Authentication,
+    string Origin,
+    string LandingOrigin,
+    IReadOnlyList<AgentHint> Agents,
+    int SessionTtlSeconds)
 {
     private const string local = "https://geocontext.localhost";
+
+    internal bool ViewerV2 => Authentication == AuthenticationKind.ViewerV2;
+    internal bool PublicCabinet => Public && ViewerV2;
+    internal bool IsOwnerDid(string did) => ViewerV2 && Agents.Any(a => string.Equals(a.Did, did, StringComparison.Ordinal));
 
     internal static Deployment Read(IConfiguration config)
     {
         var mode = config["DeploymentMode"] ?? "Local";
         var auth = config["AuthenticationMode"];
-        var origin = config["PublicOrigin"];
-        if (mode == "Local" && auth is null or "LocalTest" && origin is null or local)
+        var publicOrigin = config["PublicOrigin"];
+        var landingOrigin = config["LandingOrigin"];
+
+        if (mode == "Local")
         {
+            if (auth is not null and not "LocalTest" || publicOrigin is not null and not local || landingOrigin is not null and not local)
+                throw new InvalidOperationException("Недопустимая конфигурация локального режима.");
             var effective = config["LocalOrigin"] ?? local;
             if (!IsLocalOrigin(effective) && !IsPrivateNetworkOrigin(effective, config))
                 throw new InvalidOperationException("Недопустимый локальный адрес.");
-            return new(false, effective, ReadAgents(config));
+            if (HasAgentValues(config.GetSection("PublicAgents")))
+                throw new InvalidOperationException("Публичные агенты недопустимы в локальном режиме.");
+            return new(false, AuthenticationKind.LocalTest, effective, effective, ReadLocalAgents(config), 1800);
         }
 
-        // Публичный запуск требует явного отключения протокола первой версии.
-        if (mode != "Public" || auth != "Disabled" ||
-            !Uri.TryCreate(origin, UriKind.Absolute, out var uri) ||
-            uri.Scheme != "https" || uri.IsLoopback || !uri.IsDefaultPort ||
-            origin != "https://" + uri.IdnHost || config["AllowedHosts"] != uri.IdnHost + ";localhost" ||
-            string.Equals(config["ASPNETCORE_FORWARDEDHEADERS_ENABLED"], "true", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Недопустимая конфигурация публикации или входа.");
-        return new(true, origin, []);
+        if (mode != "Public")
+            throw new InvalidOperationException("Неизвестный режим развёртывания.");
+
+        if (config["ASPNETCORE_FORWARDEDHEADERS_ENABLED"]?.Equals("true", StringComparison.OrdinalIgnoreCase) == true)
+            throw new InvalidOperationException("Доверять forwarded-заголовкам в публичном режиме запрещено.");
+
+        if (auth == "Disabled")
+        {
+            if (HasAgentValues(config.GetSection("PublicAgents")))
+                throw new InvalidOperationException("Публичные агенты недопустимы без входа.");
+            if (!IsPublicOrigin(publicOrigin, out var host, allowIp: true) ||
+                landingOrigin is not null && !string.Equals(landingOrigin, publicOrigin, StringComparison.Ordinal) ||
+                !AllowedHostsMatch(config["AllowedHosts"], [host, "localhost"]))
+                throw new InvalidOperationException("Недопустимая конфигурация публикации.");
+            return new(true, AuthenticationKind.Disabled, publicOrigin!, publicOrigin!, [], 1800);
+        }
+
+        if (auth != "ViewerV2")
+            throw new InvalidOperationException("Публичный режим требует AuthenticationMode=ViewerV2 или Disabled.");
+
+        if (!IsPublicOrigin(publicOrigin, out var cabinetHost) ||
+            !IsPublicOrigin(landingOrigin, out var landingHost) ||
+            string.Equals(cabinetHost, landingHost, StringComparison.OrdinalIgnoreCase) ||
+            !AllowedHostsMatch(config["AllowedHosts"], [cabinetHost, landingHost, "localhost"]))
+            throw new InvalidOperationException("Недопустимые PublicOrigin, LandingOrigin или AllowedHosts.");
+
+        if (HasAgentValues(config.GetSection("LocalAgents")))
+            throw new InvalidOperationException("LocalAgents недопустимы в публичном режиме.");
+        if (!int.TryParse(config["SessionTtlSeconds"] ?? "1800", out var sessionTtl) || sessionTtl is < 300 or > 86400)
+            throw new InvalidOperationException("SessionTtlSeconds должен быть в диапазоне 300..86400.");
+
+        var agents = ReadPublicAgents(config);
+        return new(true, AuthenticationKind.ViewerV2, publicOrigin!, landingOrigin!, agents, sessionTtl);
     }
+
+    private static bool IsPublicOrigin(string? value, out string host, bool allowIp = false)
+    {
+        host = string.Empty;
+        if (string.IsNullOrWhiteSpace(value) || value != value.Trim() ||
+            !Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps || uri.IsLoopback || uri.UserInfo != "" ||
+            !uri.IsDefaultPort || uri.PathAndQuery != "/" || uri.Fragment != "" || uri.IsUnc ||
+            string.IsNullOrEmpty(uri.Host) || !allowIp && IPAddress.TryParse(uri.Host, out _))
+            return false;
+        var expected = "https://" + uri.IdnHost;
+        if (!string.Equals(value, expected, StringComparison.Ordinal)) return false;
+        host = uri.IdnHost;
+        return true;
+    }
+
+    private static bool AllowedHostsMatch(string? configured, IReadOnlyList<string> expected)
+    {
+        if (string.IsNullOrWhiteSpace(configured)) return false;
+        var actual = configured.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (actual.Length != expected.Count) return false;
+        return expected.All(host => actual.Contains(host, StringComparer.OrdinalIgnoreCase)) &&
+               actual.Distinct(StringComparer.OrdinalIgnoreCase).Count() == actual.Length;
+    }
+
+    private static bool HasAgentValues(IConfigurationSection section) =>
+        section.GetChildren().Any(item =>
+            item.GetChildren().Any(value => !string.IsNullOrWhiteSpace(value.Value)));
 
     private static bool IsLocalOrigin(string value)
     {
@@ -57,19 +133,43 @@ internal sealed record Deployment(bool Public, string Origin, IReadOnlyList<Loca
         return string.Equals(value, uri.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase);
     }
 
-    private static IReadOnlyList<LocalAgent> ReadAgents(IConfiguration config)
+    private static IReadOnlyList<AgentHint> ReadLocalAgents(IConfiguration config)
     {
         var configured = config.GetSection("LocalAgents").GetChildren().ToArray();
-        if (configured.Length == 0)
-            return [];
-        var agents = new List<LocalAgent>(configured.Length);
+        if (configured.Length == 0) return [];
+        var agents = new List<AgentHint>(configured.Length);
         foreach (var item in configured)
         {
             var name = item["Name"]?.Trim();
             var url = item["Url"]?.Trim();
             if (string.IsNullOrWhiteSpace(name) || !Viewer.TryAgentOrigin(url, out var origin))
                 throw new InvalidOperationException("Недопустимый локальный агент.");
-            agents.Add(new(name, origin));
+            agents.Add(new(name, origin, string.Empty));
+        }
+        return agents;
+    }
+
+    private static IReadOnlyList<AgentHint> ReadPublicAgents(IConfiguration config)
+    {
+        var configured = config.GetSection("PublicAgents").GetChildren()
+            .Where(item => item.GetChildren().Any(value => !string.IsNullOrWhiteSpace(value.Value))).ToArray();
+        if (configured.Length == 0)
+            throw new InvalidOperationException("Для публичного входа нужен хотя бы один подтверждённый агент.");
+        var agents = new List<AgentHint>(configured.Length);
+        var origins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in configured)
+        {
+            var name = item["Name"]?.Trim();
+            var url = item["Url"]?.Trim();
+            var did = item["Did"]?.Trim();
+            var didValue = did ?? string.Empty;
+            using var key = didValue.Length == 0 ? null : Viewer.TryImportDid(didValue);
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || name.Any(char.IsControl) ||
+                !Viewer.TryAgentOrigin(url, out var origin) || key is null)
+                throw new InvalidOperationException("Недопустимый подтверждённый агент публичного входа.");
+            if (!origins.Add(origin))
+                throw new InvalidOperationException("Адреса подтверждённых агентов должны быть уникальны.");
+            agents.Add(new(name!, origin, didValue));
         }
         return agents;
     }

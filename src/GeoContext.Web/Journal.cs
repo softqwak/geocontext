@@ -15,6 +15,14 @@ internal sealed class Journal(AuditStore audit, ILogger<Journal> logger)
             "{Action} {CorrelationId} {Version}", code, trace, Version);
     }
 
+    internal void WriteSystem(AuditEvent code)
+    {
+        var trace = Guid.NewGuid().ToString("N");
+        audit.Record(code, trace, null);
+        logger.LogInformation(new EventId((int)code, code.ToString()),
+            "{Action} {CorrelationId} {Version}", code, trace, Version);
+    }
+
     internal static async Task Observe(HttpContext ctx, RequestDelegate next)
     {
         var log = ctx.RequestServices.GetRequiredService<ILogger<Journal>>();

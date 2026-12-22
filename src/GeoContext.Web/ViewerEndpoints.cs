@@ -1,43 +1,110 @@
+using System.Text;
+using System.Text.Json;
 using GeoContext;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 
 internal static class ViewerEndpoints
 {
-    internal static void MapViewer(this WebApplication app, string did, Deployment deployment)
+    internal const string SessionCookie = "__Host-geo";
+    internal const string AttemptCookie = "__Host-attempt";
+
+    private static long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+    internal static CookieOptions Cookie(int seconds) => new()
     {
-        const string session = "__Host-geo";
-        const string attempt = "__Host-attempt";
-        static long Now() => DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-        static CookieOptions Cookie(int seconds) => new()
-        {
-            HttpOnly = true,
-            Secure = true,
-            SameSite = SameSiteMode.Lax,
-            Path = "/",
-            MaxAge = TimeSpan.FromSeconds(seconds)
-        };
-        if (deployment.Public) app.UseRateLimiter();
+        HttpOnly = true,
+        Secure = true,
+        SameSite = SameSiteMode.Lax,
+        Path = "/",
+        MaxAge = TimeSpan.FromSeconds(seconds)
+    };
+
+    internal static void UseViewer(this WebApplication app, Deployment deployment)
+    {
         app.Use(async (ctx, next) =>
         {
             ctx.Response.Headers.CacheControl = "no-store";
             ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
             ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            ctx.Response.Headers["X-Frame-Options"] = "DENY";
+            ctx.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
             ctx.Response.Headers.ContentSecurityPolicy = deployment.Public
-                ? "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+                ? "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
                 : "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+
+            var path = ctx.Request.Path.Value ?? "/";
+            var method = ctx.Request.Method;
+            var modifying = HttpMethods.IsPost(method) || HttpMethods.IsDelete(method) ||
+                            HttpMethods.IsPut(method) || HttpMethods.IsPatch(method);
+
             if (deployment.Public)
             {
-                if (!HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method) ||
-                    ctx.Request.Path.Value is not ("/" or "/health") ||
-                    ctx.Request.Path != "/health" && "https://" + ctx.Request.Host != deployment.Origin)
+                var host = ctx.Request.Host.Host;
+                var landing = HostOf(deployment.LandingOrigin);
+                var cabinet = HostOf(deployment.Origin);
+                if (HttpMethods.IsGet(method) && path == "/health" &&
+                    string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
                 {
-                    ctx.Response.StatusCode = 404;
-                    return;
+                    // Внутренняя проверка контейнера Docker; наружу localhost не публикуется.
+                }
+                else if (deployment.ViewerV2)
+                {
+                    if (string.Equals(host, landing, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!(HttpMethods.IsGet(method) || HttpMethods.IsHead(method)) || path != "/")
+                        {
+                            ctx.Response.StatusCode = 404;
+                            return;
+                        }
+                    }
+                    else if (string.Equals(host, cabinet, StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (modifying && ctx.Request.Headers.Origin.ToString() != deployment.Origin)
+                        {
+                            ctx.RequestServices.GetRequiredService<Journal>().Write(ctx, AuditEvent.WrongOrigin);
+                            ctx.Response.StatusCode = 403;
+                            return;
+                        }
+                        if (!IsPubliclyAllowed(method, path, deployment))
+                        {
+                            if (path.StartsWith("/api/", StringComparison.Ordinal) || path == "/api")
+                            {
+                                var db = ctx.RequestServices.GetRequiredService<Store>();
+                                if (db.Read(ctx.Request.Cookies[SessionCookie], Now()) is null)
+                                {
+                                    ctx.RequestServices.GetRequiredService<Journal>().Write(ctx, AuditEvent.NoSession);
+                                    ctx.Response.StatusCode = 401;
+                                    return;
+                                }
+                            }
+                            else
+                            {
+                                ctx.Response.StatusCode = 404;
+                                return;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        ctx.Response.StatusCode = 404;
+                        return;
+                    }
+                }
+                else
+                {
+                    if (!string.Equals(host, HostOf(deployment.Origin), StringComparison.OrdinalIgnoreCase) ||
+                        !(HttpMethods.IsGet(method) || HttpMethods.IsHead(method)) || path != "/")
+                    {
+                        ctx.Response.StatusCode = 404;
+                        return;
+                    }
                 }
             }
-            if ((HttpMethods.IsPost(ctx.Request.Method) || HttpMethods.IsDelete(ctx.Request.Method) ||
-                 HttpMethods.IsPut(ctx.Request.Method) || HttpMethods.IsPatch(ctx.Request.Method)) &&
-                ctx.Request.Headers.Origin.ToString() != deployment.Origin)
+
+            if (modifying && ctx.Request.Headers.Origin.ToString() != deployment.Origin)
             {
                 ctx.RequestServices.GetRequiredService<Journal>().Write(ctx, AuditEvent.WrongOrigin);
                 ctx.Response.StatusCode = 403;
@@ -45,79 +112,287 @@ internal static class ViewerEndpoints
             }
             await next();
         });
-        app.UseRouting();
-        app.MapGet("/health", (Store db, AuditStore audit) => db.Database.CanConnect() && audit.Database.CanConnect() ? Results.Ok() : Results.StatusCode(503));
+    }
+
+    private static bool IsPubliclyAllowed(string method, string path, Deployment deployment) =>
+        HttpMethods.IsGet(method) && path == "/health"
+        || HttpMethods.IsGet(method) && path == "/api/v1/session/login" && deployment.ViewerV2
+        || HttpMethods.IsGet(method) && path == "/api/v1/session/agents" && deployment.ViewerV2
+        || HttpMethods.IsPost(method) && path == "/auth/start" && deployment.ViewerV2
+        || HttpMethods.IsPost(method) && path == ViewerV2.ExchangePath && deployment.ViewerV2
+        || HttpMethods.IsPost(method) && path == "/api/auth/logout"
+        || HttpMethods.IsDelete(method) && path == "/api/v1/session";
+
+    private static string HostOf(string origin) => new Uri(origin).Host;
+
+    internal static void MapViewer(this WebApplication app, Deployment deployment, ViewerV2Signer signer)
+    {
+        var did = signer.Did;
+        app.MapGet("/health", (Store db, AuditStore audit) =>
+            db.Database.CanConnect() && audit.Database.CanConnect() ? Results.Ok() : Results.StatusCode(503));
+
         if (deployment.Public)
         {
-            app.MapGet("/", () => Results.Content(PublicPage.Html(did), "text/html; charset=utf-8"));
-            return;
+            if (!deployment.ViewerV2)
+            {
+                app.MapMethods("/", ["GET", "HEAD"], () => Results.Content(PublicPage.Html(did), "text/html; charset=utf-8"));
+                return;
+            }
+            app.MapMethods("/", ["GET", "HEAD"], (HttpContext ctx) =>
+                string.Equals(ctx.Request.Host.Host, HostOf(deployment.LandingOrigin), StringComparison.OrdinalIgnoreCase)
+                    ? Results.Content(PublicPage.Html(did), "text/html; charset=utf-8")
+                    : Results.NotFound());
         }
-        app.MapFoundation(session);
-        app.MapPost("/auth/start", (Start input, HttpContext ctx, Store db, Journal journal) =>
+
+        var start = app.MapPost("/auth/start", (Start input, HttpContext ctx, Store db, Journal journal) =>
+            StartLogin(ctx, input.Agent, db, journal, deployment, signer, asPage: false));
+        var exchange = app.MapPost(ViewerV2.ExchangePath, (HttpContext ctx, Store db, Journal journal) =>
+            deployment.ViewerV2
+                ? ExchangeV2(ctx, db, journal, deployment)
+                : ExchangeLegacy(ctx, db, journal, did));
+        if (deployment.Public)
         {
-            if (!Viewer.TryAgentOrigin(input.Agent, out var origin))
-            { journal.Write(ctx, AuditEvent.InvalidAgent); return Results.UnprocessableEntity(); }
-            var state = Store.Token();
-            var browser = Store.Token();
-            if (!db.Begin(state, browser, Now())) return Results.StatusCode(429);
-            ctx.Response.Cookies.Append(attempt, browser, Cookie(300));
-            var callback = deployment.Origin + "/auth/callback?state=" + state;
-            var url = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(
-                origin + "/api/viewer/open", new Dictionary<string, string?>
-                {
-                    ["aud"] = did,
-                    ["url"] = callback,
-                    ["path"] = Viewer.Path,
-                    ["ttlSeconds"] = "60"
-                });
-            return Results.Ok(new { url });
-        });
-        app.MapPost(Viewer.Path, (Exchange input, HttpContext ctx, Store db, Journal journal) =>
-        {
-            var now = Now();
-            if (input.Assertion is null || Viewer.Verify(input.Assertion, did, now) is not Verified proof)
-            {
-                journal.Write(ctx, AuditEvent.InvalidAssertion);
-                return Results.Unauthorized();
-            }
-            var token = input.State?.Length == 64 && ctx.Request.Cookies[attempt] is string browser
-                ? db.Exchange(input.State, browser, proof, now) : null;
-            if (token == null)
-            {
-                var replay = db.Nonces.AsNoTracking().Any(x => x.Id == proof.Subject + ":" + proof.Nonce);
-                journal.Write(ctx, replay ? AuditEvent.Replay : AuditEvent.InvalidState, proof.Subject);
-                return Results.Unauthorized();
-            }
-            journal.Write(ctx, AuditEvent.SignedIn, proof.Subject);
-            ctx.Response.Cookies.Delete(attempt, Cookie(0));
-            ctx.Response.Cookies.Append(session, token, Cookie(1800));
-            return Results.NoContent();
-        });
+            start.RequireRateLimiting("login");
+            exchange.RequireRateLimiting("login");
+        }
+
         app.MapGet("/api/auth/me", (HttpContext ctx, Store db, Journal journal) =>
         {
-            if (db.Read(ctx.Request.Cookies[session], Now()) is Ticket t)
+            if (db.Read(ctx.Request.Cookies[SessionCookie], Now()) is Ticket t)
                 return Results.Ok(new { t.Subject, t.Expires, serviceDid = did });
             journal.Write(ctx, AuditEvent.NoSession);
             return Results.Unauthorized();
         });
         app.MapGet("/api/auth/history", (HttpContext ctx, Store db, AuditStore audit, Journal journal) =>
         {
-            if (db.Read(ctx.Request.Cookies[session], Now()) is Ticket owner)
+            if (db.Read(ctx.Request.Cookies[SessionCookie], Now()) is Ticket owner)
                 return Results.Ok(audit.History(owner));
             journal.Write(ctx, AuditEvent.NoSession);
             return Results.Unauthorized();
         });
-        app.MapPost("/api/auth/logout", (HttpContext ctx, Store db, Journal journal) =>
-        {
-            var ticket = db.Read(ctx.Request.Cookies[session], Now());
-            if (ticket != null && db.Tickets.Where(t => t.Id == ticket.Id).ExecuteDelete() == 1)
-                journal.Write(ctx, AuditEvent.SignedOut, ticket.Subject);
-            else journal.Write(ctx, AuditEvent.NoSession);
-            ctx.Response.Cookies.Delete(session, Cookie(0));
-            ctx.Response.Cookies.Delete(attempt, Cookie(0));
-            return Results.NoContent();
-        });
+        app.MapPost("/api/auth/logout", Logout);
     }
+
+    internal static IResult Logout(HttpContext ctx, Store db, Journal journal)
+    {
+        var ticket = db.Read(ctx.Request.Cookies[SessionCookie], Now());
+        if (ticket != null && db.Tickets.Where(t => t.Id == ticket.Id).ExecuteDelete() == 1)
+            journal.Write(ctx, AuditEvent.SignedOut, ticket.Subject);
+        else journal.Write(ctx, AuditEvent.NoSession);
+        ctx.Response.Cookies.Delete(SessionCookie, Cookie(0));
+        ctx.Response.Cookies.Delete(AttemptCookie, Cookie(0));
+        return Results.NoContent();
+    }
+
+    internal static IResult StartLogin(HttpContext ctx, string? agent, Store db, Journal journal,
+        Deployment deployment, ViewerV2Signer signer, bool asPage)
+    {
+        if (!Viewer.TryAgentOrigin(agent, out var origin))
+        {
+            journal.Write(ctx, AuditEvent.InvalidAgent);
+            return asPage
+                ? Results.Content(LoginPage.Html(deployment.Agents,
+                    "Укажите HTTPS-адрес агента без пути и параметров.", agent), "text/html; charset=utf-8", statusCode: 400)
+                : Problem(ctx, 422, "invalid_agent", "Укажите HTTPS-адрес агента без пути и параметров.");
+        }
+        if (deployment.ViewerV2)
+        {
+            var configured = deployment.Agents.SingleOrDefault(a =>
+                string.Equals(a.Url, origin, StringComparison.OrdinalIgnoreCase));
+            if (configured is null)
+            {
+                journal.Write(ctx, AuditEvent.InvalidAgent);
+                return asPage
+                    ? Results.Content(LoginPage.Html(deployment.Agents,
+                        "Этот агент не подключён к узлу. Используйте подтверждённого агента.", agent),
+                        "text/html; charset=utf-8", statusCode: 400)
+                    : Problem(ctx, 422, "unknown_agent", "Этот агент не подключён к узлу.");
+            }
+            var now = Now();
+            var state = ViewerV2.NewState();
+            var challenge = ViewerV2.NewState();
+            var browser = Store.Token();
+            var nonce = Guid.NewGuid().ToString("N");
+            var expires = now + ViewerV2.MaxRequestTtlSeconds;
+            var callback = deployment.Origin + "/auth/callback";
+            var exchangePath = ViewerV2.ExchangePath;
+            var (url, requestHash) = signer.CreateLaunch(origin, configured.Did, callback, state, challenge,
+                exchangePath, now, nonce, expires);
+            var attempt = new LoginAttemptV2(Store.Digest(state), Store.Digest(browser), configured.Url,
+                configured.Did, signer.Did, callback, exchangePath, Store.Digest(challenge), requestHash,
+                expires, now + ViewerV2.MaxRequestTtlSeconds);
+            if (!db.BeginV2(attempt, now))
+            {
+                journal.Write(ctx, AuditEvent.RateLimited);
+                return Problem(ctx, 429, "too_many_attempts", "Слишком много попыток входа. Повторите позже.");
+            }
+            ctx.Response.Cookies.Append(AttemptCookie, browser, Cookie(ViewerV2.MaxRequestTtlSeconds));
+            journal.Write(ctx, AuditEvent.LoginStarted);
+            return asPage ? Results.Redirect(url) : Results.Ok(new { url });
+        }
+
+        var legacyState = Store.Token();
+        var legacyBrowser = Store.Token();
+        if (!db.Begin(legacyState, legacyBrowser, Now()))
+        {
+            journal.Write(ctx, AuditEvent.RateLimited);
+            return Problem(ctx, 429, "too_many_attempts", "Слишком много попыток входа. Повторите позже.");
+        }
+        ctx.Response.Cookies.Append(AttemptCookie, legacyBrowser, Cookie(300));
+        var legacyCallback = deployment.Origin + "/auth/callback?state=" + legacyState;
+        var legacyUrl = QueryHelpers.AddQueryString(origin + "/api/viewer/open",
+            new Dictionary<string, string?>
+            {
+                ["aud"] = signer.Did,
+                ["url"] = legacyCallback,
+                ["path"] = Viewer.Path,
+                ["ttlSeconds"] = "60"
+            });
+        journal.Write(ctx, AuditEvent.LoginStarted);
+        return asPage ? Results.Redirect(legacyUrl) : Results.Ok(new { url = legacyUrl });
+    }
+
+    internal static async Task<IResult> ExchangeLegacy(HttpContext ctx, Store db, Journal journal, string did)
+    {
+        var input = await ReadJsonBody<Exchange>(ctx);
+        if (input?.Assertion is null)
+            return Results.BadRequest();
+        var now = Now();
+        if (Viewer.Verify(input.Assertion, did, now) is not Verified proof)
+        {
+            journal.Write(ctx, AuditEvent.InvalidAssertion);
+            return Results.Unauthorized();
+        }
+        var token = input.State?.Length == 64 && ctx.Request.Cookies[AttemptCookie] is string browser
+            ? db.Exchange(input.State, browser, proof, now) : null;
+        if (token == null)
+        {
+            var replay = db.Nonces.AsNoTracking().Any(x => x.Id == proof.Subject + ":" + proof.Nonce);
+            journal.Write(ctx, replay ? AuditEvent.Replay : AuditEvent.InvalidState, proof.Subject);
+            return Results.Unauthorized();
+        }
+        journal.Write(ctx, AuditEvent.SignedIn, proof.Subject);
+        ctx.Response.Cookies.Delete(AttemptCookie, Cookie(0));
+        ctx.Response.Cookies.Append(SessionCookie, token, Cookie(1800));
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> ExchangeV2(HttpContext ctx, Store db, Journal journal, Deployment deployment)
+    {
+        using var body = await ReadBody(ctx);
+        if (body is null || body.RootElement.ValueKind != JsonValueKind.Object)
+            return Results.BadRequest();
+        var root = body.RootElement;
+        if (!root.TryGetProperty("state", out var stateElement) || stateElement.ValueKind != JsonValueKind.String ||
+            !root.TryGetProperty("assertion", out var assertionElement) || assertionElement.ValueKind != JsonValueKind.Object)
+            return Results.BadRequest();
+        var state = stateElement.GetString();
+        if (!ViewerV2.IsValidStateOrChallenge(state))
+        {
+            journal.Write(ctx, AuditEvent.InvalidState);
+            return Results.Unauthorized();
+        }
+        var assertionBytes = Encoding.UTF8.GetBytes(assertionElement.GetRawText());
+        if (assertionBytes.Length > ViewerV2.MaxEnvelopeBytes)
+        {
+            journal.Write(ctx, AuditEvent.InvalidAssertion);
+            return Results.Unauthorized();
+        }
+        var now = Now();
+        var attempt = db.FindAttemptV2(state, now);
+        if (attempt is null)
+        {
+            var replay = IsKnownNonce(db, assertionElement);
+            journal.Write(ctx, replay ? AuditEvent.Replay : AuditEvent.InvalidState);
+            return Results.Unauthorized();
+        }
+        var browser = ctx.Request.Cookies[AttemptCookie];
+        if (browser is null || attempt.BrowserHash != Store.Digest(browser))
+        {
+            journal.Write(ctx, AuditEvent.InvalidState);
+            return Results.Unauthorized();
+        }
+        if (!ViewerV2.TryVerifyAssertion(assertionBytes, attempt, state!, now,
+                ViewerV2.DefaultClockSkewSeconds, ViewerV2.MaxAssertionTtlSeconds, out var proof, out var error) ||
+            proof is null)
+        {
+            journal.Write(ctx, error == "unsupported_version" ? AuditEvent.UnsupportedProtocol : AuditEvent.InvalidAssertion);
+            return Results.Unauthorized();
+        }
+        if (!deployment.IsOwnerDid(proof.Subject) || proof.ServiceDid != attempt.ServiceDid ||
+            proof.Callback != attempt.Callback || proof.ExchangePath != attempt.ExchangePath)
+        {
+            journal.Write(ctx, AuditEvent.InvalidAssertion);
+            return Results.Unauthorized();
+        }
+        var token = db.ExchangeV2(state, browser, proof, now, deployment.SessionTtlSeconds);
+        if (token is null)
+        {
+            var replay = db.Nonces.AsNoTracking().Any(x => x.Id == proof.AgentDid + ":" + proof.Nonce);
+            journal.Write(ctx, replay ? AuditEvent.Replay : AuditEvent.InvalidState, proof.Subject);
+            return Results.Unauthorized();
+        }
+        journal.Write(ctx, AuditEvent.SignedIn, proof.Subject);
+        ctx.Response.Cookies.Delete(AttemptCookie, Cookie(0));
+        ctx.Response.Cookies.Append(SessionCookie, token, Cookie(deployment.SessionTtlSeconds));
+        return Results.NoContent();
+    }
+
+    private static bool IsKnownNonce(Store db, JsonElement assertion)
+    {
+        try
+        {
+            if (!assertion.TryGetProperty("agentDid", out var did) || did.ValueKind != JsonValueKind.String ||
+                !assertion.TryGetProperty("nonce", out var nonce) || nonce.ValueKind != JsonValueKind.String)
+                return false;
+            var id = did.GetString() + ":" + nonce.GetString();
+            return db.Nonces.AsNoTracking().Any(x => x.Id == id);
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private static async Task<T?> ReadJsonBody<T>(HttpContext ctx) where T : class
+    {
+        try
+        {
+            return await JsonSerializer.DeserializeAsync<T>(ctx.Request.Body,
+                new JsonSerializerOptions(JsonSerializerDefaults.Web), ctx.RequestAborted);
+        }
+        catch (Exception ex) when (ex is JsonException or BadHttpRequestException or IOException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task<JsonDocument?> ReadBody(HttpContext ctx)
+    {
+        try
+        {
+            return await JsonDocument.ParseAsync(ctx.Request.Body, new JsonDocumentOptions
+            {
+                AllowTrailingCommas = false,
+                CommentHandling = JsonCommentHandling.Disallow
+            }, ctx.RequestAborted);
+        }
+        catch (Exception ex) when (ex is JsonException or BadHttpRequestException or IOException)
+        {
+            return null;
+        }
+    }
+
+    internal static IResult Problem(HttpContext http, int status, string code, string detail) =>
+        Results.Json(new
+        {
+            type = "urn:geocontext:problem:" + code,
+            title = code,
+            status,
+            code,
+            detail,
+            correlationId = http.TraceIdentifier
+        }, statusCode: status, contentType: "application/problem+json");
 }
 
 record Start(string Agent);

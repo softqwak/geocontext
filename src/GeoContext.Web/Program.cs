@@ -1,5 +1,7 @@
+using System.Threading.RateLimiting;
 using GeoContext;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -10,12 +12,51 @@ builder.Services.AddSingleton(deployment);
 builder.Services.AddSingleton(storage);
 if (deployment.Public)
 {
+    var loginPerMinute = int.TryParse(builder.Configuration["RateLimits:LoginPerMinute"], out var loginLimit) && loginLimit > 0
+        ? loginLimit : 30;
+    var uploadPerMinute = int.TryParse(builder.Configuration["RateLimits:UploadPerMinute"], out var uploadLimit) && uploadLimit > 0
+        ? uploadLimit : 10;
     builder.Services.AddRateLimiter(options =>
     {
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-        options.GlobalLimiter = System.Threading.RateLimiting.PartitionedRateLimiter.Create<HttpContext, string>(
-            _ => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter("public",
-                _ => new() { PermitLimit = 120, Window = TimeSpan.FromSeconds(10) }));
+        options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(
+            _ => RateLimitPartition.GetFixedWindowLimiter("public",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromSeconds(10) }));
+        options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
+            "login:" + context.Connection.RemoteIpAddress?.ToString(),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = loginPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+            }));
+        options.AddPolicy("upload", context => RateLimitPartition.GetFixedWindowLimiter(
+            "upload:" + context.Connection.RemoteIpAddress?.ToString(),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = uploadPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0
+            }));
+        options.OnRejected = async (context, token) =>
+        {
+            var http = context.HttpContext;
+            http.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            http.Response.ContentType = "application/problem+json";
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                http.RequestServices.GetService<Journal>()?.Write(http, AuditEvent.RateLimited);
+            }
+            catch (Exception)
+            {
+                // Отказ журнала не должен превращать 429 в 500.
+            }
+            await http.Response.WriteAsJsonAsync(new
+            {
+                type = "urn:geocontext:problem:rate_limited",
+                title = "rate_limited",
+                status = 429,
+                code = "rate_limited",
+                detail = "Слишком много запросов. Повторите позже."
+            }, cancellationToken: token);
+        };
     });
 }
 builder.Services.AddDbContext<Store>(o => o.UseSqlite($"Data Source={Path.Combine(storage.Data, "geo.db")}"));
@@ -64,24 +105,35 @@ builder.Logging.AddJsonConsole(o =>
 // Встроенные категории могут выводить query string, SQL или исключения с данными.
 builder.Logging.AddFilter((category, level) => category == nameof(Journal) && level >= LogLevel.Information);
 builder.Logging.AddFilter(nameof(Journal), LogLevel.Information);
-var serviceKey = Store.LoadServiceKey(Path.Combine(storage.Keys, "service.pk8"));
+var keyPath = Path.Combine(storage.Keys, "service.pk8");
+var keyCreated = !File.Exists(keyPath);
+var serviceKey = Store.LoadServiceKey(keyPath);
 var did = Viewer.Did(serviceKey);
 var signatureService = new LocalSignatureService(serviceKey);
+var viewerSigner = new ViewerV2Signer(Store.LoadServiceKey(keyPath), did);
+builder.Services.AddSingleton(viewerSigner);
 builder.Services.AddSingleton<IObjectSignatureService>(signatureService);
 var app = builder.Build();
 app.Lifetime.ApplicationStopping.Register(signatureService.Dispose);
+app.Lifetime.ApplicationStopping.Register(viewerSigner.Dispose);
 using (var scope = app.Services.CreateScope())
 {
     scope.ServiceProvider.GetRequiredService<Store>().Upgrade();
     scope.ServiceProvider.GetRequiredService<AuditStore>().Database.EnsureCreated();
+    if (keyCreated)
+        scope.ServiceProvider.GetRequiredService<Journal>().WriteSystem(AuditEvent.ServiceKeyCreated);
 }
 var log = app.Services.GetRequiredService<ILogger<Journal>>();
 app.Lifetime.ApplicationStarted.Register(() => log.LogInformation(1000, "Started {Version} {CorrelationId}", Journal.Version, Guid.NewGuid()));
 app.Lifetime.ApplicationStopping.Register(() => log.LogInformation(1001, "Stopping {Version} {CorrelationId}", Journal.Version, Guid.NewGuid()));
 app.Use(Journal.Observe);
-app.MapViewer(did, deployment);
-app.MapCompatibility(did);
-app.MapDocuments("__Host-geo");
-app.MapRag("__Host-geo");
-app.MapAccount("__Host-geo");
+app.UseViewer(deployment);
+app.UseRouting();
+if (deployment.Public) app.UseRateLimiter();
+app.MapViewer(deployment, viewerSigner);
+app.MapFoundation(ViewerEndpoints.SessionCookie);
+app.MapCompatibility(deployment, viewerSigner);
+app.MapDocuments(ViewerEndpoints.SessionCookie, deployment);
+app.MapRag(ViewerEndpoints.SessionCookie);
+app.MapAccount(ViewerEndpoints.SessionCookie);
 app.Run();

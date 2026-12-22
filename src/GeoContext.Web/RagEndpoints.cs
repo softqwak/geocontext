@@ -1,5 +1,6 @@
 using System.Text.Json;
 using GeoContext;
+using Microsoft.AspNetCore.Http.Features;
 
 internal static class RagEndpoints
 {
@@ -14,6 +15,8 @@ internal static class RagEndpoints
         group.AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
+            var size = http.Features.Get<IHttpMaxRequestBodySizeFeature>();
+            if (size is { IsReadOnly: false }) size.MaxRequestBodySize = 64 * 1024;
             var db = http.RequestServices.GetRequiredService<Store>();
             var ticket = db.Read(http.Request.Cookies[cookie], DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             if (ticket == null) return Results.Unauthorized();

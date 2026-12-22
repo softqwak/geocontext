@@ -15,6 +15,8 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
     public DbSet<UsedNonce> Nonces => Set<UsedNonce>();
     /// <summary>Незавершённые попытки входа.</summary>
     public DbSet<LoginAttempt> Attempts => Set<LoginAttempt>();
+    /// <summary>Незавершённые попытки входа VIEWER-ASSERTION/2.</summary>
+    public DbSet<LoginAttemptV2> AttemptsV2 => Set<LoginAttemptV2>();
     /// <summary>Создаёт случайный секрет.</summary>
     /// <returns>256 бит в шестнадцатеричном виде.</returns>
     public static string Token() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
@@ -30,7 +32,7 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
         Database.EnsureCreated();
         using var tx = Database.BeginTransaction();
         var version = Database.SqlQueryRaw<int>("PRAGMA user_version").AsEnumerable().Single();
-        if (version > 6) throw new InvalidOperationException("Unsupported session schema");
+        if (version > 7) throw new InvalidOperationException("Unsupported session schema");
         if (version < 2)
         {
             Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_Tickets_Expires ON Tickets(Expires)");
@@ -104,6 +106,18 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
                 """);
             Database.ExecuteSqlRaw("PRAGMA user_version=6");
         }
+        if (version < 7)
+        {
+            Database.ExecuteSqlRaw("""
+                CREATE TABLE IF NOT EXISTS LoginAttemptsV2(
+                    Id TEXT PRIMARY KEY, BrowserHash TEXT NOT NULL, AgentOrigin TEXT NOT NULL,
+                    ExpectedAgentDid TEXT NOT NULL, ServiceDid TEXT NOT NULL, Callback TEXT NOT NULL,
+                    ExchangePath TEXT NOT NULL, ChallengeHash TEXT NOT NULL, RequestHash TEXT NOT NULL,
+                    RequestExpires INTEGER NOT NULL, Expires INTEGER NOT NULL)
+                """);
+            Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_AttemptsV2_Expires ON LoginAttemptsV2(Expires)");
+            Database.ExecuteSqlRaw("PRAGMA user_version=7");
+        }
         tx.Commit();
     }
 
@@ -143,6 +157,62 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
         var token = Token();
         Nonces.Add(new(proof.Subject + ":" + proof.Nonce, proof.Expires + 60));
         Tickets.Add(new(Digest(token), proof.Subject, now + 1800));
+        try { SaveChanges(); }
+        catch (DbUpdateException e) when (e.InnerException is SqliteException { SqliteErrorCode: 19 }) { return null; }
+        tx.Commit();
+        return token;
+    }
+
+    /// <summary>Начинает попытку входа /2 и очищает истёкшие записи.</summary>
+    /// <param name="attempt">Новая попытка с привязками.</param>
+    /// <param name="now">Время Unix.</param>
+    /// <returns>Ложь, если уже есть 1024 активные попытки.</returns>
+    public bool BeginV2(LoginAttemptV2 attempt, long now)
+    {
+        using var tx = Database.BeginTransaction();
+        AttemptsV2.Where(x => x.Expires <= now).ExecuteDelete();
+        Tickets.Where(x => x.Expires <= now).ExecuteDelete();
+        Nonces.Where(x => x.Expires <= now).ExecuteDelete();
+        if (AttemptsV2.Count() >= 1024)
+        {
+            tx.Commit();
+            return false;
+        }
+        AttemptsV2.Add(attempt);
+        SaveChanges();
+        tx.Commit();
+        return true;
+    }
+
+    /// <summary>Ищет неистёкшую попытку входа /2 по state.</summary>
+    /// <param name="state">Значение state из браузера.</param>
+    /// <param name="now">Время Unix.</param>
+    /// <returns>Попытка либо null.</returns>
+    public LoginAttemptV2? FindAttemptV2(string? state, long now) => state is null ? null :
+        AttemptsV2.AsNoTracking().SingleOrDefault(x => x.Id == Digest(state) && x.Expires > now);
+
+    /// <summary>Атомарно погашает попытку /2, state, challenge и nonce и выдаёт сессию.</summary>
+    /// <param name="state">Значение state.</param>
+    /// <param name="browser">Секрет cookie попытки.</param>
+    /// <param name="proof">Проверенное утверждение.</param>
+    /// <param name="now">Время Unix.</param>
+    /// <param name="sessionTtlSeconds">Срок сессии в секундах.</param>
+    /// <returns>Секрет сессии либо null при отказе или повторе.</returns>
+    public string? ExchangeV2(string? state, string? browser, VerifiedV2 proof, long now, int sessionTtlSeconds)
+    {
+        if (state is null || browser is null) return null;
+        var id = Digest(state);
+        var browserHash = Digest(browser);
+        using var tx = Database.BeginTransaction();
+        var deleted = AttemptsV2.Where(x => x.Id == id && x.BrowserHash == browserHash && x.Expires > now &&
+            x.ExpectedAgentDid == proof.AgentDid && x.ServiceDid == proof.ServiceDid &&
+            x.Callback == proof.Callback && x.ExchangePath == proof.ExchangePath &&
+            x.ChallengeHash == proof.ChallengeHash && x.RequestHash == proof.RequestHash &&
+            x.RequestExpires == proof.RequestExpires).ExecuteDelete();
+        if (deleted != 1) return null;
+        var token = Token();
+        Nonces.Add(new(proof.AgentDid + ":" + proof.Nonce, proof.Expires + 60));
+        Tickets.Add(new(Digest(token), proof.Subject, now + sessionTtlSeconds));
         try { SaveChanges(); }
         catch (DbUpdateException e) when (e.InnerException is SqliteException { SqliteErrorCode: 19 }) { return null; }
         tx.Commit();
