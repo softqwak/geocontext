@@ -56,6 +56,19 @@ cd deploy/production
 | AGE_RECIPIENT | Открытый ключ age1… для копий |
 | BACKUP_DIR | Абсолютный путь на отдельном диске или .local/backups относительно deploy/production |
 
+### Дополнительные подтверждённые агенты
+
+В `MODE=domain` к публичному кабинету можно подключить до 8 дополнительных агентов (например, локальный агент друга из архива `geocontext-distribution` standard/standard-ai). Список хранится в `.local/agents.json` и передаётся серверу как `PublicAgents__1..8__Name|Url|Did`; основной агент по-прежнему задаётся `OWNER_DID`, `PUBLIC_AGENT_NAME`, `PUBLIC_AGENT_URL` в `.env`. Origin и DID всех подтверждённых агентов должны быть уникальны; при невалидной записи `manage.py` и сервер отказываются запускаться.
+
+```text
+python manage.py agent add "Имя" https://agent.geo-alpha.localhost:9443 did:cybercore:...
+python manage.py agent list
+python manage.py agent remove https://agent.geo-alpha.localhost:9443
+python manage.py up
+```
+
+Адрес агента должен быть HTTPS-origin без пути и параметров; сервер не обращается к нему по сети — браузер пользователя переходит на этот адрес при входе. Для локального архива standard адрес по умолчанию — `https://agent.geo-alpha.localhost:9443`, DID печатается установщиком и сохраняется в `.local/credentials.txt`. После `python manage.py up` агент появляется на экране входа `https://app.geocontext.ru/` и в `GET /api/v1/session/agents`. Все DID из подтверждённого списка получают права владельца кабинета; отдельных ролей и многоарендности в этой версии нет. Файл `.local/agents.json` не входит в зашифрованную копию томов — сохраняйте его вместе с `.env`.
+
 ## Первый запуск по IP
 
 Убедитесь, что согласны с условиями Let's Encrypt. Команды выпуска передают согласие и контакт центру сертификации. Сначала проверьте настройки и пробную выдачу через staging Let's Encrypt по TLS-ALPN-01.

@@ -19,6 +19,68 @@ from snapshots import backup, restore
 ROOT = Path(__file__).resolve().parent
 DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 DID = re.compile(r"did:cybercore:[A-Za-z0-9_-]{20,200}")
+MAX_EXTRA_AGENTS = 8
+
+
+def _origin_key(value):
+    url = urllib.parse.urlsplit(value)
+    return f"{url.scheme}://{url.netloc}".lower()
+
+
+def agents_path(root):
+    return Path(root) / ".local" / "agents.json"
+
+
+def read_extra_agents(root):
+    path = agents_path(root)
+    if not path.exists():
+        return []
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError("Проверьте .local/agents.json") from error
+    if not isinstance(data, list) or len(data) > MAX_EXTRA_AGENTS:
+        raise ValueError("В .local/agents.json должен быть список не более чем из 8 агентов")
+    return data
+
+
+def write_extra_agents(root, agents):
+    path = agents_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(agents, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
+def _validate_extra_agents(cfg, raw):
+    if len(raw) > MAX_EXTRA_AGENTS:
+        raise ValueError(f"Можно добавить не более {MAX_EXTRA_AGENTS} дополнительных агентов")
+    originals = {_origin_key(cfg["PUBLIC_AGENT_URL"]): cfg.get("PUBLIC_AGENT_NAME", "Основной агент")}
+    dids = {cfg["OWNER_DID"]}
+    cleaned = []
+    for item in raw:
+        if not isinstance(item, dict):
+            raise ValueError("Запись агента в .local/agents.json должна быть объектом")
+        name = item.get("name")
+        url = item.get("url")
+        did = item.get("did")
+        if (not isinstance(name, str) or not name.strip() or len(name.strip()) > 200
+                or any(ord(ch) < 32 for ch in name)):
+            raise ValueError("Недопустимое имя агента в .local/agents.json")
+        if not isinstance(url, str):
+            raise ValueError("Укажите HTTPS-origin агента")
+        _validate_origin(url, "URL агента")
+        if not isinstance(did, str) or not DID.fullmatch(did):
+            raise ValueError("Укажите корректный DID агента (did:cybercore:...)")
+        origin = _origin_key(url)
+        if origin in originals:
+            raise ValueError("Адрес агента уже подтверждён: " + origin)
+        if did in dids:
+            raise ValueError("DID агента уже подтверждён")
+        originals[origin] = name.strip()
+        dids.add(did)
+        cleaned.append({"name": name.strip(), "url": url, "did": did})
+    return cleaned
 
 
 def _validate_domain(host, label):
@@ -45,7 +107,8 @@ def _validate_origin(value, label):
 
 
 def settings(path):
-    cfg = {}
+    path = Path(path)
+    cfg = {"_root": str(path.resolve().parent)}
     for line in path.read_text(encoding="utf-8-sig").splitlines():
         if line.strip() and not line.lstrip().startswith("#"):
             key, value = line.split("=", 1)
@@ -80,6 +143,11 @@ def settings(path):
         ttl = cfg.get("SESSION_TTL_SECONDS", "1800")
         if not ttl.isdigit() or not 300 <= int(ttl) <= 86400:
             raise ValueError("SESSION_TTL_SECONDS должен быть в диапазоне 300..86400")
+        cfg["_agents"] = _validate_extra_agents(cfg, read_extra_agents(cfg["_root"]))
+    else:
+        if read_extra_agents(cfg["_root"]):
+            raise ValueError("Дополнительные агенты поддерживаются только в MODE=domain")
+        cfg["_agents"] = []
     return cfg
 
 
@@ -102,6 +170,10 @@ def environment(cfg):
             PUBLIC_AGENT_URL=cfg["PUBLIC_AGENT_URL"],
             SESSION_TTL_SECONDS=cfg.get("SESSION_TTL_SECONDS", "1800"),
         )
+        for index, agent in enumerate(cfg.get("_agents", []), start=1):
+            env[f"EXTRA_AGENT_{index}_NAME"] = agent["name"]
+            env[f"EXTRA_AGENT_{index}_URL"] = agent["url"]
+            env[f"EXTRA_AGENT_{index}_DID"] = agent["did"]
     else:
         # Режимы ip и funnel сохраняют только витрину без входа.
         env.update(
@@ -114,6 +186,39 @@ def environment(cfg):
             SESSION_TTL_SECONDS="1800",
         )
     return env
+
+
+def add_agent(env_path, name, url, did):
+    """Добавляет подтверждённого агента в .local/agents.json после проверки конфигурации."""
+    cfg = settings(env_path)
+    if cfg["MODE"] != "domain":
+        raise ValueError("Дополнительные агенты поддерживаются только в MODE=domain")
+    extras = list(cfg.get("_agents", []))
+    extras.append({"name": name.strip() if isinstance(name, str) else name,
+                   "url": url.strip() if isinstance(url, str) else url,
+                   "did": did.strip() if isinstance(did, str) else did})
+    cleaned = _validate_extra_agents(cfg, extras)
+    write_extra_agents(cfg["_root"], cleaned)
+    return cleaned[-1]
+
+
+def remove_agent(env_path, key):
+    """Удаляет дополнительного агента по URL, origin или DID."""
+    cfg = settings(env_path)
+    if cfg["MODE"] != "domain":
+        raise ValueError("Дополнительные агенты поддерживаются только в MODE=domain")
+    extras = list(cfg.get("_agents", []))
+    normalized = key.strip().lower()
+    found = None
+    for index, agent in enumerate(extras):
+        if (agent["url"].lower() == normalized or agent["did"].lower() == normalized
+                or _origin_key(agent["url"]) == normalized):
+            found = extras.pop(index)
+            break
+    if found is None:
+        raise ValueError("Дополнительный агент не найден")
+    write_extra_agents(cfg["_root"], extras)
+    return found
 
 
 class Node:
@@ -249,10 +354,35 @@ class Node:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["config", "up", "stage", "maintain", "status",
-                                           "stop", "backup", "restore"])
+                                           "stop", "backup", "restore", "agent"])
+    parser.add_argument("operation", nargs="?")
+    parser.add_argument("values", nargs="*")
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--identity", type=Path)
     args = parser.parse_args()
+    if args.action == "agent":
+        env_path = ROOT / ".env"
+        if args.operation == "list":
+            cfg = settings(env_path)
+            print(f"{cfg.get('PUBLIC_AGENT_NAME', 'Основной агент')}: {cfg['PUBLIC_AGENT_URL']} ({cfg['OWNER_DID']})")
+            for item in cfg.get("_agents", []):
+                print(f"{item['name']}: {item['url']} ({item['did']})")
+            return
+        if args.operation == "add":
+            if len(args.values) != 3:
+                parser.error("Формат: python manage.py agent add \"Имя\" https://agent.example did:cybercore:...")
+            added = add_agent(env_path, *args.values)
+            print(f"Добавлен агент: {added['name']} — {added['url']}")
+            print("Выполните: python manage.py up")
+            return
+        if args.operation == "remove":
+            if len(args.values) != 1:
+                parser.error("Формат: python manage.py agent remove https://agent.example|did:cybercore:...")
+            removed = remove_agent(env_path, args.values[0])
+            print(f"Удалён агент: {removed['name']} — {removed['url']}")
+            print("Выполните: python manage.py up")
+            return
+        parser.error("Используйте: python manage.py agent list|add|remove")
     node = Node(settings(ROOT / ".env"))
     if args.action in ("backup", "maintain"):
         # После сна оба пропущенных задания могут стартовать одновременно.

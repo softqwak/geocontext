@@ -8,10 +8,12 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "deploy/production"))
-from manage import Node, settings
+from manage import Node, add_agent, remove_agent, settings
 from snapshots import prune
 
 OWNER_DID = "did:cybercore:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEY0BJIx029FDxyOqNxnrO6_u2WymX2KblOxH3L81NFt0A21kVgy_42sfuF3C6glkwGeFsCSjjH5g0lO7fpXR5jg"
+FRIEND_DID = "did:cybercore:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0d6jpuB8xF9AF97HTeKp6EfEKnr4-8d9r47ErZEfv567nEWdit7fgKMb6-6cnOfbFMX1_Y4vAemz1qe3Q6_PGg"
+FRIEND_URL = "https://agent.geo-alpha.localhost:9443"
 
 
 class Production(unittest.TestCase):
@@ -100,6 +102,82 @@ class Production(unittest.TestCase):
         self.assertEqual(env["PublicAgents__0__Url"], "https://agent.example/")
         self.assertEqual(env["PublicAgents__0__Did"], OWNER_DID)
         self.assertEqual(env["AllowedHosts"], "app.example.org;example.org;localhost")
+
+    def test_extra_public_agents_configuration(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write_env(folder)
+            local = Path(folder) / ".local"
+            local.mkdir()
+            (local / "agents.json").write_text(json.dumps([
+                {"name": "Друг", "url": FRIEND_URL, "did": FRIEND_DID}
+            ], ensure_ascii=False), encoding="utf-8")
+            node = Node(settings(path))
+            model = json.loads(node.run("--profile", "*", "config", "--format", "json",
+                                        capture_output=True).stdout)
+            env = model["services"]["geocontext"]["environment"]
+            self.assertEqual(env["PublicAgents__0__Name"], "Агент")
+            self.assertEqual(env["PublicAgents__0__Url"], "https://agent.example/")
+            self.assertEqual(env["PublicAgents__0__Did"], OWNER_DID)
+            self.assertEqual(env["PublicAgents__1__Name"], "Друг")
+            self.assertEqual(env["PublicAgents__1__Url"], FRIEND_URL)
+            self.assertEqual(env["PublicAgents__1__Did"], FRIEND_DID)
+            self.assertEqual(env["PublicAgents__8__Did"], "")
+
+    def test_extra_agents_add_remove_and_validation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write_env(folder)
+            added = add_agent(path, "Друг", FRIEND_URL, FRIEND_DID)
+            self.assertEqual("Друг", added["name"])
+            cfg = settings(path)
+            self.assertEqual(1, len(cfg["_agents"]))
+            self.assertEqual(FRIEND_DID, cfg["_agents"][0]["did"])
+            with self.assertRaises(ValueError):
+                add_agent(path, "Дубль", FRIEND_URL, OWNER_DID)
+            with self.assertRaises(ValueError):
+                add_agent(path, "Дубль", "https://other.example", OWNER_DID)
+            with self.assertRaises(ValueError):
+                add_agent(path, "Дубль", "https://agent.example/", FRIEND_DID)
+            with self.assertRaises(ValueError):
+                add_agent(path, "Плохой", "http://agent.example/", "did:cybercore:" + "a" * 40)
+            removed = remove_agent(path, FRIEND_DID)
+            self.assertEqual(FRIEND_URL, removed["url"])
+            self.assertEqual([], settings(path)["_agents"])
+            with self.assertRaises(ValueError):
+                remove_agent(path, FRIEND_URL)
+
+    def test_invalid_extra_agents_rejected(self):
+        bad_records = [
+            [{"name": "", "url": FRIEND_URL, "did": FRIEND_DID}],
+            [{"name": "Друг", "url": "http://agent.example/", "did": FRIEND_DID}],
+            [{"name": "Друг", "url": "https://agent.example/", "did": OWNER_DID}],
+            [{"name": "Друг", "url": "https://agent.example/", "did": "did:bad"}],
+        ]
+        for records in bad_records:
+            with tempfile.TemporaryDirectory() as folder:
+                path = self.write_env(folder)
+                (Path(folder) / ".local").mkdir()
+                (Path(folder) / ".local" / "agents.json").write_text(json.dumps(records), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    settings(path)
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write_env(folder)
+            (Path(folder) / ".local").mkdir()
+            (Path(folder) / ".local" / "agents.json").write_text(
+                json.dumps([{"name": f"А{i}", "url": f"https://a{i}.example", "did": FRIEND_DID + str(i)}
+                            for i in range(9)]), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                settings(path)
+        with tempfile.TemporaryDirectory() as folder:
+            values = {"MODE": "ip", "PUBLIC_HOST": "1.1.1.1", "BIND_IP": "192.168.1.50",
+                      "GEO_IMAGE": "geo:test", "FRONTEND_IMAGE": "geo-frontend:test",
+                      "BACKUP_DIR": ".local", "ACME_EMAIL": "a@example.org"}
+            path = Path(folder) / ".env"
+            path.write_text("".join(f"{key}={value}\n" for key, value in values.items()), encoding="utf-8")
+            (Path(folder) / ".local").mkdir()
+            (Path(folder) / ".local" / "agents.json").write_text(json.dumps([
+                {"name": "Друг", "url": FRIEND_URL, "did": FRIEND_DID}]), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                settings(path)
 
     def test_invalid_configuration(self):
         for host in ("127.0.0.1", "192.168.0.1", "100.64.0.1", "203.0.113.42", "1.2.3.4:80"):

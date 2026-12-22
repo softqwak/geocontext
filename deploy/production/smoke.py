@@ -2,6 +2,7 @@
 import argparse
 import http.client
 import io
+import json
 from pathlib import Path
 import ssl
 import subprocess
@@ -15,6 +16,8 @@ PUBLIC_HOST = "geocontext.test"
 CABINET_HOST = "app.geocontext.test"
 SERVICE_DID = "did:cybercore:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0d6jpuB8xF9AF97HTeKp6EfEKnr4-8d9r47ErZEfv567nEWdit7fgKMb6-6cnOfbFMX1_Y4vAemz1qe3Q6_PGg"
 AGENT_DID = "did:cybercore:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEY0BJIx029FDxyOqNxnrO6_u2WymX2KblOxH3L81NFt0A21kVgy_42sfuF3C6glkwGeFsCSjjH5g0lO7fpXR5jg"
+FRIEND_DID = "did:cybercore:MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE0d6jpuB8xF9AF97HTeKp6EfEKnr4-8d9r47ErZEfv567nEWdit7fgKMb6-6cnOfbFMX1_Y4vAemz1qe3Q6_PGg"
+FRIEND_URL = "https://agent.geo-alpha.localhost:9443"
 
 
 def main():
@@ -28,7 +31,9 @@ def main():
                      OWNER_DID=AGENT_DID, PUBLIC_AGENT_NAME="Агент",
                      PUBLIC_AGENT_URL="https://agent.example/", SESSION_TTL_SECONDS="1800"))
     node.command[3] = "geo-check-" + uuid.uuid4().hex
-    node.env.update(HTTP_PORT="28080", HTTPS_PORT="28443", ACME_EMAIL="a@example.org")
+    node.env.update(HTTP_PORT="28080", HTTPS_PORT="28443", ACME_EMAIL="a@example.org",
+                    EXTRA_AGENT_1_NAME="Друг", EXTRA_AGENT_1_URL=FRIEND_URL,
+                    EXTRA_AGENT_1_DID=FRIEND_DID)
     site = "smoke-" + uuid.uuid4().hex
     site_path = Path(__file__).resolve().parent / "caddy" / site
     try:
@@ -104,6 +109,9 @@ https://{CABINET_HOST} {{
             request("/api/geocontext/viewer/session", 403, "POST", origin="https://evil.example")
             login_body, login_headers = request("/api/v1/session/login", 200)
             assert b"\xd0\x92\xd1\x85\xd0\xbe\xd0\xb4" in login_body
+            agents_body, _ = request("/api/v1/session/agents", 200)
+            agents = json.loads(agents_body)["items"]
+            assert {a["url"] for a in agents} == {"https://agent.example", FRIEND_URL}, agents
             node.run("up", "-d", "--wait", "--force-recreate", "geocontext")
             page2, _ = request("/", 200, authority=PUBLIC_HOST)
             assert page2 == page

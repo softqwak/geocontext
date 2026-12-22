@@ -23,6 +23,30 @@ services:
       PublicAgents__0__Name: ${PUBLIC_AGENT_NAME:-}
       PublicAgents__0__Url: ${PUBLIC_AGENT_URL:-}
       PublicAgents__0__Did: ${OWNER_DID:-}
+      PublicAgents__1__Name: ${EXTRA_AGENT_1_NAME:-}
+      PublicAgents__1__Url: ${EXTRA_AGENT_1_URL:-}
+      PublicAgents__1__Did: ${EXTRA_AGENT_1_DID:-}
+      PublicAgents__2__Name: ${EXTRA_AGENT_2_NAME:-}
+      PublicAgents__2__Url: ${EXTRA_AGENT_2_URL:-}
+      PublicAgents__2__Did: ${EXTRA_AGENT_2_DID:-}
+      PublicAgents__3__Name: ${EXTRA_AGENT_3_NAME:-}
+      PublicAgents__3__Url: ${EXTRA_AGENT_3_URL:-}
+      PublicAgents__3__Did: ${EXTRA_AGENT_3_DID:-}
+      PublicAgents__4__Name: ${EXTRA_AGENT_4_NAME:-}
+      PublicAgents__4__Url: ${EXTRA_AGENT_4_URL:-}
+      PublicAgents__4__Did: ${EXTRA_AGENT_4_DID:-}
+      PublicAgents__5__Name: ${EXTRA_AGENT_5_NAME:-}
+      PublicAgents__5__Url: ${EXTRA_AGENT_5_URL:-}
+      PublicAgents__5__Did: ${EXTRA_AGENT_5_DID:-}
+      PublicAgents__6__Name: ${EXTRA_AGENT_6_NAME:-}
+      PublicAgents__6__Url: ${EXTRA_AGENT_6_URL:-}
+      PublicAgents__6__Did: ${EXTRA_AGENT_6_DID:-}
+      PublicAgents__7__Name: ${EXTRA_AGENT_7_NAME:-}
+      PublicAgents__7__Url: ${EXTRA_AGENT_7_URL:-}
+      PublicAgents__7__Did: ${EXTRA_AGENT_7_DID:-}
+      PublicAgents__8__Name: ${EXTRA_AGENT_8_NAME:-}
+      PublicAgents__8__Url: ${EXTRA_AGENT_8_URL:-}
+      PublicAgents__8__Did: ${EXTRA_AGENT_8_DID:-}
       Rag__Enabled: "false"
     volumes: [database:/data, keys:/keys, audit:/audit]
     networks: [backend]
