@@ -2,6 +2,8 @@
 
 ## 0.3.0-alpha.1 — подготовка
 
+- Личный кабинет переведён на API v2 ([ADR 0023](docs/adr/0023-personal-account.md)): добавлены `GET /api/v2/me/stats`, `GET /api/v2/node`, `GET/PUT /api/v2/node/rag`, заглушки операций и владельческие права в `/api/v1/session`. Настройки RAG сохраняются в `geo.db` (схема `user_version=6`) с контролем версии, проверкой полей и признаком переиндексации. Внешний API-ключ и удалённая генерация вынесены в следующий этап; `manageKeys` пока выключен.
+
 - Структура репозитория приведена к [целевой карте](docs/repository-structure.md): хранилища и агентский протокол выделены в `src/GeoContext.Infrastructure/Storage` и `CyberCore`, для геометрического адаптера зарезервирован `Spatial`; код RAG разложен по областям ответственности `Ingestion`, `Parsing`, `Chunking`, `Embeddings`, `Indexing`, `Retrieval`, `Reranking`, `Generation`, `Citations`, `Providers`; описания API перенесены в `contracts/`. Поведение и тесты не менялись.
 
 - [MVP-01 и MVP-02](docs/alpha.md). Разделены стенд и установка из образов. Подготовлены проверка образов API и RAG и ручная публикация в GHCR. Кабинет собирается независимо.

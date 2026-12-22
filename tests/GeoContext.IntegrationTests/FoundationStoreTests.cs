@@ -63,7 +63,7 @@ public class FoundationStoreTests
             Assert.Equal(2, rows.Count);
             Assert.Contains(JsonSerializer.Serialize(documentRevision), rows);
             Assert.Contains(JsonSerializer.Serialize(oldRevision), rows);
-            Assert.Equal(5, db.Database.SqlQueryRaw<int>("PRAGMA user_version").AsEnumerable().Single());
+            Assert.Equal(6, db.Database.SqlQueryRaw<int>("PRAGMA user_version").AsEnumerable().Single());
             var store = new FoundationStore(db);
             var service = new FoundationService(store, signer);
             var did = signer.ServiceDid;

@@ -34,9 +34,9 @@ internal static class CompatibilityEndpoints
                 expiresAt = DateTimeOffset.FromUnixTimeSeconds(ticket.Expires).UtcDateTime.ToString("O"),
                 capabilities = new
                 {
-                    viewNode = false,
-                    manageNode = false,
-                    manageRag = false,
+                    viewNode = true,
+                    manageNode = true,
+                    manageRag = true,
                     manageKeys = false
                 },
                 demo = false

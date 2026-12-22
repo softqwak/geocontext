@@ -7,6 +7,7 @@ var deployment = Deployment.Read(builder.Configuration);
 var storage = StoragePaths.Read(builder.Configuration);
 storage.EnsureCreated();
 builder.Services.AddSingleton(deployment);
+builder.Services.AddSingleton(storage);
 if (deployment.Public)
 {
     builder.Services.AddRateLimiter(options =>
@@ -26,6 +27,8 @@ builder.Services.AddScoped<IResearchStore, ResearchStore>();
 builder.Services.AddSingleton<IObjectTypeCatalog>(_ => ObjectTypeCatalog.CreateDefault());
 builder.Services.AddSingleton<IResearchRunner, DeterministicResearchRunner>();
 builder.Services.AddScoped<IFoundationStore, FoundationStore>();
+builder.Services.AddScoped<IAccountSettingsStore, AccountSettingsStore>();
+builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<IdempotencyService>();
 builder.Services.AddScoped<ISyntheticDatasetSeeder, SyntheticDatasetSeeder>();
 builder.Services.AddScoped<FoundationService>();
@@ -74,4 +77,5 @@ app.MapViewer(did, deployment);
 app.MapCompatibility(did);
 app.MapDocuments("__Host-geo");
 app.MapRag("__Host-geo");
+app.MapAccount("__Host-geo");
 app.Run();
