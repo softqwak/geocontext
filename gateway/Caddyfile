@@ -53,6 +53,21 @@
                 }
             }
         }
+        # Отчёт по версии документа: генерация до ответа, длинный таймаут и увеличенное тело.
+        @rag_document_runs path /api/rag/document-runs
+        handle @rag_document_runs {
+            request_body {
+                max_size 64KB
+            }
+            reverse_proxy geocontext:8080 {
+                import upstream
+                transport http {
+                    read_timeout 180s
+                    write_timeout 180s
+                    response_header_timeout 180s
+                }
+            }
+        }
         # Потоковый RAG-ответ: без буферизации и с увеличенным таймаутом чтения.
         @rag_runs path /api/rag/runs
         handle @rag_runs {

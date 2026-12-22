@@ -23,6 +23,8 @@ class RagDeploy(unittest.TestCase):
         self.assertIn("flush_interval -1", caddy)
         self.assertIn("max_size 16KB", caddy)
         self.assertIn("max_size 26MB", caddy)
+        self.assertIn("@rag_document_runs path /api/rag/document-runs", caddy)
+        self.assertIn("max_size 64KB", caddy)
         self.assertIn("X-Request-ID", caddy)
         self.assertIn("format json", caddy)
         self.assertIn("-Forwarded", caddy)
