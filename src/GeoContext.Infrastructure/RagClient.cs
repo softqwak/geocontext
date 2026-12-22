@@ -202,14 +202,24 @@ public sealed class HttpRagClient : IRagClient
         item.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number ? value.GetDouble() : null;
 
     /// <inheritdoc/>
+    public IAsyncEnumerable<RagEvent> QueryAsync(RagScopeRequest scope, string question, string mode, int topK,
+        CancellationToken ct = default) => QueryAsync(scope, question, mode, topK, null, ct);
+
+    /// <inheritdoc/>
     public async IAsyncEnumerable<RagEvent> QueryAsync(RagScopeRequest scope, string question, string mode, int topK,
-        [EnumeratorCancellation] CancellationToken ct = default)
+        RagGenerationOptions? generation, [EnumeratorCancellation] CancellationToken ct = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "v1/query");
-        request.Content = JsonContent.Create(new
+        var body = new Dictionary<string, object?>
         {
-            scope = ScopeToken(scope), question, mode, top_k = topK, stream = true
-        }, options: Json);
+            ["scope"] = ScopeToken(scope), ["question"] = question, ["mode"] = mode, ["top_k"] = topK, ["stream"] = true
+        };
+        if (generation != null)
+            body["llm"] = new Dictionary<string, object?>
+            {
+                ["provider"] = generation.Provider, ["model"] = generation.Model, ["api_key"] = generation.ApiKey
+            };
+        request.Content = JsonContent.Create(body, options: Json);
         HttpResponseMessage response;
         try
         {

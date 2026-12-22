@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -30,8 +32,13 @@ public class AccountEndpointsTests
         builder.Logging.ClearProviders();
         var database = Path.Combine(folder.Path, "geo.db");
         builder.Services.AddDbContext<Store>(o => o.UseSqlite($"Data Source={database};Pooling=False"));
+        builder.Services.AddDbContext<AuditStore>(o => o.UseSqlite($"Data Source={Path.Combine(folder.Path, "events.db")};Pooling=False"));
+        builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(folder.Path, "keys")));
+        builder.Services.AddScoped<Journal>();
+        builder.Services.AddScoped<IdempotencyService>();
         builder.Services.AddScoped<IFoundationStore, FoundationStore>();
         builder.Services.AddScoped<IAccountSettingsStore, AccountSettingsStore>();
+        builder.Services.AddScoped<ILlmKeyStore, ProtectedLlmKeyStore>();
         builder.Services.AddSingleton<IDocumentStorage>(new DocumentFileStorage(folder.Path));
         builder.Services.AddSingleton(new RagSettings { Enabled = true, BaseUrl = "http://127.0.0.1:1" });
         builder.Services.AddSingleton(new StoragePaths(folder.Path, folder.Path, folder.Path));
@@ -44,6 +51,7 @@ public class AccountEndpointsTests
             db.Upgrade();
             db.Tickets.Add(new Ticket(Store.Digest(session), "did:test:alice", long.MaxValue));
             db.SaveChanges();
+            scope.ServiceProvider.GetRequiredService<AuditStore>().Database.EnsureCreated();
         }
         app.MapAccount("session");
         app.Urls.Add("http://127.0.0.1:0");
@@ -61,9 +69,12 @@ public class AccountEndpointsTests
         var node = await client.GetFromJsonAsync<JsonElement>("/api/v2/node");
         Assert.Equal("ok", node.GetProperty("status").GetString());
         Assert.True(node.GetProperty("sections").GetProperty("rag").GetProperty("available").GetBoolean());
-        Assert.False(node.GetProperty("sections").GetProperty("keys").GetProperty("available").GetBoolean());
-        Assert.True(node.GetProperty("llm").GetProperty("providers").GetArrayLength() > 0);
-        Assert.Equal("local", node.GetProperty("llm").GetProperty("providers")[0].GetProperty("id").GetString());
+        Assert.True(node.GetProperty("sections").GetProperty("keys").GetProperty("available").GetBoolean());
+        var providers = node.GetProperty("llm").GetProperty("providers").EnumerateArray()
+            .Select(x => x.GetProperty("id").GetString()).ToArray();
+        Assert.Contains("openai", providers);
+        Assert.Contains("local", providers);
+        Assert.False(node.GetProperty("llm").GetProperty("keyStatus").GetProperty("configured").GetBoolean());
 
         var rag = await client.GetFromJsonAsync<JsonElement>("/api/v2/node/rag");
         Assert.Equal(1, rag.GetProperty("version").GetInt32());
@@ -105,5 +116,55 @@ public class AccountEndpointsTests
         var log = await client.GetFromJsonAsync<JsonElement>("/api/v2/operations");
         Assert.Equal(0, log.GetProperty("items").GetArrayLength());
         Assert.Equal(JsonValueKind.Null, log.GetProperty("nextCursor").ValueKind);
+
+        const string secret = "sk-test-secret-value-123";
+        var keyBody = new { provider = "openai", model = "gpt-4o-mini", apiKey = secret };
+        using var keyRequest = new HttpRequestMessage(HttpMethod.Put, "/api/v2/node/llm/key")
+        {
+            Content = JsonContent.Create(keyBody)
+        };
+        keyRequest.Headers.Add("Idempotency-Key", "key-1");
+        using var savedKey = await client.SendAsync(keyRequest);
+        savedKey.EnsureSuccessStatusCode();
+        var savedText = await savedKey.Content.ReadAsStringAsync();
+        Assert.DoesNotContain(secret, savedText);
+        var saved = JsonDocument.Parse(savedText).RootElement;
+        Assert.True(saved.GetProperty("configured").GetBoolean());
+        Assert.Equal("openai", saved.GetProperty("provider").GetString());
+        Assert.Equal("gpt-4o-mini", saved.GetProperty("model").GetString());
+
+        using var replayRequest = new HttpRequestMessage(HttpMethod.Put, "/api/v2/node/llm/key")
+        {
+            Content = JsonContent.Create(keyBody)
+        };
+        replayRequest.Headers.Add("Idempotency-Key", "key-1");
+        using var replay = await client.SendAsync(replayRequest);
+        replay.EnsureSuccessStatusCode();
+        Assert.True(replay.Headers.Contains("Idempotency-Replayed"));
+
+        using var conflictRequest = new HttpRequestMessage(HttpMethod.Put, "/api/v2/node/llm/key")
+        {
+            Content = JsonContent.Create(new { provider = "openai", model = "gpt-4o", apiKey = secret })
+        };
+        conflictRequest.Headers.Add("Idempotency-Key", "key-1");
+        using var conflictKey = await client.SendAsync(conflictRequest);
+        Assert.Equal(HttpStatusCode.Conflict, conflictKey.StatusCode);
+
+        using var invalidKeyRequest = new HttpRequestMessage(HttpMethod.Put, "/api/v2/node/llm/key")
+        {
+            Content = JsonContent.Create(new { provider = "openai", model = "gpt-4o-mini", apiKey = secret })
+        };
+        using var missingHeader = await client.SendAsync(invalidKeyRequest);
+        Assert.Equal(HttpStatusCode.BadRequest, missingHeader.StatusCode);
+
+        var nodeWithKey = await client.GetFromJsonAsync<JsonElement>("/api/v2/node");
+        Assert.True(nodeWithKey.GetProperty("llm").GetProperty("keyStatus").GetProperty("configured").GetBoolean());
+        Assert.Equal("openai", nodeWithKey.GetProperty("llm").GetProperty("provider").GetString());
+        Assert.DoesNotContain(secret, nodeWithKey.GetRawText());
+
+        using var delete = await client.DeleteAsync("/api/v2/node/llm/key");
+        Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+        var nodeWithoutKey = await client.GetFromJsonAsync<JsonElement>("/api/v2/node");
+        Assert.False(nodeWithoutKey.GetProperty("llm").GetProperty("keyStatus").GetProperty("configured").GetBoolean());
     }
 }

@@ -2,6 +2,8 @@
 
 ## 0.3.0-alpha.1 — подготовка
 
+- Внешний API-ключ и генерация через OpenAI-совместимый API ([ADR 0024](docs/adr/0024-external-llm.md)): ключ шифруется ASP.NET Data Protection и хранится write-only в `geo.db`, события установки и удаления пишутся в аудит, RAG получает параметры генерации только по внутреннему запросу. В `rag-relay` добавлен разрешённый выход `/v1/chat/completions` и `/v1/models` (`RAG_OPENAI_UPSTREAM`, по умолчанию `api.openai.com`), контейнер RAG по-прежнему не имеет прямого доступа в интернет. Включено право `manageKeys`; ключи не возвращаются в ответах и не журналируются.
+
 - Личный кабинет переведён на API v2 ([ADR 0023](docs/adr/0023-personal-account.md)): добавлены `GET /api/v2/me/stats`, `GET /api/v2/node`, `GET/PUT /api/v2/node/rag`, заглушки операций и владельческие права в `/api/v1/session`. Настройки RAG сохраняются в `geo.db` (схема `user_version=6`) с контролем версии, проверкой полей и признаком переиндексации. Внешний API-ключ и удалённая генерация вынесены в следующий этап; `manageKeys` пока выключен.
 
 - Структура репозитория приведена к [целевой карте](docs/repository-structure.md): хранилища и агентский протокол выделены в `src/GeoContext.Infrastructure/Storage` и `CyberCore`, для геометрического адаптера зарезервирован `Spatial`; код RAG разложен по областям ответственности `Ingestion`, `Parsing`, `Chunking`, `Embeddings`, `Indexing`, `Retrieval`, `Reranking`, `Generation`, `Citations`, `Providers`; описания API перенесены в `contracts/`. Поведение и тесты не менялись.

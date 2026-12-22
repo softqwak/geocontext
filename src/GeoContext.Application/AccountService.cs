@@ -4,13 +4,19 @@ using System.Text.Json;
 
 namespace GeoContext;
 
-/// <summary>Сценарии личного кабинета: личная статистика и настройки локального RAG.</summary>
+/// <summary>Сценарии личного кабинета: статистика, настройки RAG и ключ внешнего LLM.</summary>
 public sealed class AccountService(
     IFoundationStore foundation,
     IAccountSettingsStore settings,
     IDocumentStorage documents,
-    RagSettings rag)
+    RagSettings rag,
+    ILlmKeyStore keys)
 {
+    private static readonly AccountLlmProvider[] ProviderList =
+    [
+        new("openai", "OpenAI-совместимый API", "external", ["gpt-4o-mini", "gpt-4.1-mini", "gpt-4o"]),
+        new("local", "Локальная модель Ollama", "local", ["bge-m3", "qwen3:4b", "qwen2.5:7b-instruct", "t-lite-it-2.1"])
+    ];
     private const string RagConfigKey = "rag.config";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly string[] RagFieldOrder =
@@ -23,26 +29,83 @@ public sealed class AccountService(
         "chunkSize", "chunkOverlap", "embeddingModel", "provider"
     };
 
+    /// <summary>Возвращает список поставщиков моделей для кабинета.</summary>
+    /// <returns>Локальный и внешний поставщики.</returns>
+    public IReadOnlyList<AccountLlmProvider> GetLlmProviders() => ProviderList;
+
+    /// <summary>Возвращает состояние ключа LLM без раскрытия секрета.</summary>
+    /// <returns>Метаданные ключа.</returns>
+    public AccountLlmKeyStatus GetLlmKeyStatus() => keys.GetStatus();
+
+    /// <summary>Проверяет и сохраняет ключ внешнего LLM в защищённом хранилище.</summary>
+    /// <param name="actorDid">DID владельца.</param>
+    /// <param name="input">Провайдер, модель и секретный ключ.</param>
+    /// <returns>Состояние ключа без секрета.</returns>
+    public AccountLlmKeyStatus SetLlmKey(string actorDid, LlmKeyUpdate input)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var errors = new Dictionary<string, string>(StringComparer.Ordinal);
+        var provider = input.Provider?.Trim() ?? "";
+        var providerInfo = ProviderList.FirstOrDefault(x => x.Id == provider);
+        if (providerInfo == null || providerInfo.Kind != "external")
+            errors["provider"] = "Выберите внешнего поставщика из списка.";
+        var model = input.Model?.Trim();
+        if (model is { Length: > 128 }) errors["model"] = "Название модели должно быть не длиннее 128 символов.";
+        if (string.IsNullOrEmpty(model) && providerInfo is { Kind: "external" }) model = providerInfo.Models[0];
+        if (string.IsNullOrEmpty(input.ApiKey) || string.IsNullOrWhiteSpace(input.ApiKey))
+            errors["apiKey"] = "Укажите API-ключ.";
+        else if (input.ApiKey.Length > 4096 || input.ApiKey.Any(char.IsControl))
+            errors["apiKey"] = "Ключ должен быть не длиннее 4096 символов и без управляющих символов.";
+        if (errors.Count != 0)
+            throw FoundationException.Validation("Проверьте данные ключа LLM.", errors);
+        keys.Save(provider, model, input.ApiKey!, DateTimeOffset.UtcNow, actorDid);
+        return keys.GetStatus();
+    }
+
+    /// <summary>Удаляет сохранённый ключ внешнего LLM.</summary>
+    public void DeleteLlmKey() => keys.Delete();
+
+    /// <summary>Определяет поставщика, модель и ключ для очередного запроса генерации.</summary>
+    /// <returns>Параметры генерации; ключ не журналируется.</returns>
+    public RagGenerationOptions GetGenerationOptions()
+    {
+        var config = GetRagConfig();
+        var status = keys.GetStatus();
+        if (status.Configured && !string.IsNullOrWhiteSpace(status.Provider) && status.Provider != "local")
+        {
+            var secret = keys.GetSecret();
+            if (!string.IsNullOrWhiteSpace(secret))
+                return new RagGenerationOptions(status.Provider!, status.Model ?? config.GenerationModel, secret);
+        }
+        return new RagGenerationOptions(config.Provider, config.GenerationModel, null);
+    }
+
     /// <summary>Возвращает сохранённую конфигурацию RAG или создаёт начальную.</summary>
     /// <returns>Действующая конфигурация.</returns>
     public AccountRagConfig GetRagConfig()
     {
+        AccountRagConfig? config = null;
         var stored = settings.Get(RagConfigKey);
         if (stored != null)
         {
-            try
-            {
-                var config = JsonSerializer.Deserialize<AccountRagConfig>(stored.Body, Json);
-                if (config != null) return config;
-            }
+            try { config = JsonSerializer.Deserialize<AccountRagConfig>(stored.Body, Json); }
             catch (JsonException)
             {
                 // Повреждённая запись заменяется начальной конфигурацией.
             }
         }
-        var initial = DefaultRagConfig();
-        Save(initial);
-        return initial;
+        if (config == null)
+        {
+            config = DefaultRagConfig();
+            Save(config);
+        }
+        var status = keys.GetStatus();
+        if (status.Configured && !string.IsNullOrWhiteSpace(status.Provider) && status.Provider != "local")
+        {
+            var model = string.IsNullOrWhiteSpace(status.Model) ? config.GenerationModel : status.Model!;
+            return config with { Provider = status.Provider!, GenerationModel = model };
+        }
+        return config;
     }
 
     /// <summary>Проверяет и сохраняет конфигурацию RAG с контролем версии.</summary>

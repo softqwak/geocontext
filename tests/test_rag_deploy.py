@@ -37,6 +37,11 @@ class RagDeploy(unittest.TestCase):
         self.assertEqual(config["service"]["token_secret_file"], "/run/secrets/rag_scope_secret")
         self.assertEqual(config["qdrant"]["url"], "http://qdrant:6333")
         self.assertEqual(config["providers"]["mode"], "real")
+        self.assertEqual(config["openai"]["base_url"], "http://rag-relay:11435/v1")
+        relay = (ROOT / "deploy/rag/relay.Caddyfile").read_text(encoding="utf-8")
+        self.assertIn(":11435", relay)
+        self.assertIn("/v1/chat/completions", relay)
+        self.assertIn("/v1/models", relay)
         spec = (ROOT / "contracts/rag.openapi.yaml").read_text(encoding="utf-8")
         for path in ("/v1/health:", "/v1/ingest:", "/v1/jobs/{job_id}:", "/v1/documents/{doc_id}/{version}:",
                      "/v1/search:", "/v1/query:"):

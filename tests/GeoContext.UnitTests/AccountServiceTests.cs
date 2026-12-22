@@ -20,9 +20,30 @@ public class AccountServiceTests
         private readonly Dictionary<string, StoredAccountSetting> values = new();
         public StoredAccountSetting? Get(string key) => values.GetValueOrDefault(key);
         public void Save(StoredAccountSetting setting) => values[setting.Key] = setting;
+        public void Delete(string key) => values.Remove(key);
     }
 
-    private static (AccountService Service, FoundationService Foundation, string Did, Ticket Ticket, MemoryStorage Storage) Create()
+    private sealed class MemoryKeys : ILlmKeyStore
+    {
+        private string? provider;
+        private string? model;
+        private string? secret;
+        private DateTimeOffset? updatedAt;
+        public AccountLlmKeyStatus GetStatus() => secret == null
+            ? new AccountLlmKeyStatus(false, null, null, null)
+            : new AccountLlmKeyStatus(true, provider, model, updatedAt);
+        public string? GetSecret() => secret;
+        public void Save(string provider, string? model, string apiKey, DateTimeOffset updatedAt, string actorDid)
+        {
+            this.provider = provider;
+            this.model = model;
+            secret = apiKey;
+            this.updatedAt = updatedAt;
+        }
+        public void Delete() { provider = null; model = null; secret = null; updatedAt = null; }
+    }
+
+    private static (AccountService Service, FoundationService Foundation, string Did, Ticket Ticket, MemoryStorage Storage, MemoryKeys Keys) Create()
     {
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var signer = new LocalSignatureService(key);
@@ -30,8 +51,9 @@ public class AccountServiceTests
         var storage = new MemoryStorage();
         var foundation = new FoundationService(store, signer);
         var settings = new MemorySettings();
-        var account = new AccountService(store, settings, storage, new RagSettings { Enabled = true });
-        return (account, foundation, signer.ServiceDid, new Ticket("s", signer.ServiceDid, long.MaxValue), storage);
+        var keys = new MemoryKeys();
+        var account = new AccountService(store, settings, storage, new RagSettings { Enabled = true }, keys);
+        return (account, foundation, signer.ServiceDid, new Ticket("s", signer.ServiceDid, long.MaxValue), storage, keys);
     }
 
     private sealed class MemoryFoundationStoreForAccount : IFoundationStore
@@ -78,7 +100,7 @@ public class AccountServiceTests
     [Fact]
     public void RagConfigValidatesVersionFieldsAndReindex()
     {
-        var (account, _, _, _, _) = Create();
+        var (account, _, _, _, _, _) = Create();
         var config = account.GetRagConfig();
         Assert.Equal(1, config.Version);
         Assert.Equal("semantic", config.SearchMode);
@@ -107,11 +129,39 @@ public class AccountServiceTests
         Assert.Equal(600, account.GetRagConfig().ChunkSize);
     }
 
+    /// <summary>Проверяет сохранение, проверку и удаление ключа внешнего LLM.</summary>
+    [Fact]
+    public void ExternalLlmKeyIsValidatedAndUsedForGeneration()
+    {
+        var (account, _, did, _, _, _) = Create();
+        var invalid = Assert.Throws<FoundationException>(() => account.SetLlmKey(did,
+            new LlmKeyUpdate { Provider = "local", Model = "qwen3:4b", ApiKey = "sk-test" }));
+        Assert.Equal(422, invalid.Status);
+        Assert.True(invalid.FieldErrors!.ContainsKey("provider"));
+        var empty = Assert.Throws<FoundationException>(() => account.SetLlmKey(did,
+            new LlmKeyUpdate { Provider = "openai", Model = "gpt-4o-mini", ApiKey = "  " }));
+        Assert.True(empty.FieldErrors!.ContainsKey("apiKey"));
+
+        var status = account.SetLlmKey(did,
+            new LlmKeyUpdate { Provider = "openai", Model = "gpt-4o-mini", ApiKey = "sk-secret-value" });
+        Assert.True(status.Configured);
+        Assert.Equal("openai", status.Provider);
+        Assert.Equal("gpt-4o-mini", status.Model);
+        var generation = account.GetGenerationOptions();
+        Assert.Equal("openai", generation.Provider);
+        Assert.Equal("gpt-4o-mini", generation.Model);
+        Assert.Equal("sk-secret-value", generation.ApiKey);
+
+        account.DeleteLlmKey();
+        Assert.False(account.GetLlmKeyStatus().Configured);
+        Assert.Null(account.GetGenerationOptions().ApiKey);
+    }
+
     /// <summary>Проверяет подсчёт исследований, файлов, запусков, отчётов и ошибок.</summary>
     [Fact]
     public void StatsCountObjectsFilesRunsReportsAndErrors()
     {
-        var (account, foundation, did, _, storage) = Create();
+        var (account, foundation, did, _, storage, keys) = Create();
         var study = foundation.CreateMaterial(did, new MaterialInput("document", "Правило", "text/plain", "Текст правила"));
         var started = foundation.StartResearch(did, new StartResearchInput("empty", "Исследование"));
         var question = foundation.UpdateQuestion(did, started.Question!.Key,

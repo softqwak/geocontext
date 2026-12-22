@@ -50,6 +50,7 @@ class Isolation(unittest.TestCase):
         self.assertEqual(relay["profiles"], ["rag"])
         self.assertFalse(relay.get("ports"))
         self.assertEqual(set(relay["networks"]), {"rag", "rag-egress"})
+        self.assertEqual(relay["environment"]["OPENAI_UPSTREAM"], "api.openai.com")
         self.assertEqual(set(model["services"]["geocontext"]["networks"]), {"default", "rag"})
         self.assertEqual(model["services"]["geocontext"]["environment"]["Rag__Enabled"], "false")
 

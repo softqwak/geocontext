@@ -45,4 +45,13 @@ public sealed class AccountSettingsStore(Store db) : IAccountSettingsStore
         command.Parameters.AddWithValue("$updated", setting.UpdatedAt.ToString("O", CultureInfo.InvariantCulture));
         command.ExecuteNonQuery();
     }
+
+    /// <inheritdoc/>
+    public void Delete(string key)
+    {
+        using var command = Connection().CreateCommand();
+        command.CommandText = "DELETE FROM AccountSettings WHERE Key=$key";
+        command.Parameters.AddWithValue("$key", key);
+        command.ExecuteNonQuery();
+    }
 }

@@ -24,6 +24,12 @@ public sealed class RagSettings
     public int RequestTimeoutSeconds { get; init; } = 150;
 }
 
+/// <summary>Явный выбор поставщика и модели генерации для запроса RAG.</summary>
+/// <param name="Provider">Идентификатор поставщика: local или openai.</param>
+/// <param name="Model">Модель или null для режима по умолчанию.</param>
+/// <param name="ApiKey">API-ключ внешнего провайдера; не журналируется.</param>
+public sealed record RagGenerationOptions(string Provider, string Model, string? ApiKey);
+
 /// <summary>Область доступа, для которой подписывается scope-токен.</summary>
 /// <param name="OwnerDid">DID владельца из сессии.</param>
 /// <param name="AllowedDocs">Допустимые адреса версий документов.</param>
@@ -143,6 +149,17 @@ public interface IRagClient
     Task<RagSearchResult> SearchAsync(RagScopeRequest scope, string query, int topK, bool rerank, CancellationToken ct = default);
     /// <summary>Выполняет запрос с цитатами и потоком событий.</summary>
     IAsyncEnumerable<RagEvent> QueryAsync(RagScopeRequest scope, string question, string mode, int topK, CancellationToken ct = default);
+
+    /// <summary>Выполняет запрос с явным поставщиком, моделью и ключом генерации.</summary>
+    /// <param name="scope">Scope-токен и допустимые версии.</param>
+    /// <param name="question">Вопрос.</param>
+    /// <param name="mode">Режим генерации.</param>
+    /// <param name="topK">Число фрагментов.</param>
+    /// <param name="generation">Параметры генерации или null для локального режима.</param>
+    /// <param name="ct">Токен отмены.</param>
+    IAsyncEnumerable<RagEvent> QueryAsync(RagScopeRequest scope, string question, string mode, int topK,
+        RagGenerationOptions? generation, CancellationToken ct = default) =>
+        QueryAsync(scope, question, mode, topK, ct);
 }
 
 /// <summary>Хранилище оригиналов документов в томе данных приложения.</summary>

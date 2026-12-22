@@ -39,6 +39,12 @@ public interface ILlm
     bool Health();
 }
 
+/// <summary>Явный выбор поставщика и модели генерации для одного запроса.</summary>
+/// <param name="Provider">Идентификатор поставщика: local или openai.</param>
+/// <param name="Model">Модель или null для режима по умолчанию.</param>
+/// <param name="ApiKey">API-ключ внешнего поставщика; не журналируется.</param>
+public sealed record RagGenerationOptions(string? Provider, string? Model, string? ApiKey);
+
 /// <summary>Сообщение чата LLM.</summary>
 /// <param name="Role">Роль.</param>
 /// <param name="Content">Текст.</param>

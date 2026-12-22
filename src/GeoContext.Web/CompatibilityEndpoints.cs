@@ -37,7 +37,7 @@ internal static class CompatibilityEndpoints
                     viewNode = true,
                     manageNode = true,
                     manageRag = true,
-                    manageKeys = false
+                    manageKeys = true
                 },
                 demo = false
             });

@@ -47,17 +47,18 @@ Production-кабинет использует сессию через совм�
 
 ## Личный кабинет API v2
 
-Маршруты кабинета используют ту же сессию и возвращают ошибки `application/problem+json`. Полный контракт — в [ADR 0023](adr/0023-personal-account.md) и контракте кабинета `geocontext-fronted`.
+Маршруты кабинета используют ту же сессию и возвращают ошибки `application/problem+json`. Полный контракт — в [ADR 0023](adr/0023-personal-account.md), [ADR 0024](adr/0024-external-llm.md) и контракте кабинета `geocontext-fronted`.
 
 | Метод и путь | Назначение |
 |---|---|
 | `GET /api/v2/me/stats?period=7d\|30d\|all&timezone=...` | личная статистика текущего агента по исследованиям, материалам, запускам и отчётам |
-| `GET /api/v2/node` | состояние API, SQLite, RAG, объёмы хранилища, локальные модели и доступность разделов |
+| `GET /api/v2/node` | состояние API, SQLite, RAG, объёмы хранилища, локальные и внешние модели, состояние ключа без секрета |
 | `GET/PUT /api/v2/node/rag` | чтение и сохранение настроек локального RAG (`version` для контроля конфликтов, 422 с `fieldErrors`, признак переиндексации) |
 | `GET /api/v2/node/operations`, `GET /api/v2/operations` | каталог и журнал операций; неподключённые операции помечены `not_connected` |
-| `PUT/DELETE /api/v2/node/llm/key` | пока 503 `not_connected`: внешние API-ключи вынесены в следующий этап |
+| `PUT /api/v2/node/llm/key` | сохранение write-only API-ключа внешнего LLM (`Idempotency-Key`, 200 с `configured/provider/model/updatedAt`, 422 с `fieldErrors`) |
+| `DELETE /api/v2/node/llm/key` | удаление сохранённого ключа, 204 |
 
-Настройки RAG хранятся в `geo.db` (`AccountSettings`, схема `user_version=6`). Статистика LLM пока содержит нулевые токены и не возвращает оценку стоимости, пока вызовы моделей не журналируются в хранилище.
+Ключ шифруется ASP.NET Data Protection и хранится в `geo.db` вместе с настройками (`AccountSettings`, схема `user_version=6`); секрет не возвращается и не журналируется. При генерации API передаёт параметры поставщика во внутренний RAG, а RAG выходит к OpenAI-совместимому API только через `rag-relay` (`RAG_OPENAI_UPSTREAM`). Статистика LLM пока содержит нулевые токены и не возвращает оценку стоимости, пока вызовы моделей не журналируются в хранилище.
 
 ## Документы и RAG
 

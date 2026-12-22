@@ -22,7 +22,11 @@ public enum AuditEvent
     /// <summary>Адрес агента отклонён.</summary>
     InvalidAgent = 1406,
     /// <summary>Ошибка формата запроса.</summary>
-    BadRequest = 1407
+    BadRequest = 1407,
+    /// <summary>Сохранён ключ внешнего LLM.</summary>
+    LlmKeySet = 1201,
+    /// <summary>Удалён ключ внешнего LLM.</summary>
+    LlmKeyRemoved = 1202
 }
 
 /// <summary>Доступное владельцу действие без внутренних данных аудита.</summary>

@@ -73,7 +73,7 @@ public sealed record RagRunOutcome(Address Run, Address? Result, string? Failure
 
 /// <summary>Сценарии документов, смыслового поиска и RAG-запусков.</summary>
 public sealed class KnowledgeService(IResearchStore store, IDocumentStorage storage, IDocumentIndexStore indexStates,
-    IRagClient rag, RagSettings settings)
+    IRagClient rag, RagSettings settings, AccountService? account = null)
 {
     private static readonly string[] AllowedExtensions = [".pdf", ".docx", ".html", ".htm", ".txt", ".md", ".markdown"];
     /// <summary>Версия метода RAG-запуска.</summary>
@@ -375,7 +375,9 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
         deadline.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(settings.RequestTimeoutSeconds, 1, 86400)));
         try
         {
-            await foreach (var item in rag.QueryAsync(Scope(session, [.. allowedAddresses]), problem.Text, mode, topK, deadline.Token)
+            var generation = account?.GetGenerationOptions();
+            await foreach (var item in rag.QueryAsync(Scope(session, [.. allowedAddresses]), problem.Text, mode, topK,
+                               generation, deadline.Token)
                                .WithCancellation(deadline.Token))
             {
                 if (item.Type == "sources")

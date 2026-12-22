@@ -28,6 +28,7 @@ builder.Services.AddSingleton<IObjectTypeCatalog>(_ => ObjectTypeCatalog.CreateD
 builder.Services.AddSingleton<IResearchRunner, DeterministicResearchRunner>();
 builder.Services.AddScoped<IFoundationStore, FoundationStore>();
 builder.Services.AddScoped<IAccountSettingsStore, AccountSettingsStore>();
+builder.Services.AddScoped<ILlmKeyStore, ProtectedLlmKeyStore>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<IdempotencyService>();
 builder.Services.AddScoped<ISyntheticDatasetSeeder, SyntheticDatasetSeeder>();

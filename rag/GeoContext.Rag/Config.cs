@@ -25,6 +25,8 @@ public sealed class RagConfig
     public Dictionary<string, ModeOptions> Modes { get; set; } = ModeOptions.Defaults();
     /// <summary>Параметры генерации.</summary>
     public LlmOptions Llm { get; set; } = new();
+    /// <summary>Параметры внешнего OpenAI-совместимого API.</summary>
+    public OpenAiOptions OpenAi { get; set; } = new();
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -226,4 +228,11 @@ public sealed class LlmOptions
     public int TimeoutSec { get; set; } = 120;
     /// <summary>Версия промпта.</summary>
     public string PromptVersion { get; set; } = "v1";
+}
+
+/// <summary>Параметры внешнего OpenAI-совместимого API.</summary>
+public sealed class OpenAiOptions
+{
+    /// <summary>Базовый URL API без завершающего слэша.</summary>
+    public string BaseUrl { get; set; } = "https://api.openai.com/v1";
 }

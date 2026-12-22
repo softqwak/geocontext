@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using GeoContext;
 using Microsoft.AspNetCore.Http.Features;
@@ -75,6 +77,7 @@ internal static class AccountEndpoints
             try { databaseOk = db.Database.CanConnect(); }
             catch (Exception) { }
             var config = service.GetRagConfig();
+            var keyStatus = service.GetLlmKeyStatus();
             var usage = service.GetStats(Owner(http).Subject, "all", "UTC").Llm;
             var databaseBytes = FileSize(Path.Combine(paths.Data, "geo.db"));
             var libraryBytes = DirectorySize(Path.Combine(paths.Data, "documents"));
@@ -115,27 +118,17 @@ internal static class AccountEndpoints
                 },
                 llm = new
                 {
-                    provider = "local",
-                    model = config.GenerationModel,
-                    keyStatus = new
-                    {
-                        configured = false,
-                        provider = (string?)null,
-                        model = (string?)null,
-                        updatedAt = (DateTimeOffset?)null
-                    },
-                    providers = new object[]
-                    {
-                        new { id = "local", name = "Локальная модель Ollama", kind = "local",
-                            models = new[] { "bge-m3", "qwen3:4b", "qwen2.5:7b-instruct", "t-lite-it-2.1" } }
-                    },
+                    provider = keyStatus.Configured ? keyStatus.Provider : config.Provider,
+                    model = keyStatus.Configured ? keyStatus.Model : config.GenerationModel,
+                    keyStatus,
+                    providers = service.GetLlmProviders(),
                     usage
                 },
                 sections = new
                 {
                     monitoring = new { available = true, reason = (string?)null, writable = true },
                     rag = new { available = true, reason = (string?)null, writable = true },
-                    keys = new { available = false, reason = "not_connected", writable = false },
+                    keys = new { available = true, reason = (string?)null, writable = true },
                     operations = new { available = true, reason = (string?)null, writable = false },
                     links = new { available = false, reason = "not_connected", writable = false },
                     copies = new { available = false, reason = "not_connected", writable = false }
@@ -148,8 +141,31 @@ internal static class AccountEndpoints
         group.MapPut("/node/rag", (RagConfigUpdate input, HttpContext http, AccountService service) =>
             Results.Json(service.UpdateRagConfig(Owner(http).Subject, input)));
 
-        group.MapPut("/node/llm/key", () => NotConnected("Подключение API-ключа"));
-        group.MapDelete("/node/llm/key", () => NotConnected("Управление API-ключом"));
+        group.MapPut("/node/llm/key", (LlmKeyUpdate input, HttpContext http, AccountService service,
+            IdempotencyService idempotency, Journal journal) =>
+        {
+            var owner = Owner(http);
+            var key = http.Request.Headers["Idempotency-Key"].ToString();
+            var secretFingerprint = string.IsNullOrEmpty(input.ApiKey) ? "" :
+                Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(input.ApiKey)));
+            var safeRequest = new { provider = input.Provider, model = input.Model, fingerprint = secretFingerprint };
+            var result = idempotency.Execute<AccountLlmKeyStatus>(owner.Subject, "llm.key.set", key, safeRequest, 200, () =>
+            {
+                var status = service.SetLlmKey(owner.Subject, input);
+                journal.Write(http, AuditEvent.LlmKeySet, owner.Subject);
+                return (status, (string?)null);
+            });
+            if (result.Replayed) http.Response.Headers["Idempotency-Replayed"] = "true";
+            return Results.Json(result.Value, statusCode: result.StatusCode);
+        });
+
+        group.MapDelete("/node/llm/key", (HttpContext http, AccountService service, Journal journal) =>
+        {
+            var owner = Owner(http);
+            service.DeleteLlmKey();
+            journal.Write(http, AuditEvent.LlmKeyRemoved, owner.Subject);
+            return Results.NoContent();
+        });
 
         group.MapGet("/node/operations", () => Results.Json(new
         {

@@ -16,6 +16,7 @@ public sealed class RagService : IDisposable
     private readonly IndexResolver resolver;
     private readonly JsonlLogger logger;
     private readonly JobStore jobs;
+    private readonly HttpClient httpLlm;
     private readonly object heavy = new();
     private readonly object phaseLock = new();
     private readonly object wake = new();
@@ -47,7 +48,8 @@ public sealed class RagService : IDisposable
 
     /// <summary>Создаёт сервис с реальными или фейковыми провайдерами.</summary>
     public RagService(RagConfig config, bool startWorker = true, IEmbedder? embedder = null,
-        IVectorIndex? index = null, IReranker? reranker = null, ILlm? llm = null, ISparseEncoder? sparse = null)
+        IVectorIndex? index = null, IReranker? reranker = null, ILlm? llm = null, ISparseEncoder? sparse = null,
+        HttpClient? llmHttp = null)
     {
         this.config = config;
         AutoWorker = startWorker;
@@ -61,7 +63,7 @@ public sealed class RagService : IDisposable
         Sparse = sparse ?? new HashBm25();
         var httpEmbed = new HttpClient { Timeout = TimeSpan.FromSeconds(35) };
         var httpRerank = new HttpClient { Timeout = TimeSpan.FromSeconds(config.Reranker.TimeoutSec) };
-        var httpLlm = new HttpClient { Timeout = TimeSpan.FromSeconds(config.Llm.TimeoutSec) };
+        httpLlm = llmHttp ?? new HttpClient { Timeout = TimeSpan.FromSeconds(config.Llm.TimeoutSec) };
         var httpQdrant = new HttpClient { Timeout = TimeSpan.FromSeconds(config.Qdrant.TimeoutSec) };
         if (config.Providers.Mode == "real")
         {
@@ -413,15 +415,29 @@ public sealed class RagService : IDisposable
         finally { ExitQuery(); }
     }
 
-    private LlmCallOptions OptionsForMode(string mode)
+    private LlmCallOptions OptionsForMode(string mode, RagGenerationOptions? generation)
     {
         if (!config.Modes.TryGetValue(mode, out var options)) throw new RagException("validation_error", "Неизвестный режим генерации", 422);
         return new LlmCallOptions
         {
-            Model = options.Model, Think = options.Think, Temperature = options.Temperature, NumCtx = options.NumCtx,
+            Model = string.IsNullOrWhiteSpace(generation?.Model) ? options.Model : generation!.Model!.Trim(),
+            Think = options.Think, Temperature = options.Temperature, NumCtx = options.NumCtx,
             MaxTokens = config.Llm.MaxTokens, KeepAlive = config.Llm.KeepAlive, TopP = options.TopP, TopK = options.TopK,
             PresencePenalty = options.PresencePenalty
         };
+    }
+
+    private ILlm ResolveLlm(RagGenerationOptions? generation)
+    {
+        var provider = string.IsNullOrWhiteSpace(generation?.Provider) ? "local" : generation!.Provider!.Trim();
+        if (provider is "local" or "ollama") return Llm;
+        if (provider == "openai")
+        {
+            if (string.IsNullOrWhiteSpace(generation?.ApiKey))
+                throw new RagException("service_unavailable", "Не задан API-ключ внешнего провайдера", 503);
+            return new OpenAiLlm(httpLlm, config.OpenAi, generation.ApiKey);
+        }
+        throw new RagException("validation_error", "Неизвестный поставщик генерации", 422);
     }
 
     private (List<SourceMeta> Sources, Dictionary<string, long> Timings) PrepareSources(Scope scope, string question,
@@ -449,9 +465,9 @@ public sealed class RagService : IDisposable
 
     /// <summary>Поток событий sources, token, done или error.</summary>
     public IEnumerable<QueryEvent> StreamQuery(Scope scope, string question, string mode = "fast", int topK = 6,
-        SearchFilters? filters = null)
+        SearchFilters? filters = null, RagGenerationOptions? generation = null)
     {
-        using var enumerator = CoreQuery(scope, question, mode, topK, filters).GetEnumerator();
+        using var enumerator = CoreQuery(scope, question, mode, topK, filters, generation).GetEnumerator();
         while (true)
         {
             bool hasNext = false;
@@ -477,11 +493,12 @@ public sealed class RagService : IDisposable
         }
     }
 
-    private IEnumerable<QueryEvent> CoreQuery(Scope scope, string question, string mode, int topK, SearchFilters? filters)
+    private IEnumerable<QueryEvent> CoreQuery(Scope scope, string question, string mode, int topK, SearchFilters? filters,
+        RagGenerationOptions? generation)
     {
         var started = Stopwatch.StartNew();
         if (string.IsNullOrWhiteSpace(question)) throw new RagException("validation_error", "Пустой вопрос", 422);
-        var options = OptionsForMode(mode);
+        var options = OptionsForMode(mode, generation);
         var (sources, timings) = PrepareSources(scope, question, mode, topK, filters);
         yield return new QueryEvent { Type = "sources", Sources = sources };
         if (sources.Count == 0)
@@ -507,7 +524,7 @@ public sealed class RagService : IDisposable
         var messages = PromptBuilder.Build(question, sources, config.Search.MaxContextTokens);
         var promptTokens = TextUtil.EstimateTokens(string.Join('\n', messages.Select(m => m.Content)));
         var parts = new StringBuilder();
-        var generator = Llm;
+        var generator = ResolveLlm(generation);
         EnterQuery();
         try
         {
@@ -529,7 +546,7 @@ public sealed class RagService : IDisposable
         var done = new QueryDone
         {
             Answer = answerText, Citations = citations, Mode = mode,
-            Provider = generator switch { FakeLlm => "fake", OllamaLlm => "ollama", _ => "custom" },
+            Provider = generator switch { FakeLlm => "fake", OllamaLlm => "ollama", OpenAiLlm => "openai", _ => "custom" },
             Model = generator is FakeLlm ? "fake-v1" : options.Model,
             IndexVersion = IndexVersion, PromptVersion = config.Llm.PromptVersion,
             Usage = new UsageInfo
@@ -549,10 +566,11 @@ public sealed class RagService : IDisposable
     }
 
     /// <summary>Выполняет запрос и возвращает итог или бросает ошибку.</summary>
-    public QueryDone Query(Scope scope, string question, string mode = "fast", int topK = 6, SearchFilters? filters = null)
+    public QueryDone Query(Scope scope, string question, string mode = "fast", int topK = 6, SearchFilters? filters = null,
+        RagGenerationOptions? generation = null)
     {
         QueryDone? done = null;
-        foreach (var item in StreamQuery(scope, question, mode, topK, filters))
+        foreach (var item in StreamQuery(scope, question, mode, topK, filters, generation))
         {
             if (item.Type == "error")
                 throw item.Code switch

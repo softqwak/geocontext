@@ -262,6 +262,17 @@ components:
         index_version: { type: string }
         reranker_used: { type: boolean }
         warning: { type: [string, "null"] }
+    LlmRequest:
+      type: object
+      description: Явный выбор поставщика и модели генерации для одного внутреннего запроса.
+      properties:
+        provider: { type: string, enum: [local, openai], default: local }
+        model: { type: string, maxLength: 128 }
+        api_key:
+          type: string
+          writeOnly: true
+          maxLength: 4096
+          description: Ключ внешнего провайдера; передаётся только по внутренней сети и не журналируется.
     QueryRequest:
       type: object
       required: [scope, question]
@@ -271,6 +282,7 @@ components:
         mode: { type: string, enum: [fast, quality, russian], default: fast }
         top_k: { type: integer, minimum: 1, maximum: 50, default: 6 }
         filters: { $ref: "#/components/schemas/Filters" }
+        llm: { $ref: "#/components/schemas/LlmRequest" }
         stream: { type: boolean, default: false }
     Citation:
       type: object
@@ -303,7 +315,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Citation" }
         mode: { type: string }
-        provider: { type: string, enum: [fake, ollama, custom, none] }
+        provider: { type: string, enum: [fake, ollama, openai, custom, none] }
         model: { type: string }
         index_version: { type: string }
         prompt_version: { type: string }
@@ -341,7 +353,7 @@ components:
             answer: { type: string }
             citations: { type: array, items: { $ref: "#/components/schemas/Citation" } }
             mode: { type: string }
-            provider: { type: string, enum: [fake, ollama, custom, none] }
+            provider: { type: string, enum: [fake, ollama, openai, custom, none] }
             model: { type: string }
             index_version: { type: string }
             usage: { $ref: "#/components/schemas/Usage" }

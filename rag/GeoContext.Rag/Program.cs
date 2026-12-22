@@ -52,6 +52,19 @@ public sealed class QueryRequestDto
     public SearchFilters? Filters { get; set; }
     /// <summary>Потоковый ответ NDJSON.</summary>
     public bool Stream { get; set; }
+    /// <summary>Явный поставщик, модель и ключ генерации для запроса.</summary>
+    public LlmRequestDto? Llm { get; set; }
+}
+
+/// <summary>Параметры внешнего или локального поставщика генерации.</summary>
+public sealed class LlmRequestDto
+{
+    /// <summary>Идентификатор поставщика: local или openai.</summary>
+    public string? Provider { get; set; }
+    /// <summary>Модель генерации.</summary>
+    public string? Model { get; set; }
+    /// <summary>API-ключ внешнего поставщика; не журналируется.</summary>
+    public string? ApiKey { get; set; }
 }
 
 /// <summary>Сборка HTTP-приложения сервиса RAG.</summary>
@@ -144,16 +157,18 @@ public static class RagHost
         app.MapPost("/v1/query", async (QueryRequestDto request, HttpContext ctx, RagService svc) =>
         {
             var scope = svc.CheckScope(request.Scope ?? throw new RagException("unauthorized", "Не передан scope-токен", 401));
+            var generation = request.Llm == null ? null :
+                new RagGenerationOptions(request.Llm.Provider, request.Llm.Model, request.Llm.ApiKey);
             if (!request.Stream)
             {
-                var done = svc.Query(scope, request.Question, request.Mode, request.TopK, request.Filters);
+                var done = svc.Query(scope, request.Question, request.Mode, request.TopK, request.Filters, generation);
                 await ctx.Response.WriteAsJsonAsync(done, ContractJson);
                 return;
             }
             ctx.Response.ContentType = "application/x-ndjson; charset=utf-8";
             ctx.Response.Headers.CacheControl = "no-store";
             ctx.Response.Headers["X-Accel-Buffering"] = "no";
-            foreach (var item in svc.StreamQuery(scope, request.Question, request.Mode, request.TopK, request.Filters))
+            foreach (var item in svc.StreamQuery(scope, request.Question, request.Mode, request.TopK, request.Filters, generation))
             {
                 object payload = item.Type switch
                 {

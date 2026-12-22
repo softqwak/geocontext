@@ -106,6 +106,7 @@ services:
     environment:
       OLLAMA_UPSTREAM: "${RAG_OLLAMA_UPSTREAM:-host.docker.internal:11434}"
       RERANKER_UPSTREAM: "${RAG_RERANKER_UPSTREAM:-host.docker.internal:8081}"
+      OPENAI_UPSTREAM: "${RAG_OPENAI_UPSTREAM:-api.openai.com}"
     volumes:
       - ./deploy/rag/relay.Caddyfile:/etc/caddy/relay.Caddyfile:ro
     networks: [rag, rag-egress]

@@ -71,5 +71,8 @@
     "keep_alive": "2m",
     "timeout_sec": 120,
     "prompt_version": "v1"
+  },
+  "openai": {
+    "base_url": "http://rag-relay:11435/v1"
   }
 }

@@ -194,6 +194,54 @@ public sealed record PersonalStats(
     IReadOnlyList<StatsActivityDay> Activity,
     IReadOnlyList<StatsError> Errors);
 
+/// <summary>Описание поставщика моделей для личного кабинета.</summary>
+/// <param name="Id">Идентификатор поставщика.</param>
+/// <param name="Name">Отображаемое имя.</param>
+/// <param name="Kind">Вид: local или external.</param>
+/// <param name="Models">Доступные модели.</param>
+public sealed record AccountLlmProvider(string Id, string Name, string Kind, string[] Models);
+
+/// <summary>Состояние сохранённого ключа LLM без раскрытия секрета.</summary>
+/// <param name="Configured">Задан ли ключ.</param>
+/// <param name="Provider">Поставщик или null.</param>
+/// <param name="Model">Модель или null.</param>
+/// <param name="UpdatedAt">Время изменения или null.</param>
+public sealed record AccountLlmKeyStatus(bool Configured, string? Provider, string? Model, DateTimeOffset? UpdatedAt);
+
+/// <summary>Запрос сохранения ключа LLM.</summary>
+public sealed class LlmKeyUpdate
+{
+    /// <summary>Идентификатор внешнего поставщика.</summary>
+    public string? Provider { get; set; }
+    /// <summary>Модель или null для модели по умолчанию.</summary>
+    public string? Model { get; set; }
+    /// <summary>API-ключ; write-only, не возвращается и не журналируется.</summary>
+    public string? ApiKey { get; set; }
+}
+
+/// <summary>Защищённое хранилище ключа внешнего LLM.</summary>
+public interface ILlmKeyStore
+{
+    /// <summary>Возвращает состояние ключа без секрета.</summary>
+    /// <returns>Метаданные ключа.</returns>
+    AccountLlmKeyStatus GetStatus();
+
+    /// <summary>Расшифровывает текущий ключ только для внутреннего вызова RAG.</summary>
+    /// <returns>Ключ либо null.</returns>
+    string? GetSecret();
+
+    /// <summary>Шифрует и сохраняет ключ вместе с метаданными.</summary>
+    /// <param name="provider">Идентификатор поставщика.</param>
+    /// <param name="model">Модель или null.</param>
+    /// <param name="apiKey">Секретное значение ключа.</param>
+    /// <param name="updatedAt">Время изменения.</param>
+    /// <param name="actorDid">DID владельца.</param>
+    void Save(string provider, string? model, string apiKey, DateTimeOffset updatedAt, string actorDid);
+
+    /// <summary>Удаляет сохранённый ключ.</summary>
+    void Delete();
+}
+
 /// <summary>Сохранённое служебное значение личного кабинета.</summary>
 /// <param name="Key">Ключ настройки.</param>
 /// <param name="Version">Версия настройки.</param>
@@ -212,4 +260,8 @@ public interface IAccountSettingsStore
     /// <summary>Создаёт или заменяет настройку.</summary>
     /// <param name="setting">Новое значение.</param>
     void Save(StoredAccountSetting setting);
+
+    /// <summary>Удаляет настройку по ключу.</summary>
+    /// <param name="key">Ключ настройки.</param>
+    void Delete(string key);
 }
