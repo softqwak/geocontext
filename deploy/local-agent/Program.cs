@@ -130,7 +130,7 @@ internal static class Program
 
     private static void PrintHelp()
     {
-        Console.WriteLine("GeocontextAgent — запуск локального агента Cybercore для app.geocontext.ru");
+        Console.WriteLine("LocalAgent — запуск локального агента Cybercore для app.geocontext.ru");
         Console.WriteLine();
         Console.WriteLine("Параметры:");
         Console.WriteLine("  --kit <zip>          локальный архив набора (для отладки)");
@@ -298,7 +298,7 @@ internal static class Program
 
         if (installCode == 3010)
             throw new InvalidOperationException(
-                "Docker Desktop установлен, но Windows требует перезагрузку. Перезагрузите компьютер и запустите GeocontextAgent.exe ещё раз.");
+                "Docker Desktop установлен, но Windows требует перезагрузку. Перезагрузите компьютер и запустите LocalAgent.exe ещё раз.");
 
         Step("Первый запуск Docker Desktop");
         try
@@ -315,7 +315,7 @@ internal static class Program
             return FindDocker();
 
         throw new InvalidOperationException(
-            "Docker Desktop установлен, но движок не начал отвечать за 6 минут. Возможно, нужна перезагрузка Windows или первый запуск Docker Desktop с принятием лицензии. Запустите Docker Desktop вручную, дождитесь Engine running и повторите запуск GeocontextAgent.exe.");
+            "Docker Desktop установлен, но движок не начал отвечать за 6 минут. Возможно, нужна перезагрузка Windows или первый запуск Docker Desktop с принятием лицензии. Запустите Docker Desktop вручную, дождитесь Engine running и повторите запуск LocalAgent.exe.");
     }
 
     private static async Task<string?> LocateDockerAfterStartAsync()

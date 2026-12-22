@@ -1,4 +1,4 @@
-# GeocontextAgent.exe — локальный агент одним файлом
+# LocalAgent.exe — локальный агент одним файлом
 
 Windows-лаунчер (C#/.NET, self-contained single-file, ~36 МБ): запускает локального агента
 Cybercore для входа в `https://app.geocontext.ru`. Python и PowerShell-файлы на компьютере
@@ -22,7 +22,7 @@ Cybercore для входа в `https://app.geocontext.ru`. Python и PowerShell
 
 ## Использование
 
-Запустить `GeocontextAgent.exe` двойным щелчком. Для подключения к `app.geocontext.ru`
+Запустить `LocalAgent.exe` двойным щелчком. Для подключения к `app.geocontext.ru`
 передаются только **адрес агента и DID** из итогового вывода (они также сохраняются в
 `%LOCALAPPDATA%\GeoContext\LocalAgent\.local\credentials.txt`). Пароль остаётся на компьютере.
 
@@ -44,7 +44,7 @@ Cybercore для входа в `https://app.geocontext.ru`. Python и PowerShell
 powershell -ExecutionPolicy Bypass -File deploy\local-agent\build.ps1
 ```
 
-Результат — `artifacts\local-agent\win-x64\GeocontextAgent.exe` и `.sha256`.
+Результат — `artifacts\local-agent\win-x64\LocalAgent.exe` и `.sha256`.
 
 ## Ограничения
 
