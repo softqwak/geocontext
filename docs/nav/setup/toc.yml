@@ -1,5 +1,5 @@
 - name: Установка
-  href: ../../../README.md
+  href: ../../../docs/local-setup.md
 - name: Первая локальная альфа
   href: ../../../docs/alpha.md
 - name: Вход через внешнего агента
@@ -9,7 +9,7 @@
 - name: Эксплуатация
   href: ../../../docs/operations.md
 - name: Приватный доступ через Tailscale
-  href: ../../../docs/adr/0014-private-tailscale.md
+  href: ../../../docs/private-tailscale.md
 - name: Публикация по IP и публичный кабинет
   href: ../../../docs/production.md
 - name: Публичный кабинет
