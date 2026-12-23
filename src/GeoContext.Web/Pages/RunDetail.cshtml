@@ -1,0 +1,84 @@
+@page "/runs/{id:guid}/{version:int}"
+@model GeoContext.Pages.RunDetailModel
+@{
+    ViewData["Title"] = Model.Title;
+}
+@if (Model.Rag is { } rag)
+{
+    <div class="section-head">
+        <div>
+            <p class="eyebrow">RAG-результат · запуск @rag.Run.Id · версия @rag.Run.Version</p>
+            <h1>@rag.Question</h1>
+        </div>
+        <a class="button-link" href="/">Новый вопрос</a>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(rag.Failure))
+    {
+        <section class="card notice warn">
+            <h2>RAG недоступен или запуск завершился сбоем</h2>
+            <p>@rag.Failure</p>
+            <p class="muted">Сохранённые ранее результаты и документы остаются доступны с учётом прав.</p>
+        </section>
+    }
+    else
+    {
+        <section class="card">
+            <h2>Вывод</h2>
+            <p class="answer">@rag.Answer</p>
+            <p class="muted">Результат: @(rag.Result is Address result ? $"{result.Id} · v{result.Version}" : "нет")</p>
+            @if (rag.Citations.Length > 0)
+            {
+                <h3>Цитаты и источники</h3>
+                @foreach (var citation in rag.Citations)
+                {
+                    var docGuid = RunDetailModel.DocumentGuid(citation.DocId);
+                    <article class="item">
+                        <div class="source-row">
+                            <span class="badge soft">[@citation.N]</span>
+                            <a href="/documents/@docGuid/@citation.DocVersion">@citation.Title</a>
+                            <small>@citation.Source · @citation.Section @(citation.Page is int page ? "· стр. " + page : "")</small>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(citation.Quote))
+                        {
+                            <p class="fragment">@citation.Quote</p>
+                        }
+                        <p><a href="/api/documents/@docGuid/@citation.DocVersion/content">Открыть оригинал источника ↗</a></p>
+                    </article>
+                }
+            }
+        </section>
+    }
+    <section class="card">
+        <h2>Параметры запуска</h2>
+        <pre>@Model.Parameters</pre>
+    </section>
+}
+else if (Model.Run != null)
+{
+    <div class="section-head">
+        <div>
+            <p class="eyebrow">Запуск исследования · версия @Model.RunKey.Version</p>
+            <h1>@Model.Title</h1>
+            <p class="muted">Состояние: @Model.Run.State · исполнитель @UiPageModel.ShortDid(Model.Run.ExecutorDid)</p>
+        </div>
+        <a class="button-link" href="/research/@Model.Run.Research.Id/@Model.Run.Research.Version">К исследованию</a>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.Run.Failure))
+    {
+        <section class="card notice warn"><h2>Сбой запуска</h2><p>@Model.Run.Failure</p></section>
+    }
+    @if (Model.FoundationReport != null)
+    {
+        <partial name="_ReportDetails" model="Model.FoundationReport" />
+    }
+    else if (Model.Run.Report is Address report)
+    {
+        <section class="card">
+            <p>Отчёт сохранён: <a href="/reports/@report.Id/@report.Version">открыть отчёт →</a></p>
+        </section>
+    }
+    <section class="card">
+        <h2>Параметры запуска</h2>
+        <pre>@System.Text.Json.JsonSerializer.Serialize(new { state = Model.Run.State, startedAt = Model.Run.StartedAt, completedAt = Model.Run.CompletedAt, executorDid = Model.Run.ExecutorDid, research = Model.Run.Research }, GeoContext.Pages.ReportDetailModel.JsonOptions)</pre>
+    </section>
+}

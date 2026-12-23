@@ -1,0 +1,27 @@
+@page "/history"
+@model GeoContext.Pages.HistoryModel
+@{
+    ViewData["Title"] = "История входов";
+}
+<div class="section-head">
+    <div>
+        <p class="eyebrow">Безопасность</p>
+        <h1>История входов</h1>
+        <p class="muted">Последние 50 входов и выходов текущего владельца.</p>
+    </div>
+</div>
+<section class="card">
+    @if (Model.Items.Count == 0)
+    {
+        <p class="muted">Записей пока нет.</p>
+    }
+    else
+    {
+        <ol class="list numbered">
+            @foreach (var item in Model.Items)
+            {
+                <li>@(item.Action == nameof(AuditEvent.SignedIn) ? "Вход" : "Выход") · <time datetime="@item.Time.ToString("O")">@item.Time.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</time></li>
+            }
+        </ol>
+    }
+</section>

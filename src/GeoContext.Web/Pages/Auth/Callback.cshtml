@@ -1,0 +1,11 @@
+@page "/auth/callback"
+@model GeoContext.Pages.CallbackModel
+@{
+    ViewData["Title"] = "Проверка входа";
+}
+<section class="card auth-card" data-callback>
+    <p class="eyebrow">Геоконтекст</p>
+    <h1 id="callback">Проверяем подпись…</h1>
+    <p id="callback-error" class="notice warn" role="alert" hidden></p>
+    <p><a href="/auth/login">Вернуться к выбору агента</a></p>
+</section>

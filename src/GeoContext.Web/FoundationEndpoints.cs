@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Http.Features;
 
 internal static class FoundationEndpoints
 {
-    internal static void MapFoundation(this WebApplication app, string cookie)
+    internal static void MapFoundation(this WebApplication app, string cookie, PublicAgentDirectory? directory = null)
     {
         var group = app.MapGroup("/api/v2");
         group.AddEndpointFilter(async (context, next) =>
@@ -16,6 +16,8 @@ internal static class FoundationEndpoints
             var ticket = db.Read(http.Request.Cookies[cookie], DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             if (ticket == null)
                 return Problem(http, 401, "unauthenticated", "Требуется сеанс агента.");
+            if (directory != null && !directory.AllowsSession(ticket.Subject))
+                return Problem(http, 403, "forbidden", "Доверие к агенту отозвано.");
             http.Items["user"] = ticket;
             try
             {

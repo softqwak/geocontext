@@ -4,7 +4,8 @@ using Microsoft.AspNetCore.RateLimiting;
 
 internal static class DocumentEndpoints
 {
-    internal static void MapDocuments(this WebApplication app, string cookie, Deployment deployment)
+    internal static void MapDocuments(this WebApplication app, string cookie, Deployment deployment,
+        PublicAgentDirectory? directory = null)
     {
         var group = app.MapGroup("/api/documents");
         group.AddEndpointFilter(async (context, next) =>
@@ -13,6 +14,16 @@ internal static class DocumentEndpoints
             var db = http.RequestServices.GetRequiredService<Store>();
             var ticket = db.Read(http.Request.Cookies[cookie], DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             if (ticket == null) return Results.Unauthorized();
+            if (directory != null && !directory.AllowsSession(ticket.Subject))
+                return Results.Json(new
+                {
+                    type = "urn:geocontext:problem:forbidden",
+                    title = "forbidden",
+                    status = 403,
+                    code = "forbidden",
+                    detail = "Доверие к агенту отозвано.",
+                    correlationId = http.TraceIdentifier
+                }, statusCode: 403, contentType: "application/problem+json");
             http.Items["user"] = ticket;
             return await next(context);
         });

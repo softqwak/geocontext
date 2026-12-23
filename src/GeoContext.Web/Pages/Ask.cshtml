@@ -1,0 +1,68 @@
+@page "/ask"
+@model GeoContext.Pages.AskModel
+@{
+    ViewData["Title"] = "Вопрос по документу";
+}
+<div class="section-head">
+    <div>
+        <p class="eyebrow">Быстрый запрос</p>
+        <h1>Вопрос по документу</h1>
+    </div>
+    <a class="button-link" href="/">На главную</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Error))
+{
+    <section class="notice warn" role="alert">
+        <strong>@Model.Error</strong>
+        @if (Model.FailedRun is Address failed)
+        {
+            <p><a href="/runs/@failed.Id/@failed.Version">Открыть сохранённый сбойный запуск →</a></p>
+        }
+    </section>
+}
+
+<section class="card">
+    <form method="post" action="/ask" class="stack">
+        <label for="document">Документ</label>
+        <select id="document" name="document">
+            @foreach (var doc in Model.Documents)
+            {
+                var key = doc.Revision.Key;
+                var value = $"{key.Id}:{key.Version}";
+                <option value="@value" selected="@(Model.DocumentSelection == value)">@doc.Revision.Text · версия @key.Version · @(doc.State?.State ?? "pending")</option>
+            }
+        </select>
+        <label for="question">Вопрос</label>
+        <textarea id="question" name="question" rows="3" maxlength="8192">@Model.Question</textarea>
+        <div class="row">
+            <label class="inline">Режим
+                <select name="mode">
+                    <option value="fast" selected="@(Model.Mode == "fast")">Быстрый</option>
+                    <option value="quality" selected="@(Model.Mode == "quality")">Качественный</option>
+                    <option value="russian" selected="@(Model.Mode == "russian")">Русский</option>
+                </select>
+            </label>
+            <label class="inline">Фрагментов
+                <input name="topK" type="number" min="1" max="50" value="@Model.TopK" />
+            </label>
+        </div>
+        <button type="submit">Отправить вопрос</button>
+    </form>
+</section>
+
+@if (Model.RecentRuns.Count > 0)
+{
+    <section class="card">
+        <h2>Ранее сохранённые результаты</h2>
+        <ul class="list">
+            @foreach (var run in Model.RecentRuns)
+            {
+                <li>
+                    <a href="/runs/@run.Key.Id/@run.Key.Version">@run.Question</a>
+                    <small>@UiPageModel.FormatDate(run.Created) @(run.Failure == null ? "результат" : "сбой")</small>
+                </li>
+            }
+        </ul>
+    </section>
+}

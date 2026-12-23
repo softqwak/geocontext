@@ -68,7 +68,11 @@ public class AccountEndpointsTests
         Assert.Equal(0, stats.GetProperty("runs").GetProperty("total").GetInt32());
 
         var node = await client.GetFromJsonAsync<JsonElement>("/api/v2/node");
-        Assert.Equal("ok", node.GetProperty("status").GetString());
+        Assert.Equal("degraded", node.GetProperty("status").GetString());
+        var ragService = node.GetProperty("services").EnumerateArray()
+            .Single(x => x.GetProperty("id").GetString() == "rag");
+        Assert.False(ragService.GetProperty("available").GetBoolean());
+        Assert.True(ragService.GetProperty("configured").GetBoolean());
         Assert.True(node.GetProperty("sections").GetProperty("rag").GetProperty("available").GetBoolean());
         Assert.True(node.GetProperty("sections").GetProperty("keys").GetProperty("available").GetBoolean());
         var providers = node.GetProperty("llm").GetProperty("providers").EnumerateArray()

@@ -1,0 +1,76 @@
+@page "/search"
+@model GeoContext.Pages.SearchModel
+@{
+    ViewData["Title"] = "Поиск";
+}
+<div class="section-head">
+    <div>
+        <p class="eyebrow">Каталог</p>
+        <h1>Поиск</h1>
+    </div>
+</div>
+<section class="card">
+    <form method="get" action="/search" class="row">
+        <input name="q" type="search" value="@Model.Query" placeholder="Текст запроса" aria-label="Поиск" />
+        <button type="submit">Найти</button>
+    </form>
+    @if (!Model.IsAuthenticated)
+    {
+        <p class="muted">Для поиска по доступным материалам войдите через агента.</p>
+    }
+    else if (Model.Query.Length == 0)
+    {
+        <p class="muted">Введите запрос. Поиск не изменяет данные и не создаёт версий.</p>
+    }
+</section>
+@if (Model.IsAuthenticated && Model.Query.Length > 0)
+{
+    <section class="card">
+        <h2>Исследования и материалы</h2>
+        @if (Model.Objects.Count == 0)
+        {
+            <p class="muted">Совпадений нет.</p>
+        }
+        else
+        {
+            <ul class="list">
+                @foreach (var item in Model.Objects)
+                {
+                    var url = item.Type switch
+                    {
+                        ObjectTypes.Research => $"/research/{item.Key.Id}/{item.Key.Version}",
+                        ObjectTypes.Material => $"/materials/{item.Key.Id}/{item.Key.Version}",
+                        _ => $"/research/{item.Key.Id}/{item.Key.Version}"
+                    };
+                    <li>
+                        <a href="@url">@UiPageModel.ViewTitle(item)</a>
+                        <small>@item.Type · версия @item.Key.Version · @UiPageModel.ShortDid(item.HomeDid)</small>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+    <section class="card">
+        <h2>Документы и результаты RAG</h2>
+        @if (Model.Documents.Count == 0 && Model.Runs.Count == 0)
+        {
+            <p class="muted">Совпадений нет.</p>
+        }
+        <ul class="list">
+            @foreach (var doc in Model.Documents)
+            {
+                <li>
+                    <a href="/documents/@doc.Revision.Key.Id/@doc.Revision.Key.Version">@doc.Revision.Text</a>
+                    <small>документ · версия @doc.Revision.Key.Version</small>
+                </li>
+            }
+            @foreach (var run in Model.Runs)
+            {
+                <li>
+                    <a href="/runs/@run.Key.Id/@run.Key.Version">@run.Question</a>
+                    <small>RAG-запуск · @UiPageModel.FormatDate(run.Created)</small>
+                </li>
+            }
+        </ul>
+    </section>
+}

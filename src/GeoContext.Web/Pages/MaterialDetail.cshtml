@@ -1,0 +1,33 @@
+@page "/materials/{id:guid}/{version:int}"
+@model GeoContext.Pages.MaterialDetailModel
+@{
+    var material = Model.Material!;
+    var content = Model.MaterialBody!;
+    ViewData["Title"] = content.Title;
+}
+<div class="section-head">
+    <div>
+        <p class="eyebrow">Материал · @content.Kind · версия @material.Key.Version</p>
+        <h1>@content.Title</h1>
+        <p class="muted">Автор @UiPageModel.ShortDid(material.HomeDid) · @UiPageModel.FormatDate(material.UpdatedAt) · @content.MediaType</p>
+    </div>
+    <a class="button-link" href="/research">К исследованиям</a>
+</div>
+<section class="card">
+    @if (!string.IsNullOrWhiteSpace(content.Text))
+    {
+        <h2>Содержимое</h2>
+        <p class="answer">@content.Text</p>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.GeoJson))
+    {
+        <h2>GeoJSON</h2>
+        <pre>@Model.GeoJson</pre>
+    }
+    @if (string.IsNullOrWhiteSpace(content.Text) && string.IsNullOrWhiteSpace(Model.GeoJson))
+    {
+        <p class="muted">У материала нет текстового содержимого.</p>
+    }
+    <p><a href="/api/v2/materials/@material.Key.Id/@material.Key.Version">Открыть JSON версии ↗</a></p>
+    <p class="muted">Права: @string.Join(", ", material.Rights.Permissions.Where(x => x.Value).Select(x => x.Key))</p>
+</section>

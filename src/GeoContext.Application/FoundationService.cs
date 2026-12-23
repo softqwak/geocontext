@@ -529,11 +529,12 @@ public sealed class FoundationService
     /// <param name="scope">accessible, own или counterparties.</param>
     /// <param name="cursor">Курсор.</param>
     /// <param name="limit">Лимит.</param>
+    /// <param name="ensureSeed">Создавать синтетический набор при первом чтении.</param>
     /// <returns>Страница исследований.</returns>
     public Page<ObjectView> ListResearch(string did, string? query = null, string scope = "accessible",
-        string? cursor = null, int limit = DefaultLimit)
+        string? cursor = null, int limit = DefaultLimit, bool ensureSeed = true)
     {
-        EnsureSeed(did);
+        if (ensureSeed) EnsureSeed(did);
         var access = Access(did);
         var own = scope == "own";
         if (scope is not ("accessible" or "own" or "counterparties"))
@@ -552,11 +553,12 @@ public sealed class FoundationService
     /// <param name="scope">own, environment или all.</param>
     /// <param name="cursor">Курсор.</param>
     /// <param name="limit">Лимит.</param>
+    /// <param name="ensureSeed">Создавать синтетический набор при первом чтении.</param>
     /// <returns>Страница шаблонов.</returns>
     public Page<ObjectView> ListTemplates(string did, string? query = null, string scope = "own",
-        string? cursor = null, int limit = DefaultLimit)
+        string? cursor = null, int limit = DefaultLimit, bool ensureSeed = true)
     {
-        EnsureSeed(did);
+        if (ensureSeed) EnsureSeed(did);
         var access = Access(did);
         if (scope is not ("own" or "environment" or "all"))
             throw FoundationException.BadRequest("Некорректная область выборки.");
@@ -574,11 +576,12 @@ public sealed class FoundationService
     /// <param name="scope">accessible, own или counterparties.</param>
     /// <param name="cursor">Курсор.</param>
     /// <param name="limit">Лимит.</param>
+    /// <param name="ensureSeed">Создавать синтетический набор при первом чтении.</param>
     /// <returns>Страница утверждений.</returns>
     public Page<ObjectView> ListStatements(string did, string? query = null, string scope = "accessible",
-        string? cursor = null, int limit = DefaultLimit)
+        string? cursor = null, int limit = DefaultLimit, bool ensureSeed = true)
     {
-        EnsureSeed(did);
+        if (ensureSeed) EnsureSeed(did);
         var access = Access(did);
         if (scope is not ("accessible" or "own" or "counterparties"))
             throw FoundationException.BadRequest("Некорректная область выборки.");
@@ -597,11 +600,12 @@ public sealed class FoundationService
     /// <param name="scope">accessible, own или counterparties.</param>
     /// <param name="cursor">Курсор.</param>
     /// <param name="limit">Лимит.</param>
+    /// <param name="ensureSeed">Создавать синтетический набор при первом чтении.</param>
     /// <returns>Страница объектов.</returns>
     public Page<ObjectView> Search(string did, string? query, string? type = null, string scope = "accessible",
-        string? cursor = null, int limit = DefaultLimit)
+        string? cursor = null, int limit = DefaultLimit, bool ensureSeed = true)
     {
-        EnsureSeed(did);
+        if (ensureSeed) EnsureSeed(did);
         var access = Access(did);
         if (scope is not ("accessible" or "own" or "counterparties"))
             throw FoundationException.BadRequest("Некорректная область выборки.");
@@ -621,11 +625,12 @@ public sealed class FoundationService
     /// <param name="counterpartyDid">Фильтр контрагента.</param>
     /// <param name="cursor">Курсор.</param>
     /// <param name="limit">Лимит.</param>
+    /// <param name="ensureSeed">Создавать синтетический набор при первом чтении.</param>
     /// <returns>Страница окружения.</returns>
     public Page<EnvironmentItem> Environment(string did, string? query = null, string? type = null,
-        string? counterpartyDid = null, string? cursor = null, int limit = DefaultLimit)
+        string? counterpartyDid = null, string? cursor = null, int limit = DefaultLimit, bool ensureSeed = true)
     {
-        EnsureSeed(did);
+        if (ensureSeed) EnsureSeed(did);
         var access = Access(did);
         var links = store.ReadLinks().Where(l => l.Active && (l.AgentA == did || l.AgentB == did))
             .Select(l => l.Other(did)!).Distinct(StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);

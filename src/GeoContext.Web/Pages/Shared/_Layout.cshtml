@@ -1,0 +1,50 @@
+@{
+    var title = ViewData["Title"] as string ?? "Геоконтекст";
+    var authenticated = Context.Items["ui-authenticated"] as bool? == true;
+    var subject = Context.Items["ui-subject"] as string;
+}
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>@title · Геоконтекст</title>
+    <link rel="stylesheet" href="/ui.css">
+    <script src="/ui.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+    <a class="brand" href="/"><span class="mark" aria-hidden="true">◎</span> Геоконтекст</a>
+    <nav aria-label="Основная навигация">
+        <a href="/">Обзор</a>
+        <a href="/research">Исследования</a>
+        <a href="/documents">Документы</a>
+        <a href="/search">Поиск</a>
+    </nav>
+    <div class="top-actions">
+        <button type="button" class="ghost" id="theme" title="Сменить тему" aria-label="Сменить тему">◐</button>
+        @if (authenticated)
+        {
+            <form method="post" action="/auth/logout" class="inline-form">
+                <button type="submit" class="ghost">Выйти</button>
+            </form>
+        }
+        else
+        {
+            <a class="button-link" href="/auth/login">Войти</a>
+        }
+    </div>
+</header>
+<main class="shell">
+    @RenderBody()
+</main>
+<footer class="footer">
+    <span>GeoContext · данные остаются на узле</span>
+    @if (authenticated && !string.IsNullOrEmpty(subject))
+    {
+        <span title="@subject">Сессия: @UiPageModel.ShortDid(subject)</span>
+    }
+</footer>
+</body>
+</html>

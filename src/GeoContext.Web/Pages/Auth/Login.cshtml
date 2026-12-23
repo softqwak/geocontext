@@ -1,0 +1,34 @@
+@page "/auth/login"
+@model GeoContext.Pages.LoginModel
+@{
+    ViewData["Title"] = "Вход";
+}
+<section class="card auth-card">
+    <p class="eyebrow">Геоконтекст</p>
+    <h1>Вход через агента</h1>
+    <p class="lead">Введите HTTPS-ссылку подтверждённого агента Cybercore. Пароль вводится только на странице агента и не передаётся узлу.</p>
+    @if (!string.IsNullOrWhiteSpace(Model.Message))
+    {
+        <p class="notice warn" role="alert">@Model.Message</p>
+    }
+    @if (Model.Agents.Count > 0)
+    {
+        <h2>Настроенные агенты</h2>
+        <ul class="list">
+            @foreach (var agent in Model.Agents)
+            {
+                <li>
+                    <a href="/api/v1/session/login?agent=@Uri.EscapeDataString(agent.Url)">@agent.Name</a>
+                    <small>@agent.Url</small>
+                </li>
+            }
+        </ul>
+    }
+    <h2>Другой агент</h2>
+    <form method="get" action="/api/v1/session/login" class="stack">
+        <label for="agent">Адрес агента</label>
+        <input id="agent" name="agent" type="url" required value="@Model.Entered" placeholder="https://имя.hub.cybercore-hub.ru/" />
+        <button type="submit">Войти через агента</button>
+    </form>
+    <p class="muted">Вход выполняется по протоколу VIEWER-ASSERTION/2 для подтверждённых агентов. Локальные исследования доступны только после проверки сессии и с учётом прав.</p>
+</section>

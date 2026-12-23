@@ -1,0 +1,18 @@
+@page "/reports/{id:guid}/{version:int}"
+@model GeoContext.Pages.ReportDetailModel
+@{
+    ViewData["Title"] = Model.Report?.Content.ResearchTitle ?? "Отчёт";
+}
+@if (Model.Report != null)
+{
+    <partial name="_ReportDetails" model="Model.Report" />
+    <section class="card">
+        <h2>Параметры запуска</h2>
+        <pre>@Model.Parameters</pre>
+        @if (!string.IsNullOrEmpty(Model.ModelExchange))
+        {
+            <h2>Обмен с моделью</h2>
+            <pre>@Model.ModelExchange</pre>
+        }
+    </section>
+}

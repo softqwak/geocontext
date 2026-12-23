@@ -1,0 +1,55 @@
+@page "/documents"
+@model GeoContext.Pages.DocumentsModel
+@{
+    ViewData["Title"] = "Документы";
+    var documents = Model.Documents;
+}
+<div class="section-head">
+    <div>
+        <p class="eyebrow">Библиотека</p>
+        <h1>Документы</h1>
+        <p class="muted">@(Model.RagSettings.Enabled ? "Смысловой поиск включён" : "Смысловой поиск отключён")</p>
+    </div>
+</div>
+@if (!Model.IsAuthenticated)
+{
+    <section class="card">
+        <p>Войдите через агента, чтобы загружать и читать документы локального узла.</p>
+        <a class="button-link primary" href="/auth/login">Войти</a>
+    </section>
+}
+else
+{
+    @if (!string.IsNullOrWhiteSpace(Model.Error))
+    {
+        <section class="notice warn" role="alert">@Model.Error</section>
+    }
+    <section class="card">
+        <h2>Загрузить документ</h2>
+        <p class="muted">Поддерживаются PDF, DOCX, HTML, TXT и MD. Загрузка выполняется только по явной команде и создаёт версию документа.</p>
+        <form method="post" action="/documents?handler=upload" enctype="multipart/form-data" class="row">
+            <input type="file" name="file" accept=".pdf,.docx,.html,.htm,.txt,.md,.markdown" required aria-label="Файл" />
+            <button type="submit">Загрузить</button>
+        </form>
+    </section>
+    <section class="card">
+        <h2>Доступные версии</h2>
+        @if (documents.Count == 0)
+        {
+            <p class="muted">Документов пока нет.</p>
+        }
+        else
+        {
+            <ul class="list">
+                @foreach (var doc in documents)
+                {
+                    var key = doc.Revision.Key;
+                    <li>
+                        <a href="/documents/@key.Id/@key.Version">@doc.Revision.Text</a>
+                        <small>версия @key.Version · @(doc.State?.State ?? "pending")</small>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}

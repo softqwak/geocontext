@@ -18,6 +18,8 @@ internal static class AccountEndpoints
             var db = http.RequestServices.GetRequiredService<Store>();
             var ticket = db.Read(http.Request.Cookies[cookie], DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             if (ticket == null) return Problem(http, 401, "unauthenticated", "Требуется активный сеанс.");
+            if (directory != null && !directory.AllowsSession(ticket.Subject))
+                return Problem(http, 403, "forbidden", "Доверие к агенту отозвано.");
             http.Items["user"] = ticket;
             try
             {
@@ -81,9 +83,16 @@ internal static class AccountEndpoints
             var usage = service.GetStats(Owner(http).Subject, "all", "UTC").Llm;
             var databaseBytes = FileSize(Path.Combine(paths.Data, "geo.db"));
             var libraryBytes = DirectorySize(Path.Combine(paths.Data, "documents"));
-            var ragStatus = rag.Enabled ? "ok" : "degraded";
-            var overall = !databaseOk ? "down" : rag.Enabled ? "ok" : "degraded";
-            var models = await BuildModels(service, rag, ragClient, http.RequestAborted);
+            var health = rag.Enabled ? await ragClient.HealthAsync(http.RequestAborted) : null;
+            var models = BuildModels(service, rag, health);
+            var ragConfigured = rag.Enabled;
+            var ragAvailable = ragConfigured && health != null;
+            var modelsReady = ragConfigured && health?.Embedding == true && health?.Reranker == true;
+            var ragStatus = !ragConfigured ? "disabled"
+                : !ragAvailable ? "down"
+                : modelsReady ? "ok" : "degraded";
+            var overall = !databaseOk ? "down"
+                : !ragConfigured || !ragAvailable || !modelsReady ? "degraded" : "ok";
             var services = new object[]
             {
                 new { id = "api", role = "api", name = "API Геоконтекста", version = Journal.Version,
@@ -91,7 +100,8 @@ internal static class AccountEndpoints
                 new { id = "database", role = "database", name = "База данных SQLite", version = (string?)null,
                     status = databaseOk ? "ok" : "down", available = databaseOk },
                 new { id = "rag", role = "rag", name = "Сервис RAG", version = (string?)null,
-                    status = ragStatus, available = rag.Enabled }
+                    status = ragStatus, available = ragAvailable, configured = ragConfigured,
+                    enabled = ragConfigured, modelsReady }
             };
             var dependencies = new object[]
             {
@@ -140,7 +150,10 @@ internal static class AccountEndpoints
 
         group.MapGet("/node/models", async (AccountService service, RagSettings rag, IRagClient ragClient,
             HttpContext http) =>
-            Results.Json(await BuildModels(service, rag, ragClient, http.RequestAborted)));
+        {
+            var health = rag.Enabled ? await ragClient.HealthAsync(http.RequestAborted) : null;
+            return Results.Json(BuildModels(service, rag, health));
+        });
 
         group.MapGet("/node/rag", (AccountService service) => Results.Json(service.GetRagConfig()));
 
@@ -201,6 +214,8 @@ internal static class AccountEndpoints
                 var (agent, error) = agents.AddAgent(input.Name, input.Url, input.Did);
                 if (agent is null)
                 {
+                    if (error == "storage_error")
+                        return Problem(http, 503, "unavailable", AgentErrorText(error));
                     var status = error switch
                     {
                         "agent_exists" or "did_exists" => 409,
@@ -215,8 +230,12 @@ internal static class AccountEndpoints
             group.MapPost("/agents/remove", (HttpContext http, AgentUrlInput input, Journal journal,
                 PublicAgentDirectory agents) =>
             {
-                if (!agents.RemoveAgent(input.Url))
+                if (!agents.TryRemoveAgent(input.Url, out var removeError))
+                {
+                    if (removeError == "storage_error")
+                        return Problem(http, 503, "unavailable", AgentErrorText(removeError));
                     return Problem(http, 404, "agent_not_found", "Агент не найден среди добавленных через кабинет.");
+                }
                 journal.Write(http, AuditEvent.AgentRemoved, Owner(http).Subject);
                 return Results.Json(DirectoryState());
             });
@@ -279,15 +298,14 @@ internal static class AccountEndpoints
         "did_exists" => "Агент с таким DID уже подключён.",
         "limit_reached" => "Достигнут предел дополнительных агентов.",
         "not_public" => "Подключение агентов доступно только в публичном кабинете.",
+        "storage_error" => "Не удалось сохранить реестр агентов.",
         _ => "Не удалось добавить агента."
     };
 
-    private static async Task<object> BuildModels(AccountService service, RagSettings rag, IRagClient ragClient,
-        CancellationToken ct)
+    private static object BuildModels(AccountService service, RagSettings rag, RagHealthResult? health)
     {
         var config = service.GetRagConfig();
         var keyStatus = service.GetLlmKeyStatus();
-        var health = rag.Enabled ? await ragClient.HealthAsync(ct) : null;
         var embeddingReady = rag.Enabled && health?.Embedding == true;
         var rerankerReady = rag.Enabled && health?.Reranker == true;
         var provider = keyStatus.Configured ? keyStatus.Provider : config.Provider;

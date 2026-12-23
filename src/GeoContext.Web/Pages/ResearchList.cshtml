@@ -1,0 +1,60 @@
+@page "/research"
+@model GeoContext.Pages.ResearchListModel
+@{
+    ViewData["Title"] = "Исследования";
+}
+@if (!Model.IsAuthenticated)
+{
+    <section class="card">
+        <h1>Исследования</h1>
+        <p>Чтобы открыть доступные локальные исследования, войдите через агента Cybercore. Если агент уже был отключён, сохранённая сессия продолжает работать до истечения срока.</p>
+        <a class="button-link primary" href="/auth/login">Войти</a>
+    </section>
+}
+else
+{
+    <div class="section-head">
+        <div>
+            <p class="eyebrow">Каталог</p>
+            <h1>Доступные исследования</h1>
+        </div>
+        <a class="button-link" href="/">На главную</a>
+    </div>
+    <section class="card">
+        @if (Model.ResearchItems.Count == 0)
+        {
+            <p class="muted">Доступных исследований нет.</p>
+        }
+        else
+        {
+            <ul class="list">
+                @foreach (var item in Model.ResearchItems)
+                {
+                    <li>
+                        <a href="/research/@item.Key.Id/@item.Key.Version">@UiPageModel.ViewTitle(item)</a>
+                        <small>версия @item.Key.Version · автор @UiPageModel.ShortDid(item.HomeDid) · @UiPageModel.FormatDate(item.UpdatedAt)</small>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+    <section class="card">
+        <h2>Сохранённые RAG-результаты</h2>
+        @if (Model.Runs.Count == 0)
+        {
+            <p class="muted">RAG-запусков нет.</p>
+        }
+        else
+        {
+            <ul class="list">
+                @foreach (var run in Model.Runs)
+                {
+                    <li>
+                        <a href="/runs/@run.Key.Id/@run.Key.Version">@run.Question</a>
+                        <small>@UiPageModel.FormatDate(run.Created) @(run.Failure == null ? "результат" : "сбой: " + run.Failure)</small>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}

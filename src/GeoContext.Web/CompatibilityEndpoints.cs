@@ -56,8 +56,17 @@ internal static class CompatibilityEndpoints
             var db = http.RequestServices.GetRequiredService<Store>();
             var ticket = db.Read(http.Request.Cookies[ViewerEndpoints.SessionCookie], Now());
             if (ticket == null) return Results.Unauthorized();
+            if (!directory.AllowsSession(ticket.Subject))
+                return Problem(http, 403, "forbidden", "Доверие к агенту отозвано.");
             http.Items["user"] = ticket;
-            return await next(context);
+            try
+            {
+                return await next(context);
+            }
+            catch (FoundationException ex)
+            {
+                return Problem(http, ex.Status, ex.Code, ex.Message, ex.FieldErrors);
+            }
         });
 
         materials.MapGet("/", (HttpContext http, FoundationService service, string? cursor, int? limit) =>
@@ -83,21 +92,22 @@ internal static class CompatibilityEndpoints
             });
         });
         materials.MapGet("/{id:guid}/versions", (Guid id, HttpContext http, FoundationService service,
-            IFoundationStore store) =>
+            IFoundationStore store, string? cursor, int? limit) =>
         {
             var ticket = (Ticket)http.Items["user"]!;
-            var items = store.FindById(id)
-                .Where(v => v.Type == ObjectTypes.Material)
-                .OrderByDescending(v => v.Key.Version)
-                .Select(v =>
-                {
-                    try { return MaterialView(service.GetTyped(ticket.Subject, ObjectTypes.Material, v.Key)); }
-                    catch (FoundationException) { return null; }
-                })
-                .Where(item => item != null)
-                .Take(100)
-                .ToArray();
-            return Results.Ok(new { items, nextCursor = (string?)null });
+            var offset = DecodeCursor(cursor);
+            var take = limit is null or <= 0 ? 100 : Math.Min(limit.Value, 100);
+            var accessible = new List<object>();
+            foreach (var version in store.FindById(id)
+                         .Where(v => v.Type == ObjectTypes.Material)
+                         .OrderByDescending(v => v.Key.Version))
+            {
+                try { accessible.Add(MaterialView(service.GetTyped(ticket.Subject, ObjectTypes.Material, version.Key))); }
+                catch (FoundationException) { }
+            }
+            var page = accessible.Skip(offset).Take(take).ToArray();
+            var next = offset + page.Length < accessible.Count ? EncodeCursor(offset + page.Length) : null;
+            return Results.Ok(new { items = page, nextCursor = next });
         });
         materials.MapGet("/{id:guid}/{version:int}", (Guid id, int version, HttpContext http, FoundationService service) =>
         {
@@ -173,6 +183,44 @@ internal static class CompatibilityEndpoints
     }
 
     private static string ShortDid(string did) => did.Length <= 24 ? did : did[..16] + "…" + did[^4..];
+
+    private static string EncodeCursor(int offset)
+    {
+        if (offset <= 0) return "";
+        var raw = JsonSerializer.SerializeToUtf8Bytes(new { o = offset });
+        return Convert.ToBase64String(raw).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    }
+
+    private static int DecodeCursor(string? cursor)
+    {
+        if (string.IsNullOrWhiteSpace(cursor)) return 0;
+        try
+        {
+            var raw = cursor.Replace('-', '+').Replace('_', '/');
+            var bytes = Convert.FromBase64String(raw.PadRight((raw.Length + 3) / 4 * 4, '='));
+            using var doc = JsonDocument.Parse(bytes);
+            var offset = doc.RootElement.GetProperty("o").GetInt32();
+            if (offset < 0) throw new FormatException();
+            return offset;
+        }
+        catch (Exception)
+        {
+            throw FoundationException.BadRequest("Некорректный курсор.");
+        }
+    }
+
+    private static IResult Problem(HttpContext http, int status, string code, string detail,
+        IReadOnlyDictionary<string, string>? fieldErrors = null) =>
+        Results.Json(new
+        {
+            type = "urn:geocontext:problem:" + code,
+            title = code,
+            status,
+            code,
+            detail,
+            correlationId = http.TraceIdentifier,
+            fieldErrors = fieldErrors?.ToDictionary(x => x.Key, x => new[] { x.Value })
+        }, statusCode: status, contentType: "application/problem+json");
 
     private static string ContentString(ObjectView view, string name, string fallback) =>
         view.Content.ValueKind == JsonValueKind.Object && view.Content.TryGetProperty(name, out var value) &&

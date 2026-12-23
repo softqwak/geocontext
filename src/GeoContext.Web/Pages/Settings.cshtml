@@ -1,0 +1,26 @@
+@page "/settings"
+@model GeoContext.Pages.SettingsModel
+@{
+    ViewData["Title"] = "Настройки";
+}
+<div class="section-head">
+    <div>
+        <p class="eyebrow">Сессия и узел</p>
+        <h1>Настройки</h1>
+    </div>
+</div>
+<section class="card">
+    <h2>Идентификаторы</h2>
+    <dl class="facts">
+        <dt>DID владельца сессии</dt>
+        <dd><code>@Model.Ticket!.Subject</code></dd>
+        <dt>DID сервиса</dt>
+        <dd><code>@Model.ServiceDid</code></dd>
+        <dt>Сессия действует до</dt>
+        <dd>@Model.ExpiresAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</dd>
+        <dt>Режим развёртывания</dt>
+        <dd>@(Model.Deployment.Public ? "Публичный" : "Локальный")</dd>
+        <dt>RAG</dt>
+        <dd>@(Model.RagSettings.Enabled ? "включён" : "отключён")</dd>
+    </dl>
+</section>

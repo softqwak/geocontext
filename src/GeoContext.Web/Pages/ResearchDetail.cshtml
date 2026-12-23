@@ -1,0 +1,93 @@
+@page "/research/{id:guid}/{version:int}"
+@model GeoContext.Pages.ResearchDetailModel
+@{
+    ViewData["Title"] = Model.Title;
+}
+<div class="section-head">
+    <div>
+        <p class="eyebrow">Исследование · версия @Model.ResearchView!.Key.Version</p>
+        <h1>@Model.Title</h1>
+        <p class="muted">Автор @UiPageModel.ShortDid(Model.ResearchView.HomeDid) · @UiPageModel.FormatDate(Model.ResearchView.UpdatedAt)</p>
+    </div>
+    <a class="button-link" href="/research">К списку</a>
+</div>
+
+<section class="card">
+    <h2>Вопросы и источники</h2>
+    @if (Model.Questions.Count == 0)
+    {
+        <p class="muted">Вопросы недоступны или не заданы.</p>
+    }
+    @foreach (var item in Model.Questions)
+    {
+        <article class="item">
+            <p class="eyebrow">Вопрос @item.Question.Key.Version</p>
+            <h3>@item.Text</h3>
+            @if (item.Materials.Count == 0 && item.Statements.Count == 0)
+            {
+                <p class="muted">Источники не привязаны или недоступны.</p>
+            }
+            @foreach (var material in item.Materials)
+            {
+                <div class="source-row">
+                    <span class="badge">@material.Type</span>
+                    <a href="/materials/@material.Key.Id/@material.Key.Version">@UiPageModel.ViewTitle(material)</a>
+                    <small>версия @material.Key.Version</small>
+                </div>
+                @if (material.Content.ValueKind == JsonValueKind.Object &&
+                     material.Content.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String &&
+                     !string.IsNullOrWhiteSpace(text.GetString()))
+                {
+                    <p class="fragment">@text.GetString()</p>
+                }
+            }
+            @foreach (var statement in item.Statements)
+            {
+                <div class="source-row">
+                    <span class="badge soft">утверждение</span>
+                    <span>@statement.Title</span>
+                    <small>версия @statement.Version</small>
+                </div>
+                <p class="fragment">@statement.Text</p>
+            }
+        </article>
+    }
+</section>
+
+@if (!string.IsNullOrEmpty(Model.AdditionalFields))
+{
+    <section class="card">
+        <h2>Параметры исследования</h2>
+        <pre>@Model.AdditionalFields</pre>
+    </section>
+}
+
+<section class="card">
+    <h2>Запуски и результаты</h2>
+    @if (Model.Runs.Count == 0)
+    {
+        <p class="muted">Запусков пока нет.</p>
+    }
+    else
+    {
+        <ul class="list">
+            @foreach (var run in Model.Runs)
+            {
+                <li>
+                    <a href="/runs/@run.Run.Id/@run.Run.Version">Запуск @run.Run.Version · @run.State</a>
+                    <small>
+                        @UiPageModel.FormatDate(run.StartedAt)
+                        @if (run.Report is Address report)
+                        {
+                            <a href="/reports/@report.Id/@report.Version">Открыть отчёт →</a>
+                        }
+                    </small>
+                    @if (!string.IsNullOrWhiteSpace(run.Failure))
+                    {
+                        <p class="notice warn">@run.Failure</p>
+                    }
+                </li>
+            }
+        </ul>
+    }
+</section>

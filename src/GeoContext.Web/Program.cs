@@ -1,8 +1,12 @@
+using System.Text.Encodings.Web;
+using System.Text.Unicode;
 using System.Threading.RateLimiting;
 using GeoContext;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.WebEncoders;
 
 var builder = WebApplication.CreateBuilder(args);
 var deployment = Deployment.Read(builder.Configuration);
@@ -62,6 +66,15 @@ if (deployment.Public)
 }
 builder.Services.AddDbContext<Store>(o => o.UseSqlite($"Data Source={Path.Combine(storage.Data, "geo.db")}"));
 builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(storage.Keys));
+builder.Services.Configure<WebEncoderOptions>(options =>
+    options.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
+builder.Services.AddRazorPages(options =>
+{
+    // Изменяющие запросы защищены проверкой Origin в UseViewer, как и HTTP API.
+    options.Conventions.ConfigureFilter(new IgnoreAntiforgeryTokenAttribute());
+    options.Conventions.AddPageRoute("/ResearchList", "workspace");
+    options.Conventions.AddPageRoute("/RunDetail", "results/{id:guid}/{version:int}");
+});
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = 16384);
 builder.Services.AddDbContext<AuditStore>(o => o.UseSqlite($"Data Source={Path.Combine(storage.Audit, "events.db")}"));
 builder.Services.AddScoped<Journal>();
@@ -129,13 +142,16 @@ app.Lifetime.ApplicationStarted.Register(() => log.LogInformation(1000, "Started
 app.Lifetime.ApplicationStopping.Register(() => log.LogInformation(1001, "Stopping {Version} {CorrelationId}", Journal.Version, Guid.NewGuid()));
 app.Use(Journal.Observe);
 app.UseViewer(deployment);
+app.UseStaticFiles();
 app.UseRouting();
 if (deployment.Public) app.UseRateLimiter();
 var agentDirectory = app.Services.GetRequiredService<PublicAgentDirectory>();
-app.MapViewer(deployment, viewerSigner, agentDirectory);
-app.MapFoundation(ViewerEndpoints.SessionCookie);
+app.MapViewer(deployment, viewerSigner, agentDirectory, embeddedUi: true);
+app.MapFoundation(ViewerEndpoints.SessionCookie, agentDirectory);
 app.MapCompatibility(deployment, viewerSigner, agentDirectory);
-app.MapDocuments(ViewerEndpoints.SessionCookie, deployment);
-app.MapRag(ViewerEndpoints.SessionCookie);
+app.MapDocuments(ViewerEndpoints.SessionCookie, deployment, agentDirectory);
+app.MapRag(ViewerEndpoints.SessionCookie, agentDirectory);
 app.MapAccount(ViewerEndpoints.SessionCookie, agentDirectory);
+app.MapEmbeddedUiAssets();
+app.MapRazorPages();
 app.Run();

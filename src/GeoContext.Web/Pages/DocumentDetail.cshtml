@@ -1,0 +1,24 @@
+@page "/documents/{id:guid}/{version:int}"
+@model GeoContext.Pages.DocumentDetailModel
+@{
+    var doc = Model.Document!;
+    var key = doc.Revision.Key;
+    ViewData["Title"] = doc.Revision.Text;
+}
+<div class="section-head">
+    <div>
+        <p class="eyebrow">Документ · версия @key.Version</p>
+        <h1>@doc.Revision.Text</h1>
+        <p class="muted">@(doc.Revision.Document?.Mime) · @(doc.Revision.Document?.Size) байт · состояние индексации: @(doc.State?.State ?? "pending")</p>
+    </div>
+    <a class="button-link" href="/documents">К документам</a>
+</div>
+<section class="card">
+    @if (!string.IsNullOrWhiteSpace(doc.State?.Error))
+    {
+        <p class="notice warn">@doc.State.Error</p>
+    }
+    <p>Оригинал доступен только текущему владельцу сессии.</p>
+    <p><a class="button-link primary" href="/api/documents/@key.Id/@key.Version/content">Открыть оригинал ↗</a></p>
+    <p class="muted">Адрес версии: @key.Id / @key.Version</p>
+</section>

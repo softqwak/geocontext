@@ -1,0 +1,44 @@
+@model GeoContext.Pages.UiReportView
+@{
+    var report = Model.Response.Report;
+    var content = Model.Content;
+}
+<header class="detail-head">
+    <p class="eyebrow">Отчёт · версия @report.Key.Version</p>
+    <h1>@content.ResearchTitle</h1>
+    <p class="muted">Запуск <a href="/runs/@content.Run.Id/@content.Run.Version">@content.Run.Id · v@content.Run.Version</a> · исследование <a href="/research/@content.Research.Id/@content.Research.Version">v@content.Research.Version</a> · исполнитель @UiPageModel.ShortDid(content.ExecutorDid)</p>
+</header>
+
+<section class="card">
+    <h2>Вывод по вопросам</h2>
+    @foreach (var answer in content.Answers)
+    {
+        <article class="item">
+            <p class="eyebrow">Вопрос</p>
+            <h3>@answer.QuestionText</h3>
+            <p>
+                <span class="badge">@answer.Status</span>
+                <span class="badge soft">уверенность @(Math.Round(answer.Confidence * 100))%</span>
+            </p>
+            <p class="answer">@answer.Answer</p>
+            <p class="muted">@answer.ConfidenceExplanation</p>
+            @if (answer.Model != null)
+            {
+                <p class="muted">Модель: @answer.Model.Provider · @answer.Model.Model · промпт @answer.Model.PromptVersion · токенов @answer.Model.Usage.TotalTokens</p>
+            }
+            @if (answer.Evidence.Length > 0)
+            {
+                <h4>Источники и фрагменты</h4>
+                @foreach (var evidence in answer.Evidence)
+                {
+                    <div class="source-row">
+                        <span class="badge soft">[@evidence.Material.Version]</span>
+                        <a href="/materials/@evidence.Material.Id/@evidence.Material.Version">@evidence.MaterialTitle</a>
+                        <small>@evidence.MaterialKind</small>
+                    </div>
+                    <p class="fragment">@evidence.Fragment</p>
+                }
+            }
+        </article>
+    }
+</section>

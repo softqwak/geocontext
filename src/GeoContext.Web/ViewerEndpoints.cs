@@ -31,9 +31,15 @@ internal static class ViewerEndpoints
             ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
             ctx.Response.Headers["X-Frame-Options"] = "DENY";
             ctx.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
-            ctx.Response.Headers.ContentSecurityPolicy = deployment.Public
+            var currentHost = ctx.Request.Host.Host;
+            var landingHostForPolicy = deployment.Public
+                ? (deployment.ViewerV2 ? HostOf(deployment.LandingOrigin) : HostOf(deployment.Origin))
+                : null;
+            var showcaseHost = deployment.Public &&
+                string.Equals(currentHost, landingHostForPolicy, StringComparison.OrdinalIgnoreCase);
+            ctx.Response.Headers.ContentSecurityPolicy = showcaseHost
                 ? "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
-                : "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
+                : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'";
 
             var path = ctx.Request.Path.Value ?? "/";
             var method = ctx.Request.Method;
@@ -121,12 +127,28 @@ internal static class ViewerEndpoints
         || HttpMethods.IsPost(method) && path == "/auth/start" && deployment.ViewerV2
         || HttpMethods.IsPost(method) && path == ViewerV2.ExchangePath && deployment.ViewerV2
         || HttpMethods.IsPost(method) && path == "/api/auth/logout"
-        || HttpMethods.IsDelete(method) && path == "/api/v1/session";
+        || HttpMethods.IsDelete(method) && path == "/api/v1/session"
+        || IsEmbeddedUiRequest(method, path);
+
+    private static bool IsEmbeddedUiRequest(string method, string path)
+    {
+        if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method))
+            return path is "/" or "/auth/login" or "/auth/callback" or "/ui.css" or "/ui.js"
+                       or "/search" or "/documents" or "/workspace" or "/history" or "/settings"
+                   || path.StartsWith("/research/", StringComparison.Ordinal)
+                   || path.StartsWith("/runs/", StringComparison.Ordinal)
+                   || path.StartsWith("/reports/", StringComparison.Ordinal)
+                   || path.StartsWith("/documents/", StringComparison.Ordinal)
+                   || path.StartsWith("/materials/", StringComparison.Ordinal)
+                   || path.StartsWith("/results/", StringComparison.Ordinal);
+        return HttpMethods.IsPost(method) &&
+            path is "/ask" or "/documents" or "/auth/logout";
+    }
 
     private static string HostOf(string origin) => new Uri(origin).Host;
 
     internal static void MapViewer(this WebApplication app, Deployment deployment, ViewerV2Signer signer,
-        PublicAgentDirectory directory)
+        PublicAgentDirectory directory, bool embeddedUi = false)
     {
         var did = signer.Did;
         app.MapGet("/health", (Store db, AuditStore audit) =>
@@ -134,15 +156,19 @@ internal static class ViewerEndpoints
 
         if (deployment.Public)
         {
-            if (!deployment.ViewerV2)
+            if (!embeddedUi)
             {
-                app.MapMethods("/", ["GET", "HEAD"], () => Results.Content(PublicPage.Html(did), "text/html; charset=utf-8"));
-                return;
+                if (!deployment.ViewerV2)
+                {
+                    app.MapMethods("/", ["GET", "HEAD"], () => Results.Content(PublicPage.Html(did), "text/html; charset=utf-8"))
+                        .RequireHost(HostOf(deployment.Origin));
+                    return;
+                }
+                app.MapMethods("/", ["GET", "HEAD"], (HttpContext ctx) =>
+                        Results.Content(PublicPage.Html(did), "text/html; charset=utf-8"))
+                    .RequireHost(HostOf(deployment.LandingOrigin));
             }
-            app.MapMethods("/", ["GET", "HEAD"], (HttpContext ctx) =>
-                string.Equals(ctx.Request.Host.Host, HostOf(deployment.LandingOrigin), StringComparison.OrdinalIgnoreCase)
-                    ? Results.Content(PublicPage.Html(did), "text/html; charset=utf-8")
-                    : Results.NotFound());
+            else if (!deployment.ViewerV2) return;
         }
 
         var start = app.MapPost("/auth/start", (Start input, HttpContext ctx, Store db, Journal journal) =>

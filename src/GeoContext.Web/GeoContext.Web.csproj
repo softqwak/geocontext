@@ -2,6 +2,8 @@
 <ItemGroup>
   <InternalsVisibleTo Include="GeoContext.Rag.Tests" />
   <ProjectReference Include="../../src/GeoContext.Infrastructure/GeoContext.Infrastructure.csproj" />
+  <EmbeddedResource Include="wwwroot/ui.css" LogicalName="GeoContext.Web.Assets.ui.css" />
+  <EmbeddedResource Include="wwwroot/ui.js" LogicalName="GeoContext.Web.Assets.ui.js" />
 
 </ItemGroup>
 </Project>

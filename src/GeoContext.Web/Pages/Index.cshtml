@@ -1,0 +1,141 @@
+@page
+@model GeoContext.Pages.IndexModel
+@{
+    ViewData["Title"] = "Обзор";
+    var documents = Model.Documents;
+}
+@if (!Model.IsAuthenticated)
+{
+    <section class="hero card">
+        <p class="eyebrow">Локальный узел Геоконтекста</p>
+        <h1>Проверяемые ответы по вашим документам</h1>
+        <p class="lead">Встроенный интерфейс работает вместе с сервером: задайте вопрос, проверьте готовое исследование и перейдите к источнику. Для сохранения версий информационных объектов нужна явная команда и вход через агента Cybercore.</p>
+        <div class="actions">
+            <a class="button-link primary" href="/auth/login">Войти через агента</a>
+            <a class="button-link" href="/health">Проверка сервера</a>
+        </div>
+        @if (Model.Agents.Count > 0)
+        {
+            <p class="muted">Настроенные агенты: @string.Join(", ", Model.Agents.Select(a => a.Name))</p>
+        }
+        else
+        {
+            <p class="muted">Агент не настроен. Вход можно выполнить по HTTPS-ссылке подтверждённого агента на странице входа.</p>
+        }
+    </section>
+}
+else
+{
+    <section class="hero compact">
+        <div>
+            <p class="eyebrow">Рабочий обзор</p>
+            <h1>Что проверим?</h1>
+            <p class="lead">Задайте вопрос по документу или откройте уже сохранённое исследование. Поиск и просмотр не создают новых версий.</p>
+        </div>
+        <form method="get" action="/search" class="search-card">
+            <label for="q">Поиск по доступным материалам и исследованиям</label>
+            <div class="row">
+                <input id="q" name="q" type="search" placeholder="Например, охранная зона" />
+                <button type="submit">Найти</button>
+            </div>
+        </form>
+    </section>
+
+    <div class="grid two">
+        <section class="card">
+            <h2>Быстрый вопрос по документу</h2>
+            @if (!Model.RagSettings.Enabled)
+            {
+                <p class="notice warn">Смысловой поиск (RAG) отключён в настройках узла. Ранее сохранённые результаты остаются доступны ниже, а для нового ответа включите RAG и запустите сервис.</p>
+            }
+            <form method="post" action="/ask" class="stack">
+                @if (documents.Count == 0)
+                {
+                    <p class="muted">Документов пока нет. <a href="/documents">Загрузите документ</a>, чтобы задать по нему вопрос.</p>
+                }
+                else
+                {
+                    <label for="document">Документ</label>
+                    <select id="document" name="document">
+                        @foreach (var doc in documents)
+                        {
+                            var key = doc.Revision.Key;
+                            <option value="@key.Id:@key.Version">@doc.Revision.Text · версия @key.Version · @(doc.State?.State ?? "pending")</option>
+                        }
+                    </select>
+                }
+                <label for="question">Вопрос</label>
+                <textarea id="question" name="question" rows="3" maxlength="8192" placeholder="Что указано в документе?"></textarea>
+                <div class="row">
+                    <label class="inline">Режим
+                        <select name="mode">
+                            <option value="fast">Быстрый</option>
+                            <option value="quality">Качественный</option>
+                            <option value="russian">Русский</option>
+                        </select>
+                    </label>
+                    <label class="inline">Фрагментов
+                        <input name="topK" type="number" min="1" max="50" value="6" />
+                    </label>
+                </div>
+                <button type="submit">Отправить вопрос</button>
+            </form>
+        </section>
+
+        <section class="card">
+            <div class="section-head">
+                <h2>Доступные исследования</h2>
+                <a href="/research">Все →</a>
+            </div>
+            @if (Model.ResearchItems.Count == 0)
+            {
+                <p class="muted">Сохранённых исследований пока нет.</p>
+            }
+            else
+            {
+                <ul class="list">
+                    @foreach (var item in Model.ResearchItems)
+                    {
+                        <li>
+                            <a href="/research/@item.Key.Id/@item.Key.Version">@UiPageModel.ViewTitle(item)</a>
+                            <small>версия @item.Key.Version · @UiPageModel.ShortDid(item.HomeDid)</small>
+                        </li>
+                    }
+                </ul>
+            }
+        </section>
+    </div>
+
+    <section class="card">
+        <div class="section-head">
+            <h2>Сохранённые ответы</h2>
+            <span class="muted">Старые ссылки продолжают открывать исходный результат</span>
+        </div>
+        @if (Model.Runs.Count == 0)
+        {
+            <p class="muted">RAG-запусков пока нет.</p>
+        }
+        else
+        {
+            <ul class="list">
+                @foreach (var run in Model.Runs)
+                {
+                    <li>
+                        <a href="/runs/@run.Key.Id/@run.Key.Version">@run.Question</a>
+                        <small>
+                            @UiPageModel.FormatDate(run.Created)
+                            @if (run.Failure != null)
+                            {
+                                <span class="badge fail">сбой</span>
+                            }
+                            else
+                            {
+                                <span class="badge ok">результат</span>
+                            }
+                        </small>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}

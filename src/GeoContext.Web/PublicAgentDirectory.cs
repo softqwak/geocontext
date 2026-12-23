@@ -35,13 +35,18 @@ internal sealed class PublicAgentDirectory
     private readonly object gate = new();
     private readonly Deployment deployment;
     private readonly string path;
+    private readonly Func<string, string, bool>? replaceFile;
     private readonly List<StoredAgent> dynamicAgents;
     private readonly List<StoredRequest> requests;
 
     /// <summary>Создаёт реестр и загружает сохранённые записи.</summary>
-    public PublicAgentDirectory(Deployment deployment, StoragePaths storage)
+    /// <param name="deployment">Параметры развёртывания.</param>
+    /// <param name="storage">Каталоги данных узла.</param>
+    /// <param name="replaceFile">Необязательная проверяемая замена файла реестра для тестов.</param>
+    public PublicAgentDirectory(Deployment deployment, StoragePaths storage, Func<string, string, bool>? replaceFile = null)
     {
         this.deployment = deployment;
+        this.replaceFile = replaceFile;
         path = Path.Combine(storage.Data, "public-agents.json");
         var stored = Load();
         dynamicAgents = stored?.Agents?.Where(IsValidStored).ToList() ?? [];
@@ -115,6 +120,11 @@ internal sealed class PublicAgentDirectory
         }
     }
 
+    /// <summary>Проверяет, сохраняет ли режим развёртывания допуск DID для активных сессий.</summary>
+    /// <param name="did">DID владельца сессии.</param>
+    /// <returns>Истина, если DID доверен либо проверка доверия не применяется.</returns>
+    internal bool AllowsSession(string did) => !deployment.ViewerV2 || IsOwnerDid(did);
+
     /// <summary>Регистрирует запрос неизвестного агента для уведомления владельца.</summary>
     /// <returns>Истина, если запрос появился впервые.</returns>
     public bool RecordRequest(string origin)
@@ -128,25 +138,28 @@ internal sealed class PublicAgentDirectory
 
             var now = DateTimeOffset.UtcNow;
             PruneRequests(now);
-            var existing = requests.FirstOrDefault(r =>
+            var next = requests.Select(Clone).ToList();
+            var existing = next.FirstOrDefault(r =>
                 string.Equals(r.Url, origin, StringComparison.OrdinalIgnoreCase));
             if (existing is not null)
             {
                 existing.Attempts++;
                 existing.LastSeenAt = now;
-                Save();
+                if (!TrySave(dynamicAgents, next)) return false;
+                ReplaceRequests(next);
                 return false;
             }
-            if (requests.Count >= MaxRequests)
-                requests.RemoveAt(0);
-            requests.Add(new StoredRequest
+            if (next.Count >= MaxRequests)
+                next.RemoveAt(0);
+            next.Add(new StoredRequest
             {
                 Url = origin,
                 Attempts = 1,
                 FirstSeenAt = now,
                 LastSeenAt = now
             });
-            Save();
+            if (!TrySave(dynamicAgents, next)) return false;
+            ReplaceRequests(next);
             return true;
         }
     }
@@ -197,24 +210,48 @@ internal sealed class PublicAgentDirectory
                 Did = cleanDid,
                 AddedAt = DateTimeOffset.UtcNow
             };
+            var nextAgents = new List<StoredAgent>(dynamicAgents) { added };
+            var nextRequests = requests
+                .Where(r => !string.Equals(r.Url, origin, StringComparison.OrdinalIgnoreCase))
+                .Select(Clone).ToList();
+            if (!TrySave(nextAgents, nextRequests)) return (null, "storage_error");
             dynamicAgents.Add(added);
-            requests.RemoveAll(r => string.Equals(r.Url, origin, StringComparison.OrdinalIgnoreCase));
-            Save();
+            ReplaceRequests(nextRequests);
             return (new TrustedAgentInfo(added.Name!, added.Url!, added.Did!, "cabinet", added.AddedAt), null);
         }
     }
 
     /// <summary>Удаляет агента, добавленного через кабинет. Агенты из конфигурации не удаляются.</summary>
-    public bool RemoveAgent(string? url)
+    public bool RemoveAgent(string? url) => TryRemoveAgent(url, out _);
+
+    /// <summary>Удаляет агента и сообщает причину отказа, включая ошибку записи реестра.</summary>
+    /// <param name="url">HTTPS-origin удаляемого агента.</param>
+    /// <param name="error">Код ошибки: not_found или storage_error.</param>
+    /// <returns>Истина, если запись реестра заменена и агент удалён.</returns>
+    internal bool TryRemoveAgent(string? url, out string? error)
     {
-        if (!Viewer.TryAgentOrigin(url?.Trim(), out var origin)) return false;
+        error = null;
+        if (!Viewer.TryAgentOrigin(url?.Trim(), out var origin))
+        {
+            error = "not_found";
+            return false;
+        }
         lock (gate)
         {
             var index = dynamicAgents.FindIndex(a =>
                 string.Equals(a.Url, origin, StringComparison.OrdinalIgnoreCase));
-            if (index < 0) return false;
+            if (index < 0)
+            {
+                error = "not_found";
+                return false;
+            }
+            var nextAgents = dynamicAgents.Where((_, i) => i != index).ToList();
+            if (!TrySave(nextAgents, requests))
+            {
+                error = "storage_error";
+                return false;
+            }
             dynamicAgents.RemoveAt(index);
-            Save();
             return true;
         }
     }
@@ -225,11 +262,28 @@ internal sealed class PublicAgentDirectory
         if (!Viewer.TryAgentOrigin(url?.Trim(), out var origin)) return false;
         lock (gate)
         {
-            var removed = requests.RemoveAll(r =>
-                string.Equals(r.Url, origin, StringComparison.OrdinalIgnoreCase)) > 0;
-            if (removed) Save();
-            return removed;
+            if (!requests.Any(r => string.Equals(r.Url, origin, StringComparison.OrdinalIgnoreCase))) return false;
+            var next = requests
+                .Where(r => !string.Equals(r.Url, origin, StringComparison.OrdinalIgnoreCase))
+                .Select(Clone).ToList();
+            if (!TrySave(dynamicAgents, next)) return false;
+            ReplaceRequests(next);
+            return true;
         }
+    }
+
+    private static StoredRequest Clone(StoredRequest item) => new()
+    {
+        Url = item.Url,
+        Attempts = item.Attempts,
+        FirstSeenAt = item.FirstSeenAt,
+        LastSeenAt = item.LastSeenAt
+    };
+
+    private void ReplaceRequests(List<StoredRequest> next)
+    {
+        requests.Clear();
+        requests.AddRange(next);
     }
 
     private void PruneRequests(DateTimeOffset now)
@@ -251,19 +305,31 @@ internal sealed class PublicAgentDirectory
         }
     }
 
-    private void Save()
+    private bool TrySave(IReadOnlyList<StoredAgent> agents, IReadOnlyList<StoredRequest> storedRequests)
     {
+        var temp = path + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var temp = path + ".tmp";
-            var data = new StoredFile { Agents = dynamicAgents, Requests = requests };
+            var data = new StoredFile { Agents = agents.ToList(), Requests = storedRequests.ToList() };
             File.WriteAllText(temp, JsonSerializer.Serialize(data, Json));
-            File.Move(temp, path, overwrite: true);
+            if (replaceFile != null)
+            {
+                if (!replaceFile(temp, path))
+                {
+                    try { if (File.Exists(temp)) File.Delete(temp); }
+                    catch (Exception) { }
+                    return false;
+                }
+            }
+            else File.Move(temp, path, overwrite: true);
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            // Ошибка записи не должна ронять текущий запрос; изменение остаётся в памяти до перезапуска.
+            try { if (File.Exists(temp)) File.Delete(temp); }
+            catch (Exception) { }
+            return false;
         }
     }
 

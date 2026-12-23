@@ -9,7 +9,7 @@ internal static class RagEndpoints
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    internal static void MapRag(this WebApplication app, string cookie)
+    internal static void MapRag(this WebApplication app, string cookie, PublicAgentDirectory? directory = null)
     {
         var group = app.MapGroup("/api/rag");
         group.AddEndpointFilter(async (context, next) =>
@@ -20,6 +20,16 @@ internal static class RagEndpoints
             var db = http.RequestServices.GetRequiredService<Store>();
             var ticket = db.Read(http.Request.Cookies[cookie], DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             if (ticket == null) return Results.Unauthorized();
+            if (directory != null && !directory.AllowsSession(ticket.Subject))
+                return Results.Json(new
+                {
+                    type = "urn:geocontext:problem:forbidden",
+                    title = "forbidden",
+                    status = 403,
+                    code = "forbidden",
+                    detail = "Доверие к агенту отозвано.",
+                    correlationId = http.TraceIdentifier
+                }, statusCode: 403, contentType: "application/problem+json");
             http.Items["user"] = ticket;
             return await next(context);
         });
