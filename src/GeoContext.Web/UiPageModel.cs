@@ -39,6 +39,8 @@ internal abstract class UiPageModel : PageModel
 
     /// <summary>Текущая сессия, если она действительна и DID доверен.</summary>
     public Ticket? Ticket { get; protected set; }
+    /// <summary>Отображаемое имя агента текущей сессии.</summary>
+    public string? AgentName { get; protected set; }
     /// <summary>Признак подтверждённой сессии.</summary>
     public bool IsAuthenticated => Ticket is not null;
     /// <summary>DID сервиса для подписи callback.</summary>
@@ -52,7 +54,7 @@ internal abstract class UiPageModel : PageModel
         var token = HttpContext.Request.Cookies[ViewerEndpoints.SessionCookie];
         var ticket = Db.Read(token, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         if (ticket is null) return null;
-        if (Deployment.Public && Deployment.ViewerV2 && !Directory.IsOwnerDid(ticket.Subject)) return null;
+        if (Deployment.Public && Deployment.ViewerV2 && !Directory.AllowsSession(ticket.Subject)) return null;
         return ticket;
     }
 
@@ -60,8 +62,10 @@ internal abstract class UiPageModel : PageModel
     protected bool LoadSession()
     {
         Ticket = LoadTicket();
+        AgentName = Ticket is null ? null : Directory.FindName(Ticket.Subject);
         HttpContext.Items["ui-authenticated"] = Ticket is not null;
         HttpContext.Items["ui-subject"] = Ticket?.Subject;
+        HttpContext.Items["ui-agent-name"] = AgentName;
         return Ticket is not null;
     }
 

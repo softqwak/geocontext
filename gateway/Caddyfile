@@ -1,4 +1,5 @@
 {
+    auto_https disable_redirects
     log {
         level ERROR
     }
@@ -29,14 +30,12 @@
     header_up -X-Forwarded-For
     header_up -X-Forwarded-Host
     header_up -X-Forwarded-Proto
-    # За шлюзом приложение и агенты всегда видны как HTTPS: локально TLS завершает Caddy,
-    # для приватного контура TLS завершает Tailscale Serve и передаёт запрос по loopback.
     header_up X-Forwarded-Proto https
     header_up X-Request-ID {http.request.uuid}
     header_down X-Request-ID {http.request.uuid}
 }
 
-# Маршруты приложения: одинаковы для локального имени и приватного адреса Tailscale.
+# Маршруты локального приложения: API, health, вход и статика кабинета.
 (app) {
     route {
         # Загрузка документов: отдельный лимит тела, остальные API — 16 КиБ.
@@ -45,7 +44,20 @@
             request_body {
                 max_size 26MB
             }
-            reverse_proxy geocontext:8080 {
+            reverse_proxy geocontext-local-api:8080 {
+                import upstream
+                transport http {
+                    read_timeout 60s
+                    response_header_timeout 60s
+                }
+            }
+        }
+        @materials path /api/v1/materials /api/v1/materials/*
+        handle @materials {
+            request_body {
+                max_size 26MB
+            }
+            reverse_proxy geocontext-local-api:8080 {
                 import upstream
                 transport http {
                     read_timeout 60s
@@ -59,7 +71,7 @@
             request_body {
                 max_size 64KB
             }
-            reverse_proxy geocontext:8080 {
+            reverse_proxy geocontext-local-api:8080 {
                 import upstream
                 transport http {
                     read_timeout 180s
@@ -71,7 +83,10 @@
         # Потоковый RAG-ответ: без буферизации и с увеличенным таймаутом чтения.
         @rag_runs path /api/rag/runs
         handle @rag_runs {
-            reverse_proxy geocontext:8080 {
+            request_body {
+                max_size 64KB
+            }
+            reverse_proxy geocontext-local-api:8080 {
                 import upstream
                 flush_interval -1
                 transport http {
@@ -86,7 +101,7 @@
             request_body {
                 max_size 16KB
             }
-            reverse_proxy geocontext:8080 {
+            reverse_proxy geocontext-local-api:8080 {
                 import upstream
                 transport http {
                     read_timeout 60s
@@ -94,9 +109,9 @@
                 }
             }
         }
-        # Production-сборка кабинета; API обслуживает geocontext.
+        # Production-сборка кабинета; API обслуживает geocontext-local-api.
         handle {
-            reverse_proxy geocontext-frontend:8080 {
+            reverse_proxy geocontext-local-frontend:8080 {
                 import upstream
                 transport http {
                     read_timeout 60s
@@ -107,7 +122,17 @@
     }
 }
 
-docs.geocontext.localhost {
+https://geocontext.localhost:9443 {
+    tls internal
+    log {
+        output stdout
+        format json
+    }
+    import edge
+    import app
+}
+
+https://docs.geocontext.localhost:9443 {
     tls internal
     log {
         output stdout
@@ -115,7 +140,7 @@ docs.geocontext.localhost {
     }
     import edge
     route {
-        reverse_proxy docs:8080 {
+        reverse_proxy geocontext-local-docs:8080 {
             import upstream
             transport http {
                 read_timeout 60s
@@ -123,31 +148,4 @@ docs.geocontext.localhost {
             }
         }
     }
-}
-
-geocontext.localhost {
-    tls internal
-    log {
-        output stdout
-        format json
-    }
-    import edge
-    import app
-}
-
-# Приватный контур Tailscale Serve. Слушают только loopback-порты 127.0.0.1:18080 и 18083
-# (проброшены в compose), TLS завершает Tailscale; наружу в интернет не публикуются.
-:18080 {
-    log {
-        output stdout
-        format json
-    }
-    import edge
-    import app
-}
-
-# Редирект HTTP→HTTPS для Tailscale Serve на порту 80 (только loopback).
-# Сервер не завершает TLS и не отдаёт приложение по HTTP — только перенаправляет.
-:18083 {
-    redir https://{host}{uri} permanent
 }

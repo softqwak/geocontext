@@ -8,7 +8,9 @@ namespace GeoContext;
 /// <param name="Did">Подтверждённый DID агента.</param>
 /// <param name="Source">Источник записи: config или cabinet.</param>
 /// <param name="AddedAt">Время добавления через кабинет.</param>
-public sealed record TrustedAgentInfo(string Name, string Url, string Did, string Source, DateTimeOffset? AddedAt);
+/// <param name="LegacyV1">Агент использует совместимый вход VIEWER-ASSERTION/1.</param>
+public sealed record TrustedAgentInfo(string Name, string Url, string Did, string Source, DateTimeOffset? AddedAt,
+    bool LegacyV1 = false);
 
 /// <summary>Запрос неизвестного агента на подключение к узлу.</summary>
 /// <param name="Url">HTTPS-origin агента.</param>
@@ -38,6 +40,7 @@ internal sealed class PublicAgentDirectory
     private readonly Func<string, string, bool>? replaceFile;
     private readonly List<StoredAgent> dynamicAgents;
     private readonly List<StoredRequest> requests;
+    private bool autoTrust;
 
     /// <summary>Создаёт реестр и загружает сохранённые записи.</summary>
     /// <param name="deployment">Параметры развёртывания.</param>
@@ -52,7 +55,31 @@ internal sealed class PublicAgentDirectory
         dynamicAgents = stored?.Agents?.Where(IsValidStored).ToList() ?? [];
         requests = stored?.Requests?
             .Where(item => Viewer.TryAgentOrigin(item.Url, out _)).ToList() ?? [];
+        autoTrust = stored?.AutoTrust ?? false;
         PruneRequests(DateTimeOffset.UtcNow);
+    }
+
+    /// <summary>Доверяет ли узел новым агентам автоматически при попытке входа.</summary>
+    public bool AutoTrust
+    {
+        get
+        {
+            lock (gate) return autoTrust;
+        }
+    }
+
+    /// <summary>Включает или выключает автоматическое доверие новым агентам.</summary>
+    /// <param name="enabled">Новое значение настройки.</param>
+    /// <returns>Истина, если настройка сохранена в файле реестра.</returns>
+    public bool SetAutoTrust(bool enabled)
+    {
+        lock (gate)
+        {
+            if (autoTrust == enabled) return true;
+            if (!TrySave(dynamicAgents, requests, enabled)) return false;
+            autoTrust = enabled;
+            return true;
+        }
     }
 
     /// <summary>Все подтверждённые агенты: конфигурация и добавленные через кабинет.</summary>
@@ -62,10 +89,25 @@ internal sealed class PublicAgentDirectory
         {
             var result = new List<TrustedAgentInfo>(deployment.Agents.Count + dynamicAgents.Count);
             foreach (var agent in deployment.Agents)
-                result.Add(new TrustedAgentInfo(agent.Name, agent.Url, agent.Did, "config", null));
+                result.Add(new TrustedAgentInfo(agent.Name, agent.Url, agent.Did, "config", null, agent.LegacyV1));
             foreach (var agent in dynamicAgents)
-                result.Add(new TrustedAgentInfo(agent.Name!, agent.Url!, agent.Did!, "cabinet", agent.AddedAt));
+                result.Add(new TrustedAgentInfo(agent.Name!, agent.Url!, agent.Did!, "cabinet", agent.AddedAt, agent.LegacyV1));
             return result;
+        }
+    }
+
+    /// <summary>Возвращает отображаемое имя доверенного агента по DID.</summary>
+    /// <param name="did">DID агента.</param>
+    /// <returns>Имя агента или null, если DID не найден в реестре.</returns>
+    public string? FindName(string did)
+    {
+        lock (gate)
+        {
+            foreach (var item in deployment.Agents)
+                if (string.Equals(item.Did, did, StringComparison.Ordinal)) return item.Name;
+            foreach (var item in dynamicAgents)
+                if (string.Equals(item.Did, did, StringComparison.Ordinal)) return item.Name;
+            return null;
         }
     }
 
@@ -76,9 +118,9 @@ internal sealed class PublicAgentDirectory
         {
             var result = new List<AgentHint>(deployment.Agents.Count + dynamicAgents.Count);
             foreach (var agent in deployment.Agents)
-                result.Add(new AgentHint(agent.Name, agent.Url, string.Empty));
+                result.Add(new AgentHint(agent.Name, agent.Url, string.Empty, agent.LegacyV1));
             foreach (var agent in dynamicAgents)
-                result.Add(new AgentHint(agent.Name!, agent.Url!, string.Empty));
+                result.Add(new AgentHint(agent.Name!, agent.Url!, string.Empty, agent.LegacyV1));
             return result;
         }
     }
@@ -100,7 +142,7 @@ internal sealed class PublicAgentDirectory
             {
                 if (string.Equals(item.Url, origin, StringComparison.OrdinalIgnoreCase))
                 {
-                    agent = new AgentHint(item.Name!, item.Url!, item.Did!);
+                    agent = new AgentHint(item.Name!, item.Url!, item.Did!, item.LegacyV1);
                     return true;
                 }
             }
@@ -109,21 +151,42 @@ internal sealed class PublicAgentDirectory
         return false;
     }
 
-    /// <summary>Проверяет, что DID входит в список подтверждённых владельцев.</summary>
-    public bool IsOwnerDid(string did)
+    /// <summary>Проверяет, что DID является явно заданным владельцем узла.</summary>
+    public bool IsOwnerDid(string did) =>
+        !deployment.ViewerV2 || deployment.IsOwnerDid(did);
+
+    /// <summary>Проверяет, что доверенный агент явно отмечен для совместимого входа /1.</summary>
+    internal bool IsLegacyV1(string did)
     {
         if (!deployment.ViewerV2) return false;
         lock (gate)
         {
-            return deployment.Agents.Any(a => string.Equals(a.Did, did, StringComparison.Ordinal))
+            return deployment.Agents.Any(a =>
+                       a.LegacyV1 && string.Equals(a.Did, did, StringComparison.Ordinal))
+                || dynamicAgents.Any(a =>
+                       a.LegacyV1 && string.Equals(a.Did, did, StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>Проверяет, что DID входит в список доверенных агентов входа, но не является владельцем.</summary>
+    internal bool IsTrustedDid(string did)
+    {
+        if (!deployment.ViewerV2) return false;
+        lock (gate)
+        {
+            return deployment.Agents.Any(a =>
+                       !deployment.IsOwnerDid(a.Did) && string.Equals(a.Did, did, StringComparison.Ordinal))
                 || dynamicAgents.Any(a => string.Equals(a.Did, did, StringComparison.Ordinal));
         }
     }
 
     /// <summary>Проверяет, сохраняет ли режим развёртывания допуск DID для активных сессий.</summary>
     /// <param name="did">DID владельца сессии.</param>
-    /// <returns>Истина, если DID доверен либо проверка доверия не применяется.</returns>
-    internal bool AllowsSession(string did) => !deployment.ViewerV2 || IsOwnerDid(did);
+    /// <returns>Истина, если DID владелец или доверенный агент либо проверка доверия не применяется.</returns>
+    internal bool AllowsSession(string did) => !deployment.ViewerV2 || IsOwnerDid(did) || IsTrustedDid(did);
+
+    /// <summary>DID владельца узла, заданный в конфигурации.</summary>
+    internal string OwnerDid => deployment.OwnerDid;
 
     /// <summary>Регистрирует запрос неизвестного агента для уведомления владельца.</summary>
     /// <returns>Истина, если запрос появился впервые.</returns>
@@ -145,7 +208,7 @@ internal sealed class PublicAgentDirectory
             {
                 existing.Attempts++;
                 existing.LastSeenAt = now;
-                if (!TrySave(dynamicAgents, next)) return false;
+                if (!TrySave(dynamicAgents, next, autoTrust)) return false;
                 ReplaceRequests(next);
                 return false;
             }
@@ -158,7 +221,7 @@ internal sealed class PublicAgentDirectory
                 FirstSeenAt = now,
                 LastSeenAt = now
             });
-            if (!TrySave(dynamicAgents, next)) return false;
+            if (!TrySave(dynamicAgents, next, autoTrust)) return false;
             ReplaceRequests(next);
             return true;
         }
@@ -177,7 +240,8 @@ internal sealed class PublicAgentDirectory
     }
 
     /// <summary>Добавляет доверенного агента через кабинет.</summary>
-    public (TrustedAgentInfo? Agent, string? Error) AddAgent(string? name, string? url, string? did)
+    public (TrustedAgentInfo? Agent, string? Error) AddAgent(string? name, string? url, string? did,
+        bool legacyV1 = false)
     {
         var cleanName = name?.Trim() ?? string.Empty;
         var cleanDid = did?.Trim() ?? string.Empty;
@@ -197,7 +261,8 @@ internal sealed class PublicAgentDirectory
             if (deployment.Agents.Any(a => string.Equals(a.Url, origin, StringComparison.OrdinalIgnoreCase)) ||
                 dynamicAgents.Any(a => string.Equals(a.Url, origin, StringComparison.OrdinalIgnoreCase)))
                 return (null, "agent_exists");
-            if (deployment.Agents.Any(a => string.Equals(a.Did, cleanDid, StringComparison.Ordinal)) ||
+            if (deployment.IsOwnerDid(cleanDid) ||
+                deployment.Agents.Any(a => string.Equals(a.Did, cleanDid, StringComparison.Ordinal)) ||
                 dynamicAgents.Any(a => string.Equals(a.Did, cleanDid, StringComparison.Ordinal)))
                 return (null, "did_exists");
             if (dynamicAgents.Count >= MaxDynamicAgents)
@@ -208,16 +273,18 @@ internal sealed class PublicAgentDirectory
                 Name = cleanName,
                 Url = origin,
                 Did = cleanDid,
-                AddedAt = DateTimeOffset.UtcNow
+                AddedAt = DateTimeOffset.UtcNow,
+                LegacyV1 = legacyV1
             };
             var nextAgents = new List<StoredAgent>(dynamicAgents) { added };
             var nextRequests = requests
                 .Where(r => !string.Equals(r.Url, origin, StringComparison.OrdinalIgnoreCase))
                 .Select(Clone).ToList();
-            if (!TrySave(nextAgents, nextRequests)) return (null, "storage_error");
+            if (!TrySave(nextAgents, nextRequests, autoTrust)) return (null, "storage_error");
             dynamicAgents.Add(added);
             ReplaceRequests(nextRequests);
-            return (new TrustedAgentInfo(added.Name!, added.Url!, added.Did!, "cabinet", added.AddedAt), null);
+            return (new TrustedAgentInfo(added.Name!, added.Url!, added.Did!, "cabinet", added.AddedAt,
+                added.LegacyV1), null);
         }
     }
 
@@ -246,7 +313,7 @@ internal sealed class PublicAgentDirectory
                 return false;
             }
             var nextAgents = dynamicAgents.Where((_, i) => i != index).ToList();
-            if (!TrySave(nextAgents, requests))
+            if (!TrySave(nextAgents, requests, autoTrust))
             {
                 error = "storage_error";
                 return false;
@@ -266,7 +333,7 @@ internal sealed class PublicAgentDirectory
             var next = requests
                 .Where(r => !string.Equals(r.Url, origin, StringComparison.OrdinalIgnoreCase))
                 .Select(Clone).ToList();
-            if (!TrySave(dynamicAgents, next)) return false;
+            if (!TrySave(dynamicAgents, next, autoTrust)) return false;
             ReplaceRequests(next);
             return true;
         }
@@ -305,13 +372,19 @@ internal sealed class PublicAgentDirectory
         }
     }
 
-    private bool TrySave(IReadOnlyList<StoredAgent> agents, IReadOnlyList<StoredRequest> storedRequests)
+    private bool TrySave(IReadOnlyList<StoredAgent> agents, IReadOnlyList<StoredRequest> storedRequests,
+        bool nextAutoTrust)
     {
         var temp = path + ".tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            var data = new StoredFile { Agents = agents.ToList(), Requests = storedRequests.ToList() };
+            var data = new StoredFile
+            {
+                Agents = agents.ToList(),
+                Requests = storedRequests.ToList(),
+                AutoTrust = nextAutoTrust
+            };
             File.WriteAllText(temp, JsonSerializer.Serialize(data, Json));
             if (replaceFile != null)
             {
@@ -346,6 +419,7 @@ internal sealed class PublicAgentDirectory
     {
         public List<StoredAgent>? Agents { get; set; }
         public List<StoredRequest>? Requests { get; set; }
+        public bool AutoTrust { get; set; }
     }
 
     private sealed class StoredAgent
@@ -354,6 +428,7 @@ internal sealed class PublicAgentDirectory
         public string? Url { get; set; }
         public string? Did { get; set; }
         public DateTimeOffset AddedAt { get; set; }
+        public bool LegacyV1 { get; set; }
     }
 
     private sealed class StoredRequest

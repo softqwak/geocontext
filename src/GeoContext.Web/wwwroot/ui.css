@@ -77,6 +77,12 @@ body {
 a { color: var(--brand); text-decoration-thickness: .08em; text-underline-offset: .18em; }
 a:hover { text-decoration-thickness: .14em; }
 code, pre { font-family: var(--mono); }
+.copy-btn {
+  display: inline-flex; align-items: center; min-height: 26px; margin-left: 6px; padding: 2px 8px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--muted);
+  font: inherit; font-size: 12px; cursor: pointer;
+}
+.copy-btn:hover { color: var(--brand); border-color: var(--line-strong); }
 pre {
   margin: 0;
   padding: 14px 16px;

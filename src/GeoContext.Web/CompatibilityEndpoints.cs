@@ -21,7 +21,7 @@ internal static class CompatibilityEndpoints
             var owner = !deployment.Public || directory.IsOwnerDid(ticket.Subject);
             return Results.Ok(new
             {
-                agent = new { id = ticket.Subject, name = ShortDid(ticket.Subject) },
+                agent = new { id = ticket.Subject, name = directory.FindName(ticket.Subject) ?? ShortDid(ticket.Subject) },
                 expiresAt = DateTimeOffset.FromUnixTimeSeconds(ticket.Expires).UtcDateTime.ToString("O"),
                 capabilities = new
                 {
@@ -39,11 +39,11 @@ internal static class CompatibilityEndpoints
         {
             items = directory.LoginAgents().Select(a => new { name = a.Name, url = a.Url }).ToArray()
         }));
-        var login = app.MapGet("/api/v1/session/login", (HttpContext ctx, Store db, Journal journal, string? agent) =>
+        var login = app.MapGet("/api/v1/session/login", async (HttpContext ctx, Store db, Journal journal, string? agent) =>
         {
             if (string.IsNullOrWhiteSpace(agent))
                 return Results.Content(LoginPage.Html(directory.LoginAgents()), "text/html; charset=utf-8");
-            return ViewerEndpoints.StartLogin(ctx, agent, db, journal, deployment, signer, asPage: true, directory);
+            return await ViewerEndpoints.StartLogin(ctx, agent, db, journal, deployment, signer, asPage: true, directory);
         });
         if (deployment.Public) login.RequireRateLimiting("login");
 

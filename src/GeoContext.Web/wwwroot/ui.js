@@ -14,6 +14,36 @@
         });
     }
 
+    document.querySelectorAll('[data-copy]').forEach(button => {
+        button.addEventListener('click', async () => {
+            const value = button.getAttribute('data-copy') || '';
+            let ok = false;
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    await navigator.clipboard.writeText(value);
+                    ok = true;
+                }
+            } catch { /* запасной способ ниже */ }
+            if (!ok) {
+                try {
+                    const area = document.createElement('textarea');
+                    area.value = value;
+                    area.setAttribute('readonly', '');
+                    area.style.position = 'fixed';
+                    area.style.opacity = '0';
+                    document.body.appendChild(area);
+                    area.select();
+                    ok = document.execCommand('copy');
+                    area.remove();
+                } catch { ok = false; }
+            }
+            if (!ok) return;
+            const label = button.textContent;
+            button.textContent = 'Скопировано';
+            setTimeout(() => { button.textContent = label; }, 1500);
+        });
+    });
+
     const callback = document.querySelector('[data-callback]');
     if (callback) {
         const state = new URLSearchParams(location.search).get('state');

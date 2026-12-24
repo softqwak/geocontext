@@ -27,13 +27,6 @@ try {
 
     & "$PSScriptRoot/ensure-network.ps1"
 
-    $volumes = docker volume ls --format '{{.Name}}'
-    if ($LASTEXITCODE) { throw 'Cannot list Docker volumes' }
-    if ($volumes -notcontains 'cybercore-gateway-tls') {
-        docker volume create cybercore-gateway-tls | Out-Null
-        if ($LASTEXITCODE) { throw 'Cannot create gateway TLS volume' }
-    }
-
     if ($WithRag) {
         $localDir = Join-Path (Get-Location) '.local'
         New-Item -ItemType Directory -Force -Path $localDir | Out-Null
@@ -61,12 +54,13 @@ try {
     docker compose @profiles up -d @buildArgs --wait --wait-timeout 300
     if ($LASTEXITCODE) { throw 'Check scripts/diagnose.ps1 or retry without -NoBuild.' }
 
+    # Корневой сертификат локального шлюза для доверия HTTPS в браузере.
     New-Item -ItemType Directory -Force -Path .local | Out-Null
-    docker compose cp gateway:/data/caddy/pki/authorities/local/root.crt .local/root.crt
-    if ($LASTEXITCODE) { throw 'Cannot export gateway CA certificate' }
+    docker cp geocontext-local-gateway:/data/caddy/pki/authorities/local/root.crt .local/root.crt
+    if ($LASTEXITCODE) { throw 'Cannot export local gateway CA certificate' }
 
-    Write-Host 'https://geocontext.localhost'
-    if ($WithDocs) { Write-Host 'https://docs.geocontext.localhost' }
+    Write-Host 'https://geocontext.localhost:9443'
+    if ($WithDocs) { Write-Host 'https://docs.geocontext.localhost:9443' }
 } finally {
     $env:GEO_FRONTEND_CONTEXT = $previousFrontend
     $env:RAG_ENABLED = $previousRag

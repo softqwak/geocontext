@@ -68,7 +68,7 @@ internal static class ViewerEndpoints
                     }
                     else if (string.Equals(host, cabinet, StringComparison.OrdinalIgnoreCase))
                     {
-                        if (modifying && ctx.Request.Headers.Origin.ToString() != deployment.Origin)
+                        if (modifying && !IsSameOrigin(ctx, deployment))
                         {
                             ctx.RequestServices.GetRequiredService<Journal>().Write(ctx, AuditEvent.WrongOrigin);
                             ctx.Response.StatusCode = 403;
@@ -110,7 +110,7 @@ internal static class ViewerEndpoints
                 }
             }
 
-            if (modifying && ctx.Request.Headers.Origin.ToString() != deployment.Origin)
+            if (modifying && !IsSameOrigin(ctx, deployment))
             {
                 ctx.RequestServices.GetRequiredService<Journal>().Write(ctx, AuditEvent.WrongOrigin);
                 ctx.Response.StatusCode = 403;
@@ -118,6 +118,28 @@ internal static class ViewerEndpoints
             }
             await next();
         });
+    }
+
+    // Safari (особенно iOS) при Referrer-Policy: no-referrer и fetch mode: same-origin
+    // присылает Origin: null у same-origin POST (например, обмен утверждения /2).
+    // Явный чужой Origin отклоняем; отсутствие Origin или "null" проверяем по
+    // Fetch Metadata/Referer, а для не-браузерных клиентов без этих заголовков
+    // полагаемся на SameSite=Lax cookie попытки входа и подписанный state.
+    private static bool IsSameOrigin(HttpContext ctx, Deployment deployment)
+    {
+        var origin = ctx.Request.Headers.Origin.ToString();
+        var opaque = string.Equals(origin, "null", StringComparison.OrdinalIgnoreCase);
+        if (origin.Length > 0 && !opaque)
+            return string.Equals(origin, deployment.Origin, StringComparison.OrdinalIgnoreCase);
+        var fetchSite = ctx.Request.Headers["Sec-Fetch-Site"].ToString();
+        if (fetchSite.Length > 0)
+            return string.Equals(fetchSite, "same-origin", StringComparison.OrdinalIgnoreCase);
+        var referer = ctx.Request.Headers.Referer.ToString();
+        if (referer.Length > 0)
+            return Uri.TryCreate(referer, UriKind.Absolute, out var uri) &&
+                   string.Equals(uri.GetLeftPart(UriPartial.Authority), deployment.Origin,
+                       StringComparison.OrdinalIgnoreCase);
+        return true;
     }
 
     private static bool IsPubliclyAllowed(string method, string path, Deployment deployment) =>
@@ -171,11 +193,11 @@ internal static class ViewerEndpoints
             else if (!deployment.ViewerV2) return;
         }
 
-        var start = app.MapPost("/auth/start", (Start input, HttpContext ctx, Store db, Journal journal) =>
-            StartLogin(ctx, input.Agent, db, journal, deployment, signer, asPage: false, directory));
+        var start = app.MapPost("/auth/start", async (Start input, HttpContext ctx, Store db, Journal journal) =>
+            await StartLogin(ctx, input.Agent, db, journal, deployment, signer, asPage: false, directory));
         var exchange = app.MapPost(ViewerV2.ExchangePath, (HttpContext ctx, Store db, Journal journal) =>
             deployment.ViewerV2
-                ? ExchangeV2(ctx, db, journal, deployment, directory)
+                ? ExchangeV2(ctx, db, journal, deployment, directory, did)
                 : ExchangeLegacy(ctx, db, journal, did));
         if (deployment.Public)
         {
@@ -186,7 +208,7 @@ internal static class ViewerEndpoints
         app.MapGet("/api/auth/me", (HttpContext ctx, Store db, Journal journal) =>
         {
             if (db.Read(ctx.Request.Cookies[SessionCookie], Now()) is Ticket t)
-                return Results.Ok(new { t.Subject, t.Expires, serviceDid = did });
+                return Results.Ok(new { t.Subject, name = directory.FindName(t.Subject), t.Expires, serviceDid = did });
             journal.Write(ctx, AuditEvent.NoSession);
             return Results.Unauthorized();
         });
@@ -211,7 +233,7 @@ internal static class ViewerEndpoints
         return Results.NoContent();
     }
 
-    internal static IResult StartLogin(HttpContext ctx, string? agent, Store db, Journal journal,
+    internal static async Task<IResult> StartLogin(HttpContext ctx, string? agent, Store db, Journal journal,
         Deployment deployment, ViewerV2Signer signer, bool asPage, PublicAgentDirectory? directory = null)
     {
         var agents = directory?.LoginAgents() ?? deployment.Agents;
@@ -235,6 +257,25 @@ internal static class ViewerEndpoints
             {
                 configured = resolved;
             }
+            if (configured is null && directory is not null && directory.AutoTrust)
+            {
+                var discovery = ctx.RequestServices.GetService<IAgentDiscovery>() ?? AgentDiscovery.Default;
+                var discovered = await discovery.DiscoverAsync(origin, ctx.RequestAborted);
+                if (discovered is not null)
+                {
+                    var name = AgentDiscovery.DefaultAgentName(origin, discovered.Name);
+                    var (added, _) = directory.AddAgent(name, origin, discovered.Did, discovered.LegacyV1);
+                    if (added is not null)
+                    {
+                        journal.Write(ctx, AuditEvent.AgentTrusted);
+                        configured = new AgentHint(added.Name, added.Url, added.Did, added.LegacyV1);
+                    }
+                    else if (directory.TryResolve(origin, out var existing))
+                    {
+                        configured = existing;
+                    }
+                }
+            }
             if (configured is null)
             {
                 var isNew = directory?.RecordRequest(origin) ?? false;
@@ -246,12 +287,35 @@ internal static class ViewerEndpoints
                     : Problem(ctx, 422, "unknown_agent", message);
             }
             var now = Now();
+            var callback = deployment.Origin + "/auth/callback";
+            if (configured.LegacyV1)
+            {
+                var legacyV1State = Store.Token();
+                var legacyV1Browser = Store.Token();
+                if (!db.BeginLegacyV2(legacyV1State, legacyV1Browser, configured.Url, configured.Did,
+                        signer.Did, callback, Viewer.Path, now))
+                {
+                    journal.Write(ctx, AuditEvent.RateLimited);
+                    return Problem(ctx, 429, "too_many_attempts", "Слишком много попыток входа. Повторите позже.");
+                }
+                ctx.Response.Cookies.Append(AttemptCookie, legacyV1Browser, Cookie(300));
+                var legacyV1Callback = callback + "?state=" + legacyV1State;
+                var legacyV1Url = QueryHelpers.AddQueryString(origin + "/api/viewer/open",
+                    new Dictionary<string, string?>
+                    {
+                        ["aud"] = signer.Did,
+                        ["url"] = legacyV1Callback,
+                        ["path"] = Viewer.Path,
+                        ["ttlSeconds"] = "60"
+                    });
+                journal.Write(ctx, AuditEvent.LoginStarted);
+                return asPage ? Results.Redirect(legacyV1Url) : Results.Ok(new { url = legacyV1Url });
+            }
             var state = ViewerV2.NewState();
             var challenge = ViewerV2.NewState();
             var browser = Store.Token();
             var nonce = Guid.NewGuid().ToString("N");
             var expires = now + ViewerV2.MaxRequestTtlSeconds;
-            var callback = deployment.Origin + "/auth/callback";
             var exchangePath = ViewerV2.ExchangePath;
             var (url, requestHash) = signer.CreateLaunch(origin, configured.Did, callback, state, challenge,
                 exchangePath, now, nonce, expires);
@@ -315,7 +379,7 @@ internal static class ViewerEndpoints
     }
 
     private static async Task<IResult> ExchangeV2(HttpContext ctx, Store db, Journal journal, Deployment deployment,
-        PublicAgentDirectory directory)
+        PublicAgentDirectory directory, string serviceDid)
     {
         using var body = await ReadBody(ctx);
         if (body is null || body.RootElement.ValueKind != JsonValueKind.Object)
@@ -325,11 +389,6 @@ internal static class ViewerEndpoints
             !root.TryGetProperty("assertion", out var assertionElement) || assertionElement.ValueKind != JsonValueKind.Object)
             return Results.BadRequest();
         var state = stateElement.GetString();
-        if (!ViewerV2.IsValidStateOrChallenge(state))
-        {
-            journal.Write(ctx, AuditEvent.InvalidState);
-            return Results.Unauthorized();
-        }
         var assertionBytes = Encoding.UTF8.GetBytes(assertionElement.GetRawText());
         if (assertionBytes.Length > ViewerV2.MaxEnvelopeBytes)
         {
@@ -337,6 +396,34 @@ internal static class ViewerEndpoints
             return Results.Unauthorized();
         }
         var now = Now();
+        if (IsLegacyAssertion(assertionElement, out var legacyAssertion))
+        {
+            var callback = deployment.Origin + "/auth/callback";
+            if (Viewer.Verify(legacyAssertion!, serviceDid, now) is not Verified legacyProof ||
+                !directory.AllowsSession(legacyProof.Subject) || !directory.IsLegacyV1(legacyProof.Subject))
+            {
+                journal.Write(ctx, AuditEvent.InvalidAssertion);
+                return Results.Unauthorized();
+            }
+            var legacyBrowser = ctx.Request.Cookies[AttemptCookie];
+            var legacyToken = db.ExchangeLegacyV2(state, legacyBrowser, legacyProof, serviceDid,
+                callback, Viewer.Path, now, deployment.SessionTtlSeconds);
+            if (legacyToken is null)
+            {
+                var replay = db.Nonces.AsNoTracking().Any(x => x.Id == legacyProof.Subject + ":" + legacyProof.Nonce);
+                journal.Write(ctx, replay ? AuditEvent.Replay : AuditEvent.InvalidState, legacyProof.Subject);
+                return Results.Unauthorized();
+            }
+            journal.Write(ctx, AuditEvent.SignedIn, legacyProof.Subject);
+            ctx.Response.Cookies.Delete(AttemptCookie, Cookie(0));
+            ctx.Response.Cookies.Append(SessionCookie, legacyToken, Cookie(deployment.SessionTtlSeconds));
+            return Results.NoContent();
+        }
+        if (!ViewerV2.IsValidStateOrChallenge(state))
+        {
+            journal.Write(ctx, AuditEvent.InvalidState);
+            return Results.Unauthorized();
+        }
         var attempt = db.FindAttemptV2(state, now);
         if (attempt is null)
         {
@@ -357,7 +444,7 @@ internal static class ViewerEndpoints
             journal.Write(ctx, error == "unsupported_version" ? AuditEvent.UnsupportedProtocol : AuditEvent.InvalidAssertion);
             return Results.Unauthorized();
         }
-        if (!directory.IsOwnerDid(proof.Subject) || proof.ServiceDid != attempt.ServiceDid ||
+        if (!directory.AllowsSession(proof.Subject) || proof.ServiceDid != attempt.ServiceDid ||
             proof.Callback != attempt.Callback || proof.ExchangePath != attempt.ExchangePath)
         {
             journal.Write(ctx, AuditEvent.InvalidAssertion);
@@ -374,6 +461,26 @@ internal static class ViewerEndpoints
         ctx.Response.Cookies.Delete(AttemptCookie, Cookie(0));
         ctx.Response.Cookies.Append(SessionCookie, token, Cookie(deployment.SessionTtlSeconds));
         return Results.NoContent();
+    }
+
+    private static bool IsLegacyAssertion(JsonElement assertion, out Assertion? parsed)
+    {
+        parsed = null;
+        try
+        {
+            if (!assertion.TryGetProperty("payload", out var payload) || payload.ValueKind != JsonValueKind.String)
+                return false;
+            var bytes = Convert.FromBase64String(payload.GetString() ?? string.Empty);
+            if (!Encoding.UTF8.GetString(bytes).StartsWith("VIEWER-ASSERTION/1", StringComparison.Ordinal))
+                return false;
+            parsed = JsonSerializer.Deserialize<Assertion>(assertion.GetRawText(),
+                new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            return parsed is not null;
+        }
+        catch (Exception ex) when (ex is FormatException or JsonException)
+        {
+            return false;
+        }
     }
 
     private static bool IsKnownNonce(Store db, JsonElement assertion)

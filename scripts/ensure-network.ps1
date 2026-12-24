@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-foreach ($network in @('cybercore-apps-net')) {
+foreach ($network in @('cybercore-edge-net','cybercore-local-net')) {
     $networks = docker network ls --format '{{.Name}}'
     if ($LASTEXITCODE) { throw 'Start Docker Desktop first' }
     if ($networks -notcontains $network) {

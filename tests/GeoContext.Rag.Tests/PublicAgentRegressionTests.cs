@@ -144,9 +144,9 @@ public class PublicAgentRegressionTests
         };
     }
 
-    /// <summary>Отзыв доверия у одного DID закрывает все его активные сессии, не затрагивая второй агент.</summary>
+    /// <summary>Отзыв доверия закрывает сессии агента, а управление узлом остаётся только у владельца.</summary>
     [Fact]
-    public async Task RevokedAgentSessionsLoseManagementAccess()
+    public async Task TrustedAgentSessionsLoseAccessWhenRevokedAndNeverManageNode()
     {
         using var folder = new Temp();
         var ownerDid = NewDid();
@@ -157,6 +157,7 @@ public class PublicAgentRegressionTests
             var secondDid = NewDid();
             Assert.Null(app.Directory.AddAgent("Первый", "https://first.test", firstDid).Error);
             Assert.Null(app.Directory.AddAgent("Второй", "https://second.test", secondDid).Error);
+            var ownerSession = Store.Token();
             var firstSessionA = Store.Token();
             var firstSessionB = Store.Token();
             var secondSession = Store.Token();
@@ -164,39 +165,38 @@ public class PublicAgentRegressionTests
             {
                 var db = scope.ServiceProvider.GetRequiredService<Store>();
                 db.Tickets.AddRange(
+                    new Ticket(Store.Digest(ownerSession), ownerDid, long.MaxValue),
                     new Ticket(Store.Digest(firstSessionA), firstDid, long.MaxValue),
                     new Ticket(Store.Digest(firstSessionB), firstDid, long.MaxValue),
                     new Ticket(Store.Digest(secondSession), secondDid, long.MaxValue));
                 db.SaveChanges();
             }
+            var ownerCookie = "session=" + ownerSession;
             var firstCookieA = "session=" + firstSessionA;
             var firstCookieB = "session=" + firstSessionB;
             var secondCookie = "session=" + secondSession;
-            Assert.Equal(HttpStatusCode.OK, (await app.Send(HttpMethod.Get, "/api/v2/node", firstCookieA)).Response.StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await app.Send(HttpMethod.Get, "/api/v2/node", firstCookieB)).Response.StatusCode);
-            Assert.Equal(HttpStatusCode.OK, (await app.Send(HttpMethod.Get, "/api/v2/node", secondCookie)).Response.StatusCode);
-            var before = await app.Send(HttpMethod.Get, "/api/v2/node/rag", secondCookie);
+            Assert.Equal(HttpStatusCode.OK, (await app.Send(HttpMethod.Get, "/api/v2/node", ownerCookie)).Response.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await app.Send(HttpMethod.Get, "/api/v2/node", firstCookieA)).Response.StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await app.Send(HttpMethod.Get, "/api/v2/node", secondCookie)).Response.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await app.Send(HttpMethod.Get, "/api/v2/research", firstCookieA)).Response.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await app.Send(HttpMethod.Get, "/api/v2/research", secondCookie)).Response.StatusCode);
+            var before = await app.Send(HttpMethod.Get, "/api/v2/node/rag", ownerCookie);
             using var beforeDoc = JsonDocument.Parse(before.Body);
             var versionBefore = beforeDoc.RootElement.GetProperty("version").GetInt32();
 
-            var remove = await app.Send(HttpMethod.Post, "/api/v2/agents/remove", secondCookie,
+            var remove = await app.Send(HttpMethod.Post, "/api/v2/agents/remove", ownerCookie,
                 """{"url":"https://first.test"}""");
             Assert.Equal(HttpStatusCode.OK, remove.Response.StatusCode);
 
             foreach (var cookie in new[] { firstCookieA, firstCookieB })
             {
-                var denied = await app.Send(HttpMethod.Get, "/api/v2/node", cookie);
+                var denied = await app.Send(HttpMethod.Get, "/api/v2/research", cookie);
                 Assert.Equal(HttpStatusCode.Forbidden, denied.Response.StatusCode);
                 using var problem = JsonDocument.Parse(denied.Body);
                 Assert.Equal("forbidden", problem.RootElement.GetProperty("code").GetString());
-
-                var mutation = await app.Send(HttpMethod.Put, "/api/v2/node/rag", cookie,
-                    """{"version":1,"enabled":false,"searchMode":"semantic","topK":6,"threshold":0,"chunkSize":450,"chunkOverlap":54,"embeddingModel":"bge-m3","generationModel":"qwen3:4b","provider":"local","monthlyLimit":null,"onLimit":"block"}""");
-                Assert.Equal(HttpStatusCode.Forbidden, mutation.Response.StatusCode);
-                Assert.Equal(HttpStatusCode.Forbidden, (await app.Send(HttpMethod.Get, "/api/v2/research", cookie)).Response.StatusCode);
             }
             Assert.Equal(HttpStatusCode.OK, (await app.Send(HttpMethod.Get, "/api/v2/research", secondCookie)).Response.StatusCode);
-            var after = await app.Send(HttpMethod.Get, "/api/v2/node/rag", secondCookie);
+            var after = await app.Send(HttpMethod.Get, "/api/v2/node/rag", ownerCookie);
             using var afterDoc = JsonDocument.Parse(after.Body);
             Assert.Equal(versionBefore, afterDoc.RootElement.GetProperty("version").GetInt32());
         }

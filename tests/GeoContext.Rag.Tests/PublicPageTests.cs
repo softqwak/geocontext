@@ -80,6 +80,10 @@ public class PublicPageTests
         Assert.Contains("https://github.com/softqwak/geocontext-distribution", html);
         Assert.Contains("https://github.com/softqwak/geocontext/tree/main/docs", html);
         Assert.Contains("https://github.com/softqwak/geocontext/releases/tag/local-agent-0.3.0-alpha.1", html);
+        Assert.Contains("https://qwak.space/join", html);
+        Assert.Contains("Создать агента на хабе", html);
+        Assert.Contains("создать на хабе Cybercore", html);
+        Assert.True(Count(html, "https://qwak.space/join") >= 4);
         Assert.Contains("Скачать локального агента", html);
         Assert.Contains("быстрый старт", html);
         Assert.Contains("0.3.0-alpha.1", html);

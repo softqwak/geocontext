@@ -14,6 +14,10 @@
   href: ../../../docs/production.md
 - name: Публичный кабинет
   href: ../../../docs/adr/0025-public-cabinet.md
+- name: Владелец узла и доверенные агенты
+  href: ../../../docs/adr/0028-owner-and-trusted-agents.md
+- name: Совместимый вход агента версии 1
+  href: ../../../docs/adr/0029-legacy-agent-v1.md
 - name: Регистрация callback на агенте
   href: ../../../docs/agent-callback-registration.md
 - name: VIEWER-ASSERTION/2 — формат и векторы

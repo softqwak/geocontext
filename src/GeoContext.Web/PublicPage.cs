@@ -216,6 +216,7 @@ internal static class PublicPage
         .btn-quick { color: #ebfbd6; border: 1px solid rgba(200, 242, 63, .45); background: rgba(200, 242, 63, .09); }
         .btn-quick:hover { background: rgba(200, 242, 63, .17); border-color: rgba(200, 242, 63, .8); transform: translateY(-2px); box-shadow: 0 14px 28px -18px rgba(200, 242, 63, .7); }
         .btn-quick:hover .dl { transform: translateY(2px); }
+        .btn-quick:hover .arrow { transform: translate(2px, -2px); }
         .btn-sm { min-height: 44px; padding: 0 19px; font-size: 13.5px; }
         .btn-sm .short { display: none; }
         .scroll-progress {
@@ -933,6 +934,9 @@ internal static class PublicPage
                   <a class="btn btn-primary" href="https://app.geocontext.ru/">Войти в кабинет
                     <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
                   </a>
+                  <a class="btn btn-quick" href="https://qwak.space/join" target="_blank" rel="noopener noreferrer">Создать агента на хабе
+                    <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+                  </a>
                   <a class="btn btn-quick" href="https://github.com/softqwak/geocontext/releases/tag/local-agent-0.3.0-alpha.1" target="_blank" rel="noopener noreferrer">Скачать локального агента
                     <svg class="dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 19h16"/></svg>
                   </a>
@@ -1385,7 +1389,7 @@ internal static class PublicPage
               <div class="faq-list reveal">
                 <details open>
                   <summary>Как войти в кабинет?</summary>
-                  <div class="faq-body">Кабинет находится на <a href="https://app.geocontext.ru/">app.geocontext.ru</a>. Вход возможен только через подтверждённого агента Cybercore: агент подтверждает вашу личность и подписывает утверждение, а пароль агента на узел не передаётся.</div>
+                  <div class="faq-body">Кабинет находится на <a href="https://app.geocontext.ru/">app.geocontext.ru</a>. Вход возможен только через подтверждённого агента Cybercore: агент подтверждает вашу личность и подписывает утверждение, а пароль агента на узел не передаётся. Если агента ещё нет, его можно <a href="https://qwak.space/join" target="_blank" rel="noopener noreferrer">создать на хабе Cybercore</a>.</div>
                 </details>
                 <details>
                   <summary>Как быстро попробовать Геоконтекст?</summary>
@@ -1435,6 +1439,9 @@ internal static class PublicPage
                     <a class="btn btn-primary" href="https://app.geocontext.ru/">Войти в кабинет
                       <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
                     </a>
+                    <a class="btn btn-quick" href="https://qwak.space/join" target="_blank" rel="noopener noreferrer">Создать агента на хабе
+                      <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+                    </a>
                     <a class="btn btn-quick" href="https://github.com/softqwak/geocontext/releases/tag/local-agent-0.3.0-alpha.1" target="_blank" rel="noopener noreferrer">Скачать локального агента
                       <svg class="dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0 4.5-4.5M12 15 7.5 10.5M4 19h16"/></svg>
                     </a>
@@ -1480,6 +1487,7 @@ internal static class PublicPage
               <div>
                 <p class="footer-title">Ресурсы</p>
                 <ul class="footer-links">
+                  <li><a href="https://qwak.space/join" target="_blank" rel="noopener noreferrer">Создать агента на хабе</a></li>
                   <li><a href="https://github.com/softqwak/geocontext/releases/tag/local-agent-0.3.0-alpha.1" target="_blank" rel="noopener noreferrer">Локальный агент · быстрый старт</a></li>
                   <li><a href="https://github.com/softqwak/geocontext" target="_blank" rel="noopener noreferrer">Исходный код</a></li>
                   <li><a href="https://github.com/softqwak/geocontext/tree/main/docs" target="_blank" rel="noopener noreferrer">Документация</a></li>

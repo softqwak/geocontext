@@ -1,4 +1,8 @@
-name: geocontext
+# Локальный тестовый Geocontext (проект geocontext-local).
+# Собирается из исходников и имеет собственный шлюз geocontext-local-gateway
+# на loopback-порту 9443: https://geocontext.localhost:9443
+# RAG-сервисы включаются профилем rag: .\scripts\start-local.ps1 -WithRag
+name: geocontext-local
 x-logs: &logs
   driver: json-file
   options:
@@ -16,6 +20,7 @@ x-rag-health: &rag-health
   start_period: 30s
 services:
   geocontext:
+    container_name: geocontext-local-api
     logging: *logs
     restart: unless-stopped
     build: .
@@ -24,7 +29,7 @@ services:
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       Logging__LogLevel__Default: Warning
       AllowedHosts: "${GEO_ALLOWED_HOSTS:-geocontext.localhost;localhost}"
-      LocalOrigin: "${GEO_LOCAL_ORIGIN:-https://geocontext.localhost}"
+      LocalOrigin: "${GEO_LOCAL_ORIGIN:-https://geocontext.localhost:9443}"
       PrivateNetwork: "${GEO_PRIVATE_NETWORK:-false}"
       Rag__Enabled: "${RAG_ENABLED:-false}"
       Rag__BaseUrl: "http://rag:8000"
@@ -34,23 +39,23 @@ services:
       - keys:/keys
       - audit:/audit
       - ${RAG_SCOPE_SECRET_FILE:-./deploy/rag/scope_secret.example}:/run/secrets/rag_scope_secret:ro
-    networks: [default, rag]
+    networks: [local]
     healthcheck: *health
   frontend:
+    container_name: geocontext-local-frontend
     logging: *logs
     restart: unless-stopped
     build:
       context: ${GEO_FRONTEND_CONTEXT:-../geocontext-fronted}
       target: production
-    networks:
-      default:
-        aliases: [geocontext-frontend]
+    networks: [local]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
       interval: 10s
       timeout: 4s
       start_period: 10s
   gateway:
+    container_name: geocontext-local-gateway
     logging: *logs
     restart: unless-stopped
     image: caddy:2.10-alpine
@@ -58,20 +63,18 @@ services:
       geocontext: {condition: service_healthy}
       frontend: {condition: service_healthy}
     ports:
-      - "127.0.0.1:80:80"
-      - "127.0.0.1:443:443"
-      - "127.0.0.1:18080:18080"
-      - "127.0.0.1:18083:18083"
+      - "127.0.0.1:9443:9443"
     volumes:
       - ./gateway/Caddyfile:/etc/caddy/Caddyfile:ro
-      - tls:/data
-    networks: [default]
+      - gateway-tls:/data
+    networks: [local]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:2019/config/apps/http/servers/"]
       interval: 10s
       timeout: 4s
       start_period: 10s
   rag:
+    container_name: geocontext-local-rag
     profiles: [rag]
     logging: *logs
     restart: unless-stopped
@@ -86,12 +89,12 @@ services:
       - rag-data:/var/lib/geocontext-rag
       - ./deploy/rag/rag.config.container.json:/etc/geocontext-rag/config.json:ro
       - ${RAG_SCOPE_SECRET_FILE:-./deploy/rag/scope_secret.example}:/run/secrets/rag_scope_secret:ro
-    networks: [rag]
+    networks: [local]
     depends_on: [qdrant, rag-relay]
     healthcheck: *rag-health
-  # Узкий канал к нативным Ollama (127.0.0.1:11434) и реранкеру (127.0.0.1:8081):
-  # RAG остаётся только во внутренней сети, relay пропускает лишь известные пути.
+  # Узкий канал к нативным Ollama (127.0.0.1:11434) и реранкеру (127.0.0.1:8081).
   rag-relay:
+    container_name: geocontext-local-rag-relay
     profiles: [rag]
     logging: *logs
     image: caddy:2.10-alpine
@@ -103,9 +106,10 @@ services:
       OPENAI_UPSTREAM: "${RAG_OPENAI_UPSTREAM:-api.openai.com}"
     volumes:
       - ./deploy/rag/relay.Caddyfile:/etc/caddy/relay.Caddyfile:ro
-    networks: [rag, rag-egress]
+    networks: [local]
     extra_hosts: ["host.docker.internal:host-gateway"]
   qdrant:
+    container_name: geocontext-local-qdrant
     profiles: [rag]
     logging: *logs
     restart: unless-stopped
@@ -117,13 +121,15 @@ services:
     volumes:
       - rag-qdrant-data:/qdrant/storage
       - ./deploy/rag/qdrant/production.yaml:/qdrant/config/production.yaml:ro
-    networks: [rag]
+    networks: [local]
   docs:
+    container_name: geocontext-local-docs
     profiles: [docs]
     logging: *logs
     build:
       context: .
       dockerfile: deploy/docker/Docs.Dockerfile
+    networks: [local]
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
       interval: 10s
@@ -135,20 +141,18 @@ services:
       target: tests
 volumes:
   audit:
+    name: geocontext-local-audit
   database:
+    name: geocontext-local-database
   keys:
+    name: geocontext-local-keys
   rag-data:
+    name: geocontext-local-rag-data
   rag-qdrant-data:
-  tls:
-    external: true
-    name: cybercore-gateway-tls
+    name: geocontext-local-qdrant-data
+  gateway-tls:
+    name: geocontext-local-gateway-data
 networks:
-  default:
+  local:
     external: true
-    name: cybercore-apps-net
-  rag:
-    internal: true
-    name: cybercore-rag-net
-  # Сеть только для relay, которому нужен доступ к Ollama и реранкеру на хосте.
-  rag-egress:
-    name: cybercore-rag-egress
+    name: cybercore-local-net

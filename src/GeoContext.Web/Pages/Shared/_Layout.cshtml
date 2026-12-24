@@ -2,6 +2,7 @@
     var title = ViewData["Title"] as string ?? "Геоконтекст";
     var authenticated = Context.Items["ui-authenticated"] as bool? == true;
     var subject = Context.Items["ui-subject"] as string;
+    var agentName = Context.Items["ui-agent-name"] as string;
 }
 <!doctype html>
 <html lang="ru">
@@ -43,7 +44,7 @@
     <span>GeoContext · данные остаются на узле</span>
     @if (authenticated && !string.IsNullOrEmpty(subject))
     {
-        <span title="@subject">Сессия: @UiPageModel.ShortDid(subject)</span>
+        <span title="DID: @UiPageModel.ShortDid(subject)">Агент: @(string.IsNullOrWhiteSpace(agentName) ? UiPageModel.ShortDid(subject) : agentName)</span>
     }
 </footer>
 </body>

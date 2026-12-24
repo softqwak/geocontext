@@ -20,6 +20,8 @@ internal static class AccountEndpoints
             if (ticket == null) return Problem(http, 401, "unauthenticated", "Требуется активный сеанс.");
             if (directory != null && !directory.AllowsSession(ticket.Subject))
                 return Problem(http, 403, "forbidden", "Доверие к агенту отозвано.");
+            if (directory != null && OwnerOnlyPath(http.Request.Path) && !directory.IsOwnerDid(ticket.Subject))
+                return Problem(http, 403, "owner_required", "Требуются права владельца узла.");
             http.Items["user"] = ticket;
             try
             {
@@ -40,6 +42,11 @@ internal static class AccountEndpoints
         });
 
         static Ticket Owner(HttpContext http) => (Ticket)http.Items["user"]!;
+
+        static bool OwnerOnlyPath(PathString path) =>
+            path.StartsWithSegments("/api/v2/node")
+            || path.StartsWithSegments("/api/v2/agents")
+            || path.StartsWithSegments("/api/v2/operations");
 
         static IResult Problem(HttpContext http, int status, string code, string detail,
             IReadOnlyDictionary<string, string>? fieldErrors = null)
@@ -190,13 +197,16 @@ internal static class AccountEndpoints
         {
             object DirectoryState() => new
             {
+                ownerDid = directory.OwnerDid,
                 items = directory.List().Select(a => new
                 {
                     name = a.Name,
                     url = a.Url,
                     did = a.Did,
                     source = a.Source,
-                    addedAt = a.AddedAt
+                    addedAt = a.AddedAt,
+                    isOwner = directory.IsOwnerDid(a.Did),
+                    legacyV1 = a.LegacyV1
                 }).ToArray(),
                 requests = directory.Requests().Select(r => new
                 {
@@ -204,14 +214,33 @@ internal static class AccountEndpoints
                     attempts = r.Attempts,
                     firstSeenAt = r.FirstSeenAt,
                     lastSeenAt = r.LastSeenAt
-                }).ToArray()
+                }).ToArray(),
+                autoTrust = directory.AutoTrust
             };
 
             group.MapGet("/agents", () => Results.Json(DirectoryState()));
 
-            group.MapPost("/agents", (HttpContext http, AgentTrustInput input, Journal journal, PublicAgentDirectory agents) =>
+            group.MapPost("/agents", async (HttpContext http, AgentTrustInput input, Journal journal,
+                PublicAgentDirectory agents) =>
             {
-                var (agent, error) = agents.AddAgent(input.Name, input.Url, input.Did);
+                var name = input.Name?.Trim() ?? string.Empty;
+                if (name.Length > 200 || name.Any(char.IsControl))
+                    return Problem(http, 422, "invalid_name", AgentErrorText("invalid_name"));
+                if (!Viewer.TryAgentOrigin(input.Url?.Trim(), out var origin))
+                    return Problem(http, 422, "invalid_agent", AgentErrorText("invalid_agent"));
+                var did = input.Did?.Trim() ?? string.Empty;
+                DiscoveredAgent? discovered = null;
+                if (did.Length == 0)
+                {
+                    var discovery = http.RequestServices.GetService<IAgentDiscovery>() ?? AgentDiscovery.Default;
+                    discovered = await discovery.DiscoverAsync(origin, http.RequestAborted);
+                    if (discovered is null)
+                        return Problem(http, 422, "did_unresolved", AgentErrorText("did_unresolved"));
+                    did = discovered.Did;
+                }
+                if (name.Length == 0)
+                    name = AgentDiscovery.DefaultAgentName(origin, discovered?.Name);
+                var (agent, error) = agents.AddAgent(name, origin, did, discovered?.LegacyV1 ?? false);
                 if (agent is null)
                 {
                     if (error == "storage_error")
@@ -224,6 +253,15 @@ internal static class AccountEndpoints
                     return Problem(http, status, error ?? "invalid_agent", AgentErrorText(error));
                 }
                 journal.Write(http, AuditEvent.AgentTrusted, Owner(http).Subject);
+                return Results.Json(DirectoryState());
+            });
+
+            group.MapPost("/agents/settings", (HttpContext http, AgentAutoTrustInput input, Journal journal,
+                PublicAgentDirectory agents) =>
+            {
+                if (!agents.SetAutoTrust(input.AutoTrust))
+                    return Problem(http, 503, "unavailable", AgentErrorText("storage_error"));
+                journal.Write(http, AuditEvent.AgentPolicyChanged, Owner(http).Subject);
                 return Results.Json(DirectoryState());
             });
 
@@ -294,6 +332,7 @@ internal static class AccountEndpoints
         "invalid_name" => "Укажите имя агента длиной до 200 символов.",
         "invalid_agent" => "Укажите HTTPS-адрес агента без пути и параметров.",
         "invalid_did" => "Укажите корректный DID агента did:cybercore:...",
+        "did_unresolved" => "Не удалось автоматически получить DID агента. Проверьте HTTPS-адрес и доступность агента.",
         "agent_exists" => "Агент с таким адресом уже подключён.",
         "did_exists" => "Агент с таким DID уже подключён.",
         "limit_reached" => "Достигнут предел дополнительных агентов.",
@@ -368,4 +407,5 @@ internal static class AccountEndpoints
 }
 
 internal sealed record AgentTrustInput(string? Name, string? Url, string? Did);
+internal sealed record AgentAutoTrustInput(bool AutoTrust);
 internal sealed record AgentUrlInput(string? Url);

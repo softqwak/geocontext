@@ -12,10 +12,18 @@
 <section class="card">
     <h2>Идентификаторы</h2>
     <dl class="facts">
-        <dt>DID владельца сессии</dt>
-        <dd><code>@Model.Ticket!.Subject</code></dd>
+        <dt>Агент сессии</dt>
+        <dd>@(string.IsNullOrWhiteSpace(Model.AgentName) ? UiPageModel.ShortDid(Model.Ticket!.Subject) : Model.AgentName)</dd>
+        <dt>DID агента сессии</dt>
+        <dd>
+            <code title="@Model.Ticket!.Subject">@UiPageModel.ShortDid(Model.Ticket!.Subject)</code>
+            <button type="button" class="copy-btn" data-copy="@Model.Ticket!.Subject">Копировать</button>
+        </dd>
         <dt>DID сервиса</dt>
-        <dd><code>@Model.ServiceDid</code></dd>
+        <dd>
+            <code title="@Model.ServiceDid">@UiPageModel.ShortDid(Model.ServiceDid)</code>
+            <button type="button" class="copy-btn" data-copy="@Model.ServiceDid">Копировать</button>
+        </dd>
         <dt>Сессия действует до</dt>
         <dd>@Model.ExpiresAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</dd>
         <dt>Режим развёртывания</dt>

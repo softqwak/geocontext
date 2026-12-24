@@ -170,6 +170,65 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
         return token;
     }
 
+    /// <summary>Начинает попытку входа /1 для явно отмеченного legacy-агента в публичном режиме.</summary>
+    /// <param name="state">Случайный state.</param>
+    /// <param name="browser">Секрет cookie браузера.</param>
+    /// <param name="agentOrigin">HTTPS-origin агента.</param>
+    /// <param name="expectedAgentDid">Ожидаемый DID агента.</param>
+    /// <param name="serviceDid">DID сервиса.</param>
+    /// <param name="callback">Адрес возврата кабинета.</param>
+    /// <param name="exchangePath">Путь обмена утверждения.</param>
+    /// <param name="now">Время Unix.</param>
+    /// <returns>Истина, если попытка сохранена.</returns>
+    public bool BeginLegacyV2(string state, string browser, string agentOrigin, string expectedAgentDid,
+        string serviceDid, string callback, string exchangePath, long now)
+    {
+        using var tx = Database.BeginTransaction();
+        AttemptsV2.Where(x => x.Expires <= now).ExecuteDelete();
+        Tickets.Where(x => x.Expires <= now).ExecuteDelete();
+        Nonces.Where(x => x.Expires <= now).ExecuteDelete();
+        if (AttemptsV2.Count() >= 1024)
+        {
+            tx.Commit();
+            return false;
+        }
+        AttemptsV2.Add(new LoginAttemptV2(Digest(state), Digest(browser), agentOrigin,
+            expectedAgentDid, serviceDid, callback, exchangePath, "", "", now + 300, now + 300));
+        SaveChanges();
+        tx.Commit();
+        return true;
+    }
+
+    /// <summary>Погашает попытку /1 для legacy-агента и выдаёт сессию.</summary>
+    /// <param name="state">State из callback.</param>
+    /// <param name="browser">Секрет cookie браузера.</param>
+    /// <param name="proof">Проверенное утверждение /1.</param>
+    /// <param name="serviceDid">DID сервиса.</param>
+    /// <param name="callback">Адрес возврата кабинета.</param>
+    /// <param name="exchangePath">Путь обмена утверждения.</param>
+    /// <param name="now">Время Unix.</param>
+    /// <param name="sessionTtlSeconds">Срок сессии.</param>
+    /// <returns>Токен сессии или null.</returns>
+    public string? ExchangeLegacyV2(string? state, string? browser, Verified proof, string serviceDid,
+        string callback, string exchangePath, long now, int sessionTtlSeconds)
+    {
+        if (state is null || browser is null) return null;
+        using var tx = Database.BeginTransaction();
+        var deleted = AttemptsV2.Where(x =>
+            x.Id == Digest(state) && x.BrowserHash == Digest(browser) && x.Expires > now &&
+            x.ExpectedAgentDid == proof.Subject && x.ServiceDid == serviceDid &&
+            x.Callback == callback && x.ExchangePath == exchangePath &&
+            x.ChallengeHash == "" && x.RequestHash == "").ExecuteDelete();
+        if (deleted != 1) return null;
+        var token = Token();
+        Nonces.Add(new(proof.Subject + ":" + proof.Nonce, proof.Expires + 60));
+        Tickets.Add(new(Digest(token), proof.Subject, now + sessionTtlSeconds));
+        try { SaveChanges(); }
+        catch (DbUpdateException e) when (e.InnerException is SqliteException { SqliteErrorCode: 19 }) { return null; }
+        tx.Commit();
+        return token;
+    }
+
     /// <summary>Начинает попытку входа /2 и очищает истёкшие записи.</summary>
     /// <param name="attempt">Новая попытка с привязками.</param>
     /// <param name="now">Время Unix.</param>

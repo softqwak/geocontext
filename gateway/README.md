@@ -1,12 +1,15 @@
-# Локальный шлюз Геоконтекста
+# Локальный шлюз тестового Geocontext
 
-Сервис `gateway` в корневом Compose подключает [Caddyfile](Caddyfile) напрямую. Запускайте стенд из корня репозитория по [инструкции](../docs/local-setup.md). После изменения конфигурации пересоздайте шлюз из того же каталога командой `docker compose up -d --force-recreate gateway`. Том `cybercore-gateway-tls` хранит ключи и сертификаты.
+Этот каталог содержит `Caddyfile` для контейнера `geocontext-local-gateway`
+(проект `geocontext-local`, сервис `gateway` в корневом `compose.yaml`).
 
-| Адрес | Что обслуживает шлюз |
-| --- | --- |
-| `geocontext.localhost` | Кабинет. Запросы к `/api/*`, `/health` и `/auth/start` передаются серверу |
-| `docs.geocontext.localhost` | Сайт документации при включённом профиле `docs` |
-| `127.0.0.1:18080` | Приложение за Tailscale Serve |
-| `127.0.0.1:18083` | Перенаправление HTTP на HTTPS для Tailscale Serve |
+- Слушает только loopback: `127.0.0.1:9443`.
+- Адреса: `https://geocontext.localhost:9443` и `https://docs.geocontext.localhost:9443`.
+- TLS — внутренний CA Caddy; корневой сертификат экспортируется в `.local/root.crt`
+  командой `scripts/start-local.ps1`.
+- Маршруты: `/api/*`, `/health`, `/auth/start` → `geocontext-local-api:8080`,
+  остальное → `geocontext-local-frontend:8080`, документация → `geocontext-local-docs:8080`.
+- RAG, Qdrant, Ollama и relay наружу не публикуются.
 
-Клиент обращается к RAG через API приложения. У сервисов индексации и моделей нет публичных маршрутов. См. [частный доступ](../docs/private-tailscale.md), [правила трафика](../docs/adr/0010-rag-edge.md) и [конфигурацию публичного узла](../docs/production.md).
+Публичный шлюз живёт отдельно в `../cybercore-gateway` и обслуживает только
+production-Geocontext и хаб (`qwak.space`). Этот локальный шлюз от него не зависит.

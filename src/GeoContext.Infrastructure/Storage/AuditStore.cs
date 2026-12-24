@@ -35,6 +35,8 @@ public enum AuditEvent
     AgentTrusted = 1204,
     /// <summary>Доверенный агент удалён через кабинет.</summary>
     AgentRemoved = 1205,
+    /// <summary>Изменена политика автоматического доверия агентам.</summary>
+    AgentPolicyChanged = 1206,
     /// <summary>Сохранён ключ внешнего LLM.</summary>
     LlmKeySet = 1201,
     /// <summary>Удалён ключ внешнего LLM.</summary>

@@ -17,45 +17,38 @@ def config(directory):
 class Isolation(unittest.TestCase):
     def test_application_does_not_manage_agents(self):
         model = config(ROOT)
+        self.assertEqual(model["name"], "geocontext-local")
         self.assertEqual(set(model["services"]), {
             "geocontext", "frontend", "gateway", "rag", "qdrant", "docs", "tests", "rag-relay",
         })
-        self.assertEqual(set(model["volumes"]), {"database", "audit", "keys", "rag-data", "rag-qdrant-data", "tls"})
-        self.assertTrue(model["volumes"]["tls"]["external"])
+        self.assertEqual(set(model["volumes"]), {
+            "database", "audit", "keys", "rag-data", "rag-qdrant-data", "gateway-tls",
+        })
         self.assertFalse(model.get("secrets"))
-        self.assertEqual(model["networks"]["default"]["name"], "cybercore-apps-net")
-        self.assertNotIn("agents", model["networks"])
-        self.assertEqual(model["networks"]["rag"]["name"], "cybercore-rag-net")
-        self.assertTrue(model["networks"]["rag"]["internal"])
-        self.assertEqual(model["networks"]["rag-egress"]["name"], "cybercore-rag-egress")
-        self.assertFalse(model["networks"]["rag-egress"].get("internal"))
-        frontend = model["services"]["frontend"]
-        self.assertEqual(set(frontend["networks"]), {"default"})
-        self.assertEqual(frontend["networks"]["default"]["aliases"], ["geocontext-frontend"])
-        self.assertFalse(frontend.get("ports"))
+        self.assertEqual(set(model["networks"]), {"local"})
+        self.assertTrue(model["networks"]["local"]["external"])
+        self.assertEqual(model["networks"]["local"]["name"], "cybercore-local-net")
+        # Локальный шлюз — только для тестового стенда, порт опубликован лишь на loopback.
+        for name in ("geocontext", "frontend", "rag", "qdrant", "rag-relay", "docs"):
+            self.assertFalse(model["services"][name].get("ports"), name)
+            self.assertEqual(set(model["services"][name]["networks"]), {"local"}, name)
+        self.assertEqual(model["services"]["geocontext"]["container_name"], "geocontext-local-api")
+        self.assertEqual(model["services"]["frontend"]["container_name"], "geocontext-local-frontend")
         gateway = model["services"]["gateway"]
-        self.assertEqual(set(gateway["networks"]), {"default"})
+        self.assertEqual(gateway["container_name"], "geocontext-local-gateway")
+        self.assertEqual(set(gateway["networks"]), {"local"})
         self.assertEqual(gateway["depends_on"]["geocontext"]["condition"], "service_healthy")
         self.assertEqual(gateway["depends_on"]["frontend"]["condition"], "service_healthy")
         self.assertIn("/etc/caddy/Caddyfile", str(gateway["volumes"]))
-        self.assertIn("127.0.0.1", str(gateway["ports"]))
+        self.assertEqual(len(gateway["ports"]), 1)
+        self.assertEqual(gateway["ports"][0]["host_ip"], "127.0.0.1")
+        self.assertEqual(str(gateway["ports"][0]["published"]), "9443")
+        self.assertEqual(gateway["ports"][0]["target"], 9443)
+        self.assertEqual(model["services"]["geocontext"]["environment"]["LocalOrigin"],
+                         "https://geocontext.localhost:9443")
         self.assertEqual(model["services"]["rag"]["profiles"], ["rag"])
         self.assertEqual(model["services"]["qdrant"]["profiles"], ["rag"])
-        for name in ("rag", "qdrant"):
-            service = model["services"][name]
-            self.assertFalse(service.get("ports"))
-            self.assertEqual(set(service["networks"]), {"rag"})
         relay = model["services"]["rag-relay"]
         self.assertEqual(relay["profiles"], ["rag"])
-        self.assertFalse(relay.get("ports"))
-        self.assertEqual(set(relay["networks"]), {"rag", "rag-egress"})
         self.assertEqual(relay["environment"]["OPENAI_UPSTREAM"], "api.openai.com")
-        self.assertEqual(set(model["services"]["geocontext"]["networks"]), {"default", "rag"})
         self.assertEqual(model["services"]["geocontext"]["environment"]["Rag__Enabled"], "false")
-
-    def test_gateway_template(self):
-        gateway = config(ROOT / "gateway")
-        self.assertEqual(set(gateway["services"]), {"gateway"})
-        self.assertTrue(all(v["external"] for v in gateway["volumes"].values()))
-        self.assertTrue(all(n["external"] for n in gateway["networks"].values()))
-        self.assertNotIn("../GeoContext", json.dumps(gateway))

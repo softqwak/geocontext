@@ -9,7 +9,7 @@ internal enum AuthenticationKind
     ViewerV2
 }
 
-internal sealed record AgentHint(string Name, string Url, string Did);
+internal sealed record AgentHint(string Name, string Url, string Did, bool LegacyV1 = false);
 
 internal sealed record Deployment(
     bool Public,
@@ -17,13 +17,15 @@ internal sealed record Deployment(
     string Origin,
     string LandingOrigin,
     IReadOnlyList<AgentHint> Agents,
-    int SessionTtlSeconds)
+    int SessionTtlSeconds,
+    string OwnerDid = "")
 {
     private const string local = "https://geocontext.localhost";
 
     internal bool ViewerV2 => Authentication == AuthenticationKind.ViewerV2;
     internal bool PublicCabinet => Public && ViewerV2;
-    internal bool IsOwnerDid(string did) => ViewerV2 && Agents.Any(a => string.Equals(a.Did, did, StringComparison.Ordinal));
+    internal bool IsOwnerDid(string did) =>
+        ViewerV2 && OwnerDid.Length > 0 && string.Equals(OwnerDid, did, StringComparison.Ordinal);
 
     internal static Deployment Read(IConfiguration config)
     {
@@ -76,7 +78,16 @@ internal sealed record Deployment(
             throw new InvalidOperationException("SessionTtlSeconds должен быть в диапазоне 300..86400.");
 
         var agents = ReadPublicAgents(config);
-        return new(true, AuthenticationKind.ViewerV2, publicOrigin!, landingOrigin!, agents, sessionTtl);
+        var configuredOwner = config["OwnerDid"]?.Trim() ?? string.Empty;
+        var ownerDid = configuredOwner.Length == 0 ? agents[0].Did : configuredOwner;
+        using (var ownerKey = Viewer.TryImportDid(ownerDid))
+        {
+            if (ownerKey is null)
+                throw new InvalidOperationException("Недопустимый DID владельца узла.");
+        }
+        if (!agents.Any(agent => string.Equals(agent.Did, ownerDid, StringComparison.Ordinal)))
+            throw new InvalidOperationException("Владелец узла должен входить через подтверждённого агента из PublicAgents.");
+        return new(true, AuthenticationKind.ViewerV2, publicOrigin!, landingOrigin!, agents, sessionTtl, ownerDid);
     }
 
     private static bool IsPublicOrigin(string? value, out string host, bool allowIp = false)
@@ -157,19 +168,23 @@ internal sealed record Deployment(
             throw new InvalidOperationException("Для публичного входа нужен хотя бы один подтверждённый агент.");
         var agents = new List<AgentHint>(configured.Length);
         var origins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var dids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var item in configured)
         {
             var name = item["Name"]?.Trim();
             var url = item["Url"]?.Trim();
             var did = item["Did"]?.Trim();
             var didValue = did ?? string.Empty;
+            var legacy = bool.TryParse(item["LegacyV1"], out var legacyValue) && legacyValue;
             using var key = didValue.Length == 0 ? null : Viewer.TryImportDid(didValue);
             if (string.IsNullOrWhiteSpace(name) || name.Length > 200 || name.Any(char.IsControl) ||
                 !Viewer.TryAgentOrigin(url, out var origin) || key is null)
                 throw new InvalidOperationException("Недопустимый подтверждённый агент публичного входа.");
             if (!origins.Add(origin))
                 throw new InvalidOperationException("Адреса подтверждённых агентов должны быть уникальны.");
-            agents.Add(new(name!, origin, didValue));
+            if (!dids.Add(didValue))
+                throw new InvalidOperationException("DID подтверждённых агентов должны быть уникальны.");
+            agents.Add(new(name!, origin, didValue, legacy));
         }
         return agents;
     }

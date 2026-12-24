@@ -69,6 +69,14 @@ public class PublicCabinetTests
         Assert.Equal(1800, deployment.SessionTtlSeconds);
         Assert.True(deployment.IsOwnerDid(AgentDid));
 
+        var withTrusted = Config();
+        withTrusted["PublicAgents:1:Name"] = "Доверенный";
+        withTrusted["PublicAgents:1:Url"] = "https://trusted.test";
+        withTrusted["PublicAgents:1:Did"] = ServiceDid;
+        var separated = Deployment.Read(withTrusted);
+        Assert.True(separated.IsOwnerDid(AgentDid));
+        Assert.False(separated.IsOwnerDid(ServiceDid));
+
         foreach (var mutate in new Action<ConfigurationManager>[]
         {
             c => c["AuthenticationMode"] = "LocalTest",
@@ -80,6 +88,8 @@ public class PublicCabinetTests
             c => c["AllowedHosts"] = "app.geocontext.test;localhost",
             c => c["ASPNETCORE_FORWARDEDHEADERS_ENABLED"] = "true",
             c => c["SessionTtlSeconds"] = "1",
+            c => c["OwnerDid"] = "did:cybercore:bad",
+            c => c["OwnerDid"] = ServiceDid,
             c => c["PublicAgents:0:Url"] = "http://agent.test",
             c => c["PublicAgents:0:Url"] = "https://agent.test/path",
             c => c["PublicAgents:0:Did"] = "did:cybercore:bad",
@@ -109,6 +119,8 @@ public class PublicCabinetTests
         var directory = new PublicAgentDirectory(deployment, storage);
 
         Assert.Single(directory.List());
+        Assert.Equal("Агент", directory.FindName(AgentDid));
+        Assert.Null(directory.FindName("did:cybercore:unknown"));
         Assert.True(directory.RecordRequest("https://new.test"));
         Assert.False(directory.RecordRequest("https://new.test"));
         var request = Assert.Single(directory.Requests());
@@ -120,8 +132,11 @@ public class PublicCabinetTests
         var (agent, error) = directory.AddAgent("Новый", "https://new.test", did);
         Assert.Null(error);
         Assert.NotNull(agent);
+        Assert.Equal("Новый", directory.FindName(did));
         Assert.Empty(directory.Requests());
-        Assert.True(directory.IsOwnerDid(did));
+        Assert.False(directory.IsOwnerDid(did));
+        Assert.True(directory.IsTrustedDid(did));
+        Assert.True(directory.AllowsSession(did));
         Assert.True(directory.TryResolve("https://new.test", out var resolved));
         Assert.Equal(did, resolved.Did);
         Assert.Equal("did_exists", directory.AddAgent("Другой", "https://other.test", did).Error);
@@ -129,9 +144,10 @@ public class PublicCabinetTests
 
         var reloaded = new PublicAgentDirectory(deployment, storage);
         Assert.Equal(2, reloaded.List().Count);
-        Assert.True(reloaded.IsOwnerDid(did));
-        Assert.True(reloaded.RemoveAgent("https://new.test"));
         Assert.False(reloaded.IsOwnerDid(did));
+        Assert.True(reloaded.AllowsSession(did));
+        Assert.True(reloaded.RemoveAgent("https://new.test"));
+        Assert.False(reloaded.AllowsSession(did));
         Assert.Single(new PublicAgentDirectory(deployment, storage).List());
     }
 
@@ -221,11 +237,12 @@ public class PublicCabinetTests
         using var client = new HttpClient(handler) { BaseAddress = new Uri(app.Urls.Single()) };
 
         async Task<(HttpResponseMessage Response, string Body)> Send(HttpMethod method, string path, string host,
-            string? origin = null, string? cookie = null, string? json = null)
+            string? origin = null, string? cookie = null, string? json = null, string? fetchSite = null)
         {
             using var request = new HttpRequestMessage(method, path);
             request.Headers.Host = host;
             if (origin != null) request.Headers.TryAddWithoutValidation("Origin", origin);
+            if (fetchSite != null) request.Headers.TryAddWithoutValidation("Sec-Fetch-Site", fetchSite);
             if (cookie != null) request.Headers.TryAddWithoutValidation("Cookie", cookie);
             if (json != null)
             {
@@ -359,11 +376,30 @@ public class PublicCabinetTests
             ExchangeBody(login.State, assertion));
         Assert.Equal(HttpStatusCode.Unauthorized, replay.Response.StatusCode);
 
+        // iOS Safari: same-origin POST обмена /2 с Origin: null (Referrer-Policy: no-referrer)
+        // и с Sec-Fetch-Site: same-origin должен проходить.
+        var safariLogin = await Login();
+        var safariAssertion = AssertionJson(safariLogin.State, safariLogin.RequestPayload, safariLogin.RequestExpires);
+        var safariExchange = await Send(HttpMethod.Post, ExchangePath, "app.geocontext.test", origin: "null",
+            cookie: safariLogin.AttemptCookie, json: ExchangeBody(safariLogin.State, safariAssertion),
+            fetchSite: "same-origin");
+        Assert.Equal(HttpStatusCode.NoContent, safariExchange.Response.StatusCode);
+        Assert.Contains(safariExchange.Response.Headers.GetValues("Set-Cookie"),
+            x => x.StartsWith("__Host-geo=") && !x.StartsWith("__Host-geo=;"));
+
+        var nullCrossSite = await Send(HttpMethod.Post, "/auth/start", "app.geocontext.test", origin: "null",
+            json: """{"agent":"https://agent.test"}""", fetchSite: "cross-site");
+        Assert.Equal(HttpStatusCode.Forbidden, nullCrossSite.Response.StatusCode);
+        var absentOrigin = await Send(HttpMethod.Post, "/auth/start", "app.geocontext.test", origin: null,
+            json: """{"agent":"https://agent.test"}""");
+        Assert.Equal(HttpStatusCode.OK, absentOrigin.Response.StatusCode);
+
         var me = await Send(HttpMethod.Get, "/api/v1/session", "app.geocontext.test", cookie: session);
         Assert.Equal(HttpStatusCode.OK, me.Response.StatusCode);
         using (var meDoc = JsonDocument.Parse(me.Body))
         {
             Assert.Equal(AgentDid, meDoc.RootElement.GetProperty("agent").GetProperty("id").GetString());
+            Assert.Equal("Агент", meDoc.RootElement.GetProperty("agent").GetProperty("name").GetString());
             Assert.True(meDoc.RootElement.GetProperty("capabilities").GetProperty("manageKeys").GetBoolean());
             var expires = DateTime.Parse(meDoc.RootElement.GetProperty("expiresAt").GetString()!,
                 null, System.Globalization.DateTimeStyles.RoundtripKind);

@@ -238,59 +238,12 @@ class Node:
         return bool(self.run("ps", "-q", "--status", "running", service,
                              stdout=subprocess.PIPE).stdout.strip())
 
-    def active_ip_gateway(self):
-        state = self.run("ps", "--status", "running", "--format", "json", "gateway",
-                         stdout=subprocess.PIPE).stdout
-        return any("geo.site=ip" in json.loads(line)["Labels"].split(",")
-                   for line in state.splitlines())
-
-    def issue(self, staging=False):
-        if self.mode != "ip" or "@" not in self.cfg["ACME_EMAIL"]:
-            raise ValueError("Для IP требуется ACME_EMAIL")
-        # Порт 443 публикуется только на время проверки TLS-ALPN-01: шлюз к этому
-        # моменту остановлен. Пробная выдача пишет сертификат во временный каталог
-        # контейнера и не заменяет рабочий сертификат в томе.
-        self.run("run", "--rm", "-T", "--service-ports", "lego", "run",
-                 "--accept-tos", "--email", self.cfg["ACME_EMAIL"],
-                 "--server", "letsencrypt-staging" if staging else "letsencrypt",
-                 "--profile", "shortlived", "--domains", self.host,
-                 "--tls", "--tls.address", ":443",
-                 "--path", "/tmp/lego" if staging else "/data",
-                 "--cert.name", "geo-" + self.host)
-
     def start(self, staging=False):
-        if self.mode == "ip":
-            if "@" not in self.cfg["ACME_EMAIL"]:
-                raise ValueError("Для IP требуется ACME_EMAIL")
-            active = self.active_ip_gateway()
-            if self.running("gateway"):
-                self.run("stop", "gateway")
-            try:
-                self.issue(staging)
-            except BaseException:
-                if active:
-                    self.run("up", "-d", "--wait", "gateway")
-                raise
-            if staging:
-                if active:
-                    self.run("up", "-d", "--wait", "gateway")
-                return
-        elif self.mode == "domain":
-            if "@" not in self.cfg.get("ACME_EMAIL", ""):
-                raise ValueError("Для домена требуется ACME_EMAIL")
-        elif staging:
-            raise ValueError("Пробная выдача только для IP")
-        self.run("up", "-d", "--wait", "geocontext", "frontend", "gateway")
-
-    def renew(self):
-        # TLS-ALPN-01 принимает lego на 443, поэтому рабочий шлюз кратковременно
-        # останавливается и запускается снова даже при ошибке выдачи: старый
-        # сертификат остаётся в томе, пока lego не запишет новый.
-        self.run("stop", "gateway")
-        try:
-            self.issue()
-        finally:
-            self.run("up", "-d", "--wait", "gateway")
+        if staging:
+            raise ValueError("Пробная выдача сертификатов перенесена в cybercore-gateway")
+        # Публичный шлюз и сертификаты обслуживает cybercore-gateway;
+        # здесь поднимаются только приложение и кабинет.
+        self.run("up", "-d", "--wait", "geocontext", "frontend")
 
     def check_ip(self):
         url = self.cfg.get("IP_CHECK_URL")
@@ -300,8 +253,7 @@ class Node:
             with urllib.request.urlopen(url, timeout=8) as response:
                 actual = ipaddress.IPv4Address(response.read(64).decode().strip())
             if str(actual) != self.host:
-                self.run("stop", "gateway")
-                raise ValueError("Внешний IP изменился. Шлюз остановлен, обновите PUBLIC_HOST.")
+                raise ValueError("Внешний IP изменился. Обновите PUBLIC_HOST и шлюз cybercore-gateway.")
 
     def check_tls(self, host=None):
         host = host or self.host
@@ -332,12 +284,12 @@ class Node:
         self.check_ip()
         states = self.run("ps", "-a", "--format", "json", stdout=subprocess.PIPE).stdout
         services = {row["Service"]: row for row in map(json.loads, states.splitlines())}
-        for name in ("geocontext", "frontend", "gateway"):
+        for name in ("geocontext", "frontend"):
             row = services.get(name, {})
             print(name, row.get("State"), row.get("Health"))
             if row.get("State") != "running":
                 raise ValueError("Узел недоступен")
-            if name in ("geocontext", "frontend") and row.get("Health") != "healthy":
+            if row.get("Health") != "healthy":
                 raise ValueError("Узел недоступен")
         self.run("exec", "-T", "geocontext", "df", "-h", "/data", "/audit", "/keys")
         if self.mode == "domain":
@@ -401,18 +353,13 @@ def execute(node, args):
     if args.action == "config":
         node.run("config", "--quiet")
     elif args.action == "stop":
-        node.run("stop", "gateway")
+        # Публичный шлюз живёт в cybercore-gateway; здесь останавливаются только приложение и кабинет.
+        node.run("stop", "geocontext", "frontend")
     elif args.action in ("stage", "up"):
         node.check_ip()
         node.start(args.action == "stage")
     elif args.action == "maintain":
         node.check_ip()
-        if node.mode == "ip" and node.active_ip_gateway():
-            try:
-                node.renew()
-            except subprocess.CalledProcessError:
-                node.status()
-                raise
         node.status()
     elif args.action == "backup":
         backup(node)
