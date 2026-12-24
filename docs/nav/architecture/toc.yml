@@ -1,5 +1,11 @@
 - name: Архитектура
   href: ../../../ARCHITECTURE.md
+- name: Аудит предметной модели
+  href: ../../../docs/domain-audit.md
+- name: Каталог сущностей и связей
+  href: ../../../docs/domain-inventory.md
+- name: Предложения по развитию ядра
+  href: ../../../docs/domain-proposals.md
 - name: Cybercore
   href: ../../../docs/architecture.md
 - name: Безопасность
