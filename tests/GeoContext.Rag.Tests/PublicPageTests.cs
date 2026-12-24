@@ -21,10 +21,12 @@ public class PublicPageTests
         Assert.Contains("prefers-color-scheme: dark", html);
         Assert.Contains("prefers-reduced-motion: reduce", html);
         Assert.Contains("id=\"features\"", html);
-        Assert.Contains("id=\"how\"", html);
-        Assert.Contains("id=\"principles\"", html);
-        Assert.Contains("id=\"status\"", html);
-        Assert.Contains("id=\"faq\"", html);
+        Assert.Contains("class=\"brand-mark\"", html);
+        Assert.Contains("◎", html);
+        Assert.DoesNotContain("<nav", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("id=\"links\"", html);
+        Assert.DoesNotContain("trust-bar", html);
+        Assert.DoesNotContain("link-grid", html);
         Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("<iframe", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("<form", html, StringComparison.OrdinalIgnoreCase);
@@ -35,7 +37,7 @@ public class PublicPageTests
         Assert.DoesNotContain("onclick=", html, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>Витрина даёт интерактив без сценариев: переключатель темы и вкладки демонстрационного исследования.</summary>
+    /// <summary>Витрина даёт интерактив и анимированные схемы без сценариев.</summary>
     [Fact]
     public void ShowcaseHasScriptlessInteractivity()
     {
@@ -51,7 +53,13 @@ public class PublicPageTests
         Assert.Contains("for=\"demo-report\"", html);
         Assert.Contains("panel-docs doc-panel", html);
         Assert.Contains("panel-report rp-panel", html);
+        Assert.Contains("class=\"visual-stage\"", html);
+        Assert.Contains("class=\"mini-doc\"", html);
+        Assert.Contains("class=\"mini-report\"", html);
+        Assert.Contains("animation: docScan", html);
+        Assert.Contains("animation: drawCheck", html);
         Assert.Contains("animation-timeline: scroll(root)", html);
+        Assert.Contains("animation-timeline: view()", html);
         Assert.Contains("prefers-reduced-motion: no-preference", html);
     }
 
@@ -69,30 +77,35 @@ public class PublicPageTests
         Assert.Equal(1, Count(plain, SampleDid));
     }
 
-    /// <summary>Витрина ведёт в кабинет, репозитории и честно указывает статус возможностей.</summary>
+    /// <summary>Витрина сразу ведёт к документации, кабинету и регистрации агента на хабе.</summary>
     [Fact]
     public void ShowcaseDescribesProductAndLinks()
     {
         var html = PublicPage.Html(SampleDid);
 
+        Assert.Contains("https://geocontext.ru/docs/", html);
+        Assert.True(Count(html, "https://geocontext.ru/docs/") >= 3);
+        Assert.Contains("Документация", html);
         Assert.Contains("https://app.geocontext.ru/", html);
         Assert.Contains("https://github.com/softqwak/geocontext", html);
         Assert.Contains("https://github.com/softqwak/geocontext-distribution", html);
         Assert.Contains("https://github.com/softqwak/geocontext/tree/main/docs", html);
-        Assert.Contains("https://github.com/softqwak/geocontext/releases/tag/local-agent-0.3.0-alpha.1", html);
         Assert.Contains("https://qwak.space/join", html);
-        Assert.Contains("Создать агента на хабе", html);
-        Assert.Contains("создать на хабе Cybercore", html);
-        Assert.True(Count(html, "https://qwak.space/join") >= 4);
-        Assert.Contains("Скачать локального агента", html);
-        Assert.Contains("быстрый старт", html);
-        Assert.Contains("0.3.0-alpha.1", html);
+        Assert.Contains("Зарегистрировать агента на хабе", html);
+        Assert.True(Count(html, "https://qwak.space/join") >= 2);
+        Assert.DoesNotContain("releases/tag/local-agent", html);
+        Assert.DoesNotContain("Скачать локального агента", html);
+        Assert.DoesNotContain("Локальный агент", html);
+        Assert.Contains("Карта и документы —", html);
+        Assert.Contains("проверяемый вывод", html);
+        Assert.DoesNotContain("Что означает", html);
+        Assert.DoesNotContain("расположение объекта", html);
         Assert.Contains("VIEWER-ASSERTION/2", html);
         Assert.Contains("P-256", html);
         Assert.Contains("MIT", html);
-        Assert.Contains("В разработке", html);
-        Assert.Contains("В планах", html);
         Assert.Contains("https://app.geocontext.ru/auth/callback", html);
+        Assert.DoesNotContain("Куда перейти", html);
+        Assert.DoesNotContain("Как это работает", html);
         Assert.DoesNotContain("Сейчас доступна только эта страница", html);
         Assert.DoesNotContain("Вход через Cybercore откроется после обновления протокола", html);
     }

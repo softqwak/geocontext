@@ -6,5 +6,5 @@ try {
     if ($LASTEXITCODE) { throw 'DocFX build failed' }
     docker compose --profile docs up -d --wait docs
     if ($LASTEXITCODE) { throw 'Docs service unavailable' }
-    Write-Host 'https://docs.geocontext.localhost'
+    Write-Host 'https://docs.geocontext.localhost:9443'
 } finally { Pop-Location }

@@ -11,7 +11,7 @@
 | Назначение | Ответы на вопросы по личной библиотеке документов (PDF, DOCX, HTML, TXT, MD) с проверяемыми цитатами |
 | Язык | Русский; технические термины — английский |
 | Пользователи | 1–3 одновременно, локальный узел |
-| Приватность | Документы, эмбеддинги, индекс и генерация не покидают ПК; RAG-сервис не имеет выхода в интернет |
+| Приватность | Документы, эмбеддинги и индекс остаются на узле; RAG-сервис не имеет прямого выхода в интернет, внешняя генерация возможна только по явно сохранённому ключу через allowlist `rag-relay` |
 | Аппаратура | i5-12400F, 16 ГБ RAM, RTX 3050 6 ГБ, NVMe; Ollama и реранкер нативно на Windows, Qdrant в Docker |
 | VRAM | 6 ГБ — жёсткий лимит: индексация и генерация не выполняются одновременно, LLM и реранкер не занимают GPU вместе в качественном режиме |
 | Контекст LLM | 4096 токенов (`OLLAMA_CONTEXT_LENGTH=4096`) |
@@ -24,46 +24,47 @@
 | Компонент | Где работает | Ответственность | Ограничения |
 |---|---|---|---|
 | `GeoContext.Web` и слои .NET | Контейнер `geocontext` | Сессии, владелец, контекст, документы, задания, RAG-запуски, проверка цитат, интерфейс | Не обращается к Qdrant, Ollama и реранкеру; только к `rag` по HTTP |
-| `rag` | Контейнер `rag` (в разработке допустим нативный запуск) | Извлечение текста, чанкинг, эмбеддинги, гибридный поиск, реранк, промпт, вызов LLM, сбор цитат, очередь заданий | Не знает пользователей и сессий; не выходит в интернет; не публикует порт |
-| `gateway` | Контейнер Caddy | TLS, маршрутизация, фильтрация входящего трафика | Не маршрутизирует `rag`, Qdrant, Ollama |
-| `qdrant` | Контейнер Qdrant | Хранение dense- и sparse-векторов, payload, гибридный поиск, снапшоты | Только внутренняя сеть `rag`; эмбеддинги и BM25 считает клиент |
-| `ollama` | Нативно на Windows, `127.0.0.1:11434` | Эмбеддинги `bge-m3`, генерация `qwen3:4b`, `qwen2.5:7b-instruct`, `t-lite-it-2.1` | Loopback; доступ из контейнера — только узким каналом |
+| `rag` | Контейнер `rag` (`rag/GeoContext.Rag`, .NET 10; в разработке допустим нативный запуск) | Извлечение текста, чанкинг, эмбеддинги, гибридный поиск, реранк, промпт, вызов LLM, сбор цитат, очередь заданий | Не знает пользователей и сессий; не выходит в интернет напрямую; не публикует порт |
+| `gateway` | Контейнер Caddy | TLS, маршрутизация, фильтрация входящего трафика | Не маршрутизирует `rag`, Qdrant, Ollama и реранкер |
+| `rag-relay` | Контейнер Caddy, профиль `rag` | Узкий allowlist к Ollama (`/api/embed`, `/api/chat`, `/api/tags`), реранкеру (`/rerank`, `/v1/rerank`, `/health`) и внешнему OpenAI-совместимому API (`/v1/chat/completions`, `/v1/models`) | Не публикует порты; только фиксированные пути |
+| `qdrant` | Контейнер Qdrant | Хранение dense- и sparse-векторов, payload, гибридный поиск, снапшоты | Без публикации портов; эмбеддинги и BM25 считает клиент |
+| `ollama` | Нативно на Windows, `127.0.0.1:11434` (или совместимый провайдер) | Эмбеддинги `bge-m3`, генерация `qwen3:4b`, `qwen2.5:7b-instruct`, `t-lite-it-2.1` | Loopback; доступ из контейнера — только через `rag-relay` |
 | реранкер `llama-server` | Нативно на Windows, `127.0.0.1:8081` | Кросс-энкодер `bge-reranker-v2-m3`, `/rerank`, `/health` | Loopback; в качественном режиме работает на CPU |
-| `cybercore-agent` | Отдельный проект Compose | Вход и подтверждение владельца | Не участвует в RAG |
+| `cybercore-agent` | Отдельный сервис/контейнер | Вход и подтверждение владельца | Не участвует в RAG |
 
 ## 3. Топология
 
 ```text
                 Браузер владельца
-                        │ HTTPS
+                        │ HTTPS :9443 (loopback локально)
               ┌─────────▼──────────┐
-              │   Caddy gateway    │  gateway/ → ../cybercore-gateway
-              │  TLS, allowlist    │  :80/:443 (loopback локально)
+              │  Caddy gateway     │  gateway/Caddyfile
+              │  TLS, allowlist    │  geocontext.localhost, docs.geocontext.localhost
               └───┬──────────┬─────┘
-   cybercore-apps-net│          │cybercore-agents-net
-          ┌──────────┼────┐     └── agent-1, agent-2
-          │          │    │
- ┌────────▼───────┐ ┌▼────▼────┐
- │  geocontext    │ │   docs   │
- │  :8080         │ └──────────┘
- │  geo.db        │
- │  data/documents│  (оригиналы, content-addressed)
- └───┬────────────┘
-     │ HTTP /v1 + scope-токен, сеть cybercore-rag-net
- ┌───▼──────────────┐        ┌──────────────────┐
- │  rag :8000       │───────▶│ qdrant :6333     │
- │  FastAPI + jobs  │        │ rag_qdrant-data  │
- │  rag-data (кэш)  │        └──────────────────┘
- └───┬──────────┬───┘
-     │ узкий канал хоста (host.docker.internal / relay)
-     ▼          ▼
- Ollama :11434  llama-server :8081   (только 127.0.0.1 на хосте)
+                  │          │
+           ┌──────▼─────┐ ┌──▼──────┐
+           │ geocontext │ │  docs   │
+           │  :8080     │ │  :8080  │
+           │  geo.db    │ └─────────┘
+           │  documents │
+           └──────┬─────┘
+                  │ HTTP /v1 + scope-токен, сеть cybercore-local-net
+           ┌──────▼───────────┐        ┌──────────────────┐
+           │ rag :8000 (.NET) │───────▶│ qdrant :6333     │
+           │ rag-data (кэш)   │        │ rag-qdrant-data  │
+           └──────┬───────────┘        └──────────────────┘
+                  │ URL из конфигурации (rag-relay)
+           ┌──────▼───────────┐
+           │ rag-relay (Caddy)│──▶ host.docker.internal:11434 / :8081
+           └──────┬───────────┘──▶ https://api.openai.com (allowlist)
+                  ▼
+          Ollama и llama-server на хосте (или провайдеры minimal-ai)
 ```
 
 Правила:
-- Браузер обращается только к `geocontext.localhost` (и другим сайтам шлюза), никогда — к `rag`, Qdrant или Ollama.
+- Браузер обращается только к `https://geocontext.localhost:9443` (и другим сайтам шлюза), никогда — к `rag`, Qdrant, Ollama или реранкеру напрямую.
 - `geocontext` монтирует том оригиналов и передаёт его сервису RAG только для чтения; том `rag-data` приложению не нужен.
-- Наружу опубликованы только порты шлюза. Внутренние сети: `cybercore-apps-net` (шлюз, приложение, docs), `cybercore-agents-net` (шлюз, агенты), `cybercore-rag-net` (приложение, RAG, Qdrant; для RAG и Qdrant — внутренняя).
+- В локальном стенде сервисы подключены к внешней сети `cybercore-local-net`, а наружу опубликован только порт шлюза `127.0.0.1:9443`; `rag`, `qdrant` и `rag-relay` портов на хост не публикуют.
 
 ## 4. Потоки данных
 
@@ -116,12 +117,13 @@
 
 | Метод | Тело запроса (основные поля) | Ответ |
 |---|---|---|
-| `GET /v1/health` | — | `{status, ollama, reranker, qdrant, queue: {pending, running}, phase, modes}` |
-| `POST /v1/ingest` | `scope`, `doc: {address, doc_id, version, source, title, mime, lang, sha256}`, `path` | `202 {job_id}` |
-| `GET /v1/jobs/{job_id}` | — | `{id, state: queued\|running\|done\|error, chunks_done, chunks_total, error, updated_at}` |
-| `DELETE /v1/documents/{doc_id}/{version}` | заголовок со scope-токеном | `{deleted_points}` |
+| `GET /v1/health` | — | `{status, ollama, embedding, reranker, qdrant, models: {embedding, reranker}, queue: {pending, running}, phase, index_version, modes}` |
+| `POST /v1/ingest` | `scope`, `doc: {address, doc_id, version, source, title, mime, lang, sha256}`, `path` | `202 {job_id, state}` |
+| `GET /v1/jobs/{job_id}` | заголовок `Authorization: Bearer <scope>` | `{id, state: queued\|running\|done\|error, chunks_done, chunks_total, error, updated_at}` |
+| `DELETE /v1/documents/{doc_id}/{version}` | заголовок `Authorization: Bearer <scope>` | `{deleted_points}` |
 | `POST /v1/search` | `scope`, `query`, `filters?`, `top_k`, `rerank?` | `{hits: [{chunk_id, doc: {id, version}, source, title, section, page, content_hash, dense_score, rerank_score, text}], latency_ms, index_version}` |
-| `POST /v1/query` | `scope`, `question`, `mode`, `top_k`, `filters?`, `stream?` | JSON или NDJSON-поток (см. ниже) |
+| `POST /v1/generate` | `scope`, `question`, `mode`, `sources`, `llm?` (`provider`, `model`, `apiKey`) | `{answer, citations, messages, mode, provider, model, prompt_version, usage, latency_ms}` — генерация по явно переданным источникам без поиска |
+| `POST /v1/query` | `scope`, `question`, `mode`, `top_k`, `filters?`, `stream?`, `llm?` | JSON или NDJSON-поток (см. ниже) |
 
 Пример ответа `/v1/query`:
 
@@ -201,7 +203,7 @@
 | Выход за контекст | Список допустимых версий документов строится из контекста и входит в токен; проверяется до генерации и при проверке цитат |
 | Подмена цитат | Приложение проверяет каждый `[n]` и каждый адрес версии до сохранения результата |
 | Инструкции внутри документов (prompt injection) | Системный промпт объявляет документы данными; ответ сохраняется только с валидными цитатами; инструментов у модели нет |
-| SSRF и утечка через сеть | RAG не имеет выхода в интернет, не загружает URL; единственный источник — том оригиналов |
+| SSRF и утечка через сеть | RAG не имеет прямого выхода в интернет, не загружает URL; внешняя генерация идёт только через allowlist `rag-relay` по явно сохранённому ключу, единственный источник документов — том оригиналов |
 | Загрузка вредоносных файлов | Лимит размера, проверка типа, извлечение в изолированном процессе с таймаутом; оригинал не исполняется |
 | Доступ к Ollama/Qdrant | Ollama и реранкер на loopback; Qdrant без публикации; узкий канал только для сети Docker |
 | Журналы | Без текстов документов, вопросов, ответов, токенов и cookie; только идентификаторы, хеши, тайминги |
@@ -216,18 +218,13 @@
 
 | Режим | Состав | Когда |
 |---|---|---|
-| Разработка | Нативные `dotnet watch` и `uvicorn --reload`, Qdrant в Docker, Ollama и реранкер нативно, без шлюза; RAG может работать с фейковыми провайдерами | Ежедневная разработка, быстрый цикл |
-| Локальный стенд | Compose: gateway + geocontext + docs + rag + qdrant + agent1/2; Ollama и реранкер нативно через узкий канал | Интеграционные и дымовые проверки, демонстрация |
-| Публичный узел | `deploy/production` без изменений: информационная страница, RAG выключен | Публикация по IP/домену/Funnel |
+| Разработка | `dotnet run --project rag/GeoContext.Rag` и .NET-приложение нативно, Qdrant в Docker, Ollama и реранкер нативно, без шлюза; RAG может работать с фейковыми провайдерами | Ежедневная разработка, быстрый цикл |
+| Локальный стенд | Compose: gateway + frontend + geocontext + docs + rag + rag-relay + qdrant; Ollama и реранкер нативно (или провайдеры minimal-ai) | Интеграционные и дымовые проверки, демонстрация |
+| Публичный узел | `deploy/production` без изменений: витрина и кабинет, RAG выключен | Публикация по домену |
 
 ### Связка контейнера RAG с нативными Ollama и реранкером на Windows
 
-Ollama и реранкер слушают `127.0.0.1`, а контейнер обращается к хосту через `host.docker.internal`. Допустимые варианты (выбрать и проверить на этапе 0):
-- **Host-relay**: небольшой процесс на хосте (Caddy/nginx/socat) слушает только интерфейс, видимый Docker, и проксирует на `127.0.0.1:11434` и `127.0.0.1:8081`; правило брандмауэра разрешает только подсеть Docker. Ollama остаётся на loopback.
-- **Биндинг Ollama на интерфейс Docker** с правилом брандмауэра только для подсети Docker; требует изменения настроек Ollama и проверки, что из локальной сети порт недоступен.
-- **Нативный RAG** (без контейнера) в локальном режиме: обращается к Ollama и Qdrant по loopback; контейнер `geocontext` достучается до него только через тот же узкий канал, поэтому для стенда предпочтительны первые два варианта.
-
-До проверки этого канала стенд с RAG не считается рабочим; в режиме разработки RAG запускается нативно.
+Ollama и реранкер слушают `127.0.0.1`, а контейнер `rag-relay` (профиль `rag`) обращается к хосту через `host.docker.internal` и пропускает только фиксированные пути из `deploy/rag/relay.Caddyfile`. Адреса upstream переопределяются переменными `RAG_OLLAMA_UPSTREAM`, `RAG_RERANKER_UPSTREAM` и `RAG_OPENAI_UPSTREAM`. В профиле `minimal-ai` эмбеддинги и реранкер работают в отдельных контейнерах, а генерация идёт через внешний OpenAI-совместимый API по ключу из кабинета. Нативный режим: `dotnet run --project rag/GeoContext.Rag -- --config rag/rag.config.example.json` с loopback-адресами Ollama и Qdrant. Отдельный скрипт `scripts/rag/30-host-relay.ps1` для стенда не нужен.
 
 ## 10. Наблюдаемость
 
@@ -243,8 +240,8 @@ Ollama и реранкер слушают `127.0.0.1`, а контейнер о�
 
 ## 11. Открытые вопросы и статус
 
-1. Сетевой путь «контейнер RAG → нативные Ollama и реранкер»: выбран вариант host-relay (`scripts/rag/30-host-relay.ps1`, allowlist путей и правило брандмауэра только для подсети Docker), но на машине с запущенными Docker/Ollama он **не проверен**.
+1. Сетевой путь «контейнер RAG → нативные Ollama и реранкер» реализован контейнером `rag-relay` с allowlist путей; отдельный host-relay-скрипт не требуется.
 2. Стек зафиксирован: .NET 10, `Microsoft.Data.Sqlite` (MIT) и `SQLitePCLRaw.lib.e_sqlite3` (Public Domain). Извлечение PDF — встроенный минимальный парсер простых текстовых PDF; OCR и сложная вёрстка не поддержаны.
 3. Правила удаления и хранения документов по-прежнему требуют согласования; реализованы исключение версии из индекса и сохранение истории.
 4. Эталонный набор: добавлен синтетический пример `rag/eval/`; калибровка порога реранкера на реальном корпусе не выполнялась.
-5. Точный HTTP-контракт приложения и миграция `geo.db` до `user_version=4` зафиксированы в [ADR 0013](../adr/0013-rag-dotnet-implementation.md) и [docs/http.md](../http.md).
+5. Точный HTTP-контракт приложения и текущая миграция `geo.db` (`user_version=7`, таблицы RAG введены в схеме 4) зафиксированы в [ADR 0013](../adr/0013-rag-dotnet-implementation.md) и [docs/http.md](../http.md).

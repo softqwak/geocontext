@@ -8,8 +8,8 @@
 
 | Режим и команда | Владелец входа и маршруты | Сети и постоянные данные |
 | --- | --- | --- |
-| Разработка, `./scripts/start-local.ps1` | gateway проекта geocontext на 127.0.0.1, порты 80/443. Статика кабинета, /api/*, /auth/start, /health. Вход через внешнего реального агента по HTTPS-ссылке. Документация с -WithDocs. | cybercore-apps-net. database, keys, audit принадлежат приложению. TLS в cybercore-gateway-tls. |
-| Разработка с RAG, `./scripts/start-local.ps1 -WithRag` | Тот же gateway. Внутренние сервисы не получают входных портов хоста. | Дополнительно cybercore-rag-net и cybercore-rag-egress для relay. rag-data и rag-qdrant-data производные. |
+| Разработка, `./scripts/start-local.ps1` | gateway проекта geocontext на 127.0.0.1:9443. Адреса `https://geocontext.localhost:9443` и `https://docs.geocontext.localhost:9443` (с `-WithDocs`). Статика кабинета, /api/*, /auth/start, /health, встроенный интерфейс. Вход через внешнего реального агента по HTTPS-ссылке. | Сеть `cybercore-local-net`. database, keys, audit принадлежат приложению. TLS в `geocontext-local-gateway-data`. |
+| Разработка с RAG, `./scripts/start-local.ps1 -WithRag` | Тот же gateway. Внутренние сервисы не получают входных портов хоста; `rag-relay` соединяет RAG с моделями хоста. | Дополнительно профиль rag, rag-data и rag-qdrant-data производные. |
 | Приватный доступ, [настройка Serve](private-tailscale.md) | Tailscale Serve завершает TLS в сети владельца. Тот же локальный Caddy принимает запросы на 127.0.0.1:18080 и 18083, включая перенаправление. | Порты резервируются корневым Compose даже без Serve. Те же тома стенда. |
 | Basic из архива, `python scripts/node.py install` | gateway проекта geocontext-alpha на 127.0.0.1:9443. geo-alpha.localhost для кабинета и API. Вход через внешнего реального агента по HTTPS-ссылке, например на хабе. | Отдельные сети edge, app. Собственные database, keys, audit, tls и закрытый каталог .local. |
 | RAG из архива, `python scripts/node.py install --rag` | Шлюз и адреса Basic. Внутренний relay для моделей на хосте. | Дополнительно rag, rag-egress и тома rag-data, vectors. Для работы нужны совместимые модели. |

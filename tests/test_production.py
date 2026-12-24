@@ -57,7 +57,7 @@ class Production(unittest.TestCase):
                                         capture_output=True).stdout)
             self.assertEqual(model["name"], "geocontext-production")
             services = model["services"]
-            self.assertEqual(set(services), {"geocontext", "frontend"})
+            self.assertEqual(set(services), {"geocontext", "frontend", "docs"})
             self.assertTrue(model["networks"]["edge"]["external"])
             self.assertEqual(model["networks"]["edge"]["name"], "cybercore-edge-net")
             self.assertEqual(set(model["networks"]), {"edge"})
@@ -79,6 +79,11 @@ class Production(unittest.TestCase):
             self.assertEqual(set(frontend["networks"]), {"edge"})
             self.assertFalse(frontend.get("ports"))
             self.assertEqual(frontend["image"], "geo-frontend:test")
+            docs = services["docs"]
+            self.assertEqual(docs["container_name"], "geocontext-prod-docs")
+            self.assertEqual(set(docs["networks"]), {"edge"})
+            self.assertFalse(docs.get("ports"))
+            self.assertEqual(docs["build"]["dockerfile"], "deploy/docker/ProdDocs.Dockerfile")
             self.assertNotIn("docker.sock", str(model))
             # Публичный шлюз и Caddy вынесены в cybercore-gateway.
             self.assertNotIn("gateway", services)
@@ -201,11 +206,19 @@ class Production(unittest.TestCase):
         node = self.config("domain", "example.org")
         with patch.object(node, "run") as run:
             node.start()
-        self.assertEqual(run.call_args.args, ("up", "-d", "--wait", "geocontext", "frontend"))
+        self.assertEqual(run.call_args.args, ("up", "-d", "--wait", "geocontext", "frontend", "docs"))
         with patch.object(node, "run") as run:
             with self.assertRaises(ValueError):
                 node.start(True)
             run.assert_not_called()
+
+    def test_build_docs_builds_only_docs_image(self):
+        node = self.config()
+        args = type("Args", (), {"action": "build-docs"})()
+        with patch.object(node, "run") as run:
+            from manage import execute
+            execute(node, args)
+        self.assertEqual(run.call_args.args, ("build", "docs"))
 
     def test_stop_stops_only_app_services(self):
         node = self.config()
@@ -213,12 +226,12 @@ class Production(unittest.TestCase):
         with patch.object(node, "run") as run:
             from manage import execute
             execute(node, args)
-        self.assertEqual(run.call_args.args, ("stop", "geocontext", "frontend"))
+        self.assertEqual(run.call_args.args, ("stop", "geocontext", "frontend", "docs"))
 
     def test_status_checks_app_services_and_both_certificates(self):
         node = self.config()
         states = "\n".join(json.dumps({"Service": name, "State": "running", "Health": "healthy"})
-                           for name in ("geocontext", "frontend"))
+                           for name in ("geocontext", "frontend", "docs"))
         with patch.object(node, "run") as run, \
                 patch.object(node, "check_tls") as tls:
             run.side_effect = [type("R", (), {"stdout": states})(), type("R", (), {"stdout": b""})()]

@@ -67,6 +67,19 @@ services:
       interval: 20s
       timeout: 5s
       start_period: 15s
+  docs:
+    <<: *runtime
+    container_name: geocontext-prod-docs
+    image: ${DOCS_IMAGE:-geocontext-docs:prod}
+    build:
+      context: ../..
+      dockerfile: deploy/docker/ProdDocs.Dockerfile
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 20s
+      timeout: 5s
+      start_period: 15s
 # Публичный шлюз (Caddy) живёт в соседнем каталоге cybercore-gateway и подключается к этой сети.
 networks:
   edge:

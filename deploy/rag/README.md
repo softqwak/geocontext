@@ -4,10 +4,10 @@
 ([openapi.yaml](../../contracts/rag.openapi.yaml)). В локальном стенде он запускается профилем `rag` корневого
 `compose.yaml` вместе с Qdrant:
 
-- `rag` и `qdrant` не публикуют порты на хост и подключены только к внутренней сети `cybercore-rag-net`;
-- `geocontext` входит в `cybercore-apps-net` и `cybercore-rag-net`, обращается к RAG по `http://rag:8000`;
+- `rag` и `qdrant` не публикуют порты на хост и подключены к сети `cybercore-local-net` (внешняя сеть локального стенда `cybercore-local-net`);
+- `geocontext` входит в ту же сеть и обращается к RAG по `http://rag:8000`;
 - шлюз Caddy не имеет маршрутов к `rag`, Qdrant, Ollama и реранкеру;
-- `rag-relay` (Caddy, файл `relay.Caddyfile`) входит в `cybercore-rag-net` и отдельную сеть `cybercore-rag-egress` и пропускает только фиксированные пути к Ollama (`/api/embed`, `/api/chat`, `/api/tags`), реранкеру (`/rerank`, `/v1/rerank`, `/health`) и внешнему OpenAI-совместимому API на `:11435` (`/v1/chat/completions`, `/v1/models`); RAG обращается к нему как `http://rag-relay:11434`, `http://rag-relay:8081` и `http://rag-relay:11435/v1`;
+- `rag-relay` (Caddy, файл `relay.Caddyfile`) входит в `cybercore-local-net` и через `host.docker.internal` (extra_hosts `host.docker.internal:host-gateway`) пропускает только фиксированные пути к Ollama (`/api/embed`, `/api/chat`, `/api/tags`), реранкеру (`/rerank`, `/v1/rerank`, `/health`) и внешнему OpenAI-совместимому API на `:11435` (`/v1/chat/completions`, `/v1/models`); RAG обращается к нему как `http://rag-relay:11434`, `http://rag-relay:8081` и `http://rag-relay:11435/v1`;
 - том оригиналов `database` монтируется в `rag` только для чтения как `/originals` (оригиналы лежат в `/originals/documents/<sha256>`);
 - секрет scope-токена передаётся файлом (bind-mount `/run/secrets/rag_scope_secret`), в репозитории только `scope_secret.example`.
 
@@ -36,9 +36,8 @@ docker compose --profile rag up -d --build --wait geocontext rag qdrant
 
 Ollama (`127.0.0.1:11434`) и реранкер `llama-server` (`127.0.0.1:8081`) слушают только loopback.
 Контейнер `rag-relay` (профиль `rag`) проксирует к ним только фиксированные пути и подставляет
-`Host: 127.0.0.1:11434` для Ollama. На Docker Desktop это обходит недоступность хоста из
-внутренней сети `cybercore-rag-net` без открытия портов Ollama в локальную сеть; сам RAG остаётся
-только во внутренней сети. Адреса upstream можно переопределить переменными
+`Host: 127.0.0.1:11434` для Ollama. На Docker Desktop это обходит недоступность хоста из сети
+контейнеров без открытия портов Ollama в локальную сеть; сам RAG портов не публикует. Адреса upstream можно переопределить переменными
 `RAG_OLLAMA_UPSTREAM` и `RAG_RERANKER_UPSTREAM` (по умолчанию `host.docker.internal:11434` и
 `:8081`). Адрес внешнего OpenAI-совместимого API задаётся `RAG_OPENAI_UPSTREAM` (по умолчанию
 `api.openai.com`); запросы к нему идут только через `rag-relay:11435`, а API-ключ вводится в

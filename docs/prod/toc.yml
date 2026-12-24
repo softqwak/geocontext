@@ -1,0 +1,14 @@
+- name: Главная
+  href: index.md
+- name: О продукте
+  href: product.md
+- name: Архитектура и доверие
+  href: architecture.md
+- name: Вход и сессия
+  href: auth.md
+- name: Модель данных
+  href: data-model.md
+- name: HTTP API
+  href: api.md
+- name: Руководство для фронтенда
+  href: frontend.md

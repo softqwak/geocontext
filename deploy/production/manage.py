@@ -243,7 +243,7 @@ class Node:
             raise ValueError("Пробная выдача сертификатов перенесена в cybercore-gateway")
         # Публичный шлюз и сертификаты обслуживает cybercore-gateway;
         # здесь поднимаются только приложение и кабинет.
-        self.run("up", "-d", "--wait", "geocontext", "frontend")
+        self.run("up", "-d", "--wait", "geocontext", "frontend", "docs")
 
     def check_ip(self):
         url = self.cfg.get("IP_CHECK_URL")
@@ -284,7 +284,7 @@ class Node:
         self.check_ip()
         states = self.run("ps", "-a", "--format", "json", stdout=subprocess.PIPE).stdout
         services = {row["Service"]: row for row in map(json.loads, states.splitlines())}
-        for name in ("geocontext", "frontend"):
+        for name in ("geocontext", "frontend", "docs"):
             row = services.get(name, {})
             print(name, row.get("State"), row.get("Health"))
             if row.get("State") != "running":
@@ -306,7 +306,7 @@ class Node:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=["config", "up", "stage", "maintain", "status",
-                                           "stop", "backup", "restore", "agent"])
+                                           "stop", "backup", "restore", "agent", "build-docs"])
     parser.add_argument("operation", nargs="?")
     parser.add_argument("values", nargs="*")
     parser.add_argument("--archive", type=Path)
@@ -352,9 +352,11 @@ def main():
 def execute(node, args):
     if args.action == "config":
         node.run("config", "--quiet")
+    elif args.action == "build-docs":
+        node.run("build", "docs")
     elif args.action == "stop":
         # Публичный шлюз живёт в cybercore-gateway; здесь останавливаются только приложение и кабинет.
-        node.run("stop", "geocontext", "frontend")
+        node.run("stop", "geocontext", "frontend", "docs")
     elif args.action in ("stage", "up"):
         node.check_ip()
         node.start(args.action == "stage")

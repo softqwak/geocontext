@@ -125,6 +125,7 @@ services:
   docs:
     container_name: geocontext-local-docs
     profiles: [docs]
+    restart: unless-stopped
     logging: *logs
     build:
       context: .

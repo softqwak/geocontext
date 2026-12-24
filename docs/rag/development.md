@@ -14,11 +14,11 @@
 | `edge/deploy` | `gateway/`, `deploy/rag/` | Caddy, Compose, сети, лимиты, скрипты запуска и бэкапа | `docker compose config`, тесты конфигурации, дымовые проверки |
 | `eval/security` | `rag/eval/`, `tests/` | Эталонные вопросы, метрики, тесты изоляции владельцев и prompt injection | Отдельный прогон на хосте с GPU и на тестовых документах |
 
-Контракт между `rag-core` и `geo-app` — `contracts/rag.openapi.yaml`. Он фиксируется первым, до кода; C#-клиент и Python-модели генерируются из спецификации. Пока одна сторона не готова, вторая работает с моком или фейковым портом. Изменение контракта — отдельная задача с обновлением спецификации, сгенерированных клиентов и контрактных тестов обеих сторон.
+Контракт между `rag-core` и `geo-app` — `contracts/rag.openapi.yaml`. Он фиксируется первым, до кода; C#-клиент и модели контракта сверяются со спецификацией. Пока одна сторона не готова, вторая работает с моком или фейковым портом. Изменение контракта — отдельная задача с обновлением спецификации, клиентов и контрактных тестов обеих сторон.
 
-Интерфейс развивается в отдельном репозитории GeoContext-Frontend (Vue 3, TypeScript). Серверные сессии и проверка Origin остаются в `GeoContext.Web`, а кабинет обращается к HTTP API по контракту. Встроенной сборки интерфейса в GeoContext нет ([ADR 0016](../adr/0016-api-only-server.md)).
+Расширенный интерфейс развивается в отдельном репозитории GeoContext-Frontend (Vue 3, TypeScript). Серверные сессии и проверка Origin остаются в `GeoContext.Web`, а кабинет обращается к HTTP API по контракту. Базовый встроенный Razor-интерфейс возвращён в сервер ([ADR 0026](../adr/0026-embedded-ui.md)).
 
-## 2. Структура каталогов (целевая)
+## 2. Структура каталогов
 
 ```text
 geocontext/
@@ -26,61 +26,60 @@ geocontext/
     GeoContext.Domain/            # документы, RAG-запуск как вид исследования, цитаты
     GeoContext.Application/       # порты IKnowledgeSearch/IRagClient, сценарии, проверка цитат
     GeoContext.Infrastructure/    # HTTP-клиент RAG, хранилище оригиналов, задания, миграции
-    GeoContext.Web/               # HTTP API, протокол входа, /health
+    GeoContext.Web/               # HTTP API, протокол входа, встроенный интерфейс, /health
   rag/
-    pyproject.toml, uv.lock       # зависимости и фиксация версий
-    src/geocontext_rag/
-      api/                        # FastAPI-роутеры, схемы, проверка scope-токена
-      query/                      # поиск, RRF, реранк, промпт, генерация, цитаты
-      ingest/                     # извлечение, очистка, чанкинг, эмбеддинги, запись
-      providers/                  # ollama, qdrant, reranker, docling, fastembed, фейки
-      index/                      # IndexResolver: shared / per_owner, версии коллекций
-      jobs/                       # очередь SQLite, планировщик GPU
-      config.py
-    tests/                        # pytest, фейковые провайдеры, контрактные тесты
-    eval/                         # золотой набор, метрики, отчёты
-    Dockerfile
-    rag.config.example.yaml
-  gateway/                        # Caddyfile, compose.yaml, start.ps1, README.md (источник истины)
+    GeoContext.Rag/               # ASP.NET Core .NET 10: Program.cs, Service.cs, Config.cs
+      Ingestion/                  # извлечение, очистка, чанкинг, эмбеддинги, запись
+      Parsing/                    # TXT, MD, HTML, DOCX и простой PDF
+      Chunking/                   # разбиение на фрагменты
+      Embeddings/                 # dense-эмбеддинги
+      Indexing/                   # IndexResolver: shared / per_owner, версии коллекций
+      Retrieval/                  # гибридный поиск, RRF, фильтры
+      Reranking/                  # реранк и деградация
+      Generation/                 # промпт и вызов LLM
+      Citations/                  # сбор и проверка цитат
+      Providers/                  # ollama/openai, qdrant, reranker, фейки
+    eval/                         # синтетический золотой набор и метрики
+    Dockerfile, rag.config.example.json
+  contracts/rag.openapi.yaml      # контракт /v1, источник истины
+  gateway/                        # Caddyfile, README.md локального шлюза
   deploy/
-    rag/                          # compose-профиль RAG, конфигурация Qdrant
-    standalone/cybercore-agents/  # шаблон агентов (без изменений)
-    production/                   # публичная поставка (без изменений)
+    rag/                          # конфигурация RAG и Qdrant, relay.Caddyfile
+    production/                   # публичная поставка
   docs/
-    adr/0008-rag-service.md
-    adr/0009-documents-and-rag-runs.md
-    adr/0010-rag-edge.md
+    adr/                          # решения, включая 0008–0013
     rag/                          # этот раздел
   scripts/
-    rag/                          # перенесённые скрипты обслуживания (Ollama, реранкер, Qdrant)
-    dev-rag.ps1, dev-app.ps1      # быстрые режимы разработки (появятся с реализацией)
-  tests/                          # сквозные и конфигурационные проверки
+    rag/                          # скрипты обслуживания Ollama, реранкера, Qdrant
+  tests/
+    GeoContext.Rag.Tests/         # тесты приложения и RAG
+    test_*.py                     # конфигурационные и сквозные проверки
 ```
 
 ## 3. Режимы запуска
 
 | Режим | Что запущено | Назначение |
 |---|---|---|
-| Разработка `rag` | `uvicorn --reload` нативно, Qdrant в Docker, Ollama и реранкер нативно; шлюз не нужен | Быстрый цикл Python, фейковые провайдеры в тестах |
+| Разработка `rag` | `dotnet run --project rag/GeoContext.Rag -- --config rag/rag.config.example.json` нативно, Qdrant в Docker, Ollama и реранкер нативно; шлюз не нужен | Быстрый цикл .NET, фейковые провайдеры в тестах |
 | Разработка приложения | `dotnet watch` нативно или контейнер, RAG либо нативный, либо мок | Быстрый цикл .NET и интерфейса |
-| Локальный стенд | Compose: `gateway`, `geocontext`, `docs`, `rag`, `qdrant`, `agent-1/2`; модели нативно | Интеграция, дымовые проверки, демонстрация |
-| Публичный узел | `deploy/production` без RAG | Публикация информационной страницы |
+| Локальный стенд | Compose: `gateway`, `frontend`, `geocontext`, `docs`, `rag`, `rag-relay`, `qdrant`; модели нативно или через провайдеры minimal-ai | Интеграция, дымовые проверки, демонстрация |
+| Публичный узел | `deploy/production` без RAG | Публикация витрины и кабинета |
 
-Команды разработки появятся вместе с реализацией; предполагаемые имена — `scripts/dev-rag.ps1`, `scripts/dev-app.ps1`, `scripts/stand-rag.ps1` (или профиль `rag` в существующем Compose). До проверки сетевого канала «контейнер RAG → нативные Ollama/реранкер» стенд с RAG в контейнере не считается рабочим.
+Для стенда используйте `docker compose --profile rag up -d --build --wait` или `scripts/start-local.ps1 -WithRag`; `rag-relay` уже включён в профиль `rag`.
 
 ## 4. Тестирование и CI
 
 | Уровень | Что проверяет | Где запускается |
 |---|---|---|
 | Юнит-тесты .NET | Доменные инварианты, сценарии с фейковым `IKnowledgeSearch`, проверка цитат, миграции | CI, без Docker и GPU |
-| Юнит-тесты Python | Чанкинг, сборка промпта, разбор цитат, `IndexResolver` (обе стратегии), планировщик, проверка scope-токена | CI, фейковые провайдеры |
+| Юнит-тесты RAG .NET | Чанкинг, сборка промпта, разбор цитат, `IndexResolver` (обе стратегии), планировщик, проверка scope-токена | CI, фейковые провайдеры |
 | Контрактные тесты | Соответствие клиента и сервера `contracts/rag.openapi.yaml` | CI |
 | Проверки конфигурации | `docker compose config`, допустимые сети и тома, маршруты Caddy, лицензии зависимостей | CI (`python -m unittest discover -s tests`, `scripts/licenses.py`) |
 | Интеграционные | Локальный стенд с реальным Qdrant и RAG на тестовых документах | Вручную/по тегу на машине с Docker |
 | Изоляция и безопасность | Второй владелец не получает чужие фрагменты; поиск ограничен контекстом; подмена цитат отклоняется; файл вне тома отклоняется; лимиты тела | CI с фейками + стенд |
 | Оценка качества | hit@5, MRR@10, nDCG@10, валидность цитат, доля корректных отказов, faithfulness | Отдельный прогон на хосте с GPU |
 
-Сохраняются существующие проверки из [CONTRIBUTING.md](../../CONTRIBUTING.md): `dotnet restore/build/test`, `scripts/licenses.py`, `python -m unittest discover -s tests`, сборка документации. Добавляются линтер и тесты Python (`ruff`, `pytest`), проверка спецификации OpenAPI и лицензий Python-зависимостей.
+Сохраняются существующие проверки из [CONTRIBUTING.md](../../CONTRIBUTING.md): `dotnet restore/build/test`, `scripts/licenses.py`, `python -m unittest discover -s tests`, сборка документации. Дополнительные проверки Python-зависимостей не требуются: RAG реализован на .NET.
 
 ## 5. Оценка качества
 
@@ -95,7 +94,7 @@ geocontext/
 - **Контракт RAG** — `/v1`; несовместимые изменения — `/v2` или параллельные поля с периодом совместимости.
 - **`geo.db`** — только через повышение `PRAGMA user_version` в `Store`/миграции с сохранением существующих таблиц; старый исполняемый файл новую схему не открывает, как и в [ADR 0006](../adr/0006-local-research.md).
 - **Индекс Qdrant** — версия коллекции/алиаса (`rag_chunks_vN`); переиндексация и переключение алиаса после проверки, прежняя версия сохраняется до подтверждения.
-- **Версия продукта** — единая в `Directory.Build.props` для .NET; версия Python-пакета и контракта фиксируются отдельно и указываются в параметрах RAG-запуска.
+- **Версия продукта** — единая в `Directory.Build.props` для .NET; версия контракта `/v1` фиксируется отдельно и указывается в параметрах RAG-запуска.
 - **Секреты** — ключ подписи scope-токена и пароли передаются через файлы/Docker secrets, не через Git, не через аргументы командной строки и не попадают в журналы. В репозитории — только `*.example` файлы.
 
 ## 7. Перенос материалов из `Documents\RAG`
@@ -115,5 +114,5 @@ geocontext/
 - есть тесты на новое поведение, включая изоляцию владельца и ограничение контекстом, где применимо;
 - обновлены документация и, при существенном решении, ADR;
 - обновлён `CHANGELOG.md` в разделе «В разработке»;
-- проверки из [CONTRIBUTING.md](../../CONTRIBUTING.md) проходят, добавленные проверки Python проходят;
+- проверки из [CONTRIBUTING.md](../../CONTRIBUTING.md) проходят;
 - при изменении интерфейса обновлён сайт документации и дымовые проверки.
