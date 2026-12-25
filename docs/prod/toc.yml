@@ -1,5 +1,7 @@
 - name: Главная
   href: index.md
+- name: Книга
+  href: book/
 - name: О продукте
   href: product.md
 - name: Архитектура и доверие

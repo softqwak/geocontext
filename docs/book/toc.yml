@@ -1,0 +1,104 @@
+- name: Книга Геоконтекста
+  href: README.md
+- name: I. Принципы
+  items:
+    - name: Что можно заключить по карте
+      href: purpose.md
+    - name: Самостоятельная польза
+      href: benefit.md
+    - name: Кто решает судьбу данных
+      href: control.md
+    - name: Автономность узла
+      href: autonomy.md
+    - name: Открытый код и выбор версии
+      href: software.md
+- name: II. Понятия и участники
+  items:
+    - name: Информационный объект
+      href: object.md
+    - name: Версия
+      href: version.md
+    - name: Ссылка
+      href: link.md
+    - name: Происхождение
+      href: provenance.md
+    - name: Принципал
+      href: principal.md
+    - name: Кагент
+      href: agent.md
+    - name: Автор
+      href: author.md
+    - name: Подписант
+      href: signer.md
+    - name: Распорядитель
+      href: steward.md
+    - name: Получатель прав
+      href: recipient.md
+    - name: Контрагент
+      href: counterparty.md
+- name: III. От источника к выводу
+  items:
+    - name: Материал
+      href: material.md
+    - name: Документ
+      href: document.md
+    - name: Геометрия
+      href: geometry.md
+    - name: Задача
+      href: problem.md
+    - name: Контекст
+      href: context.md
+    - name: Вопрос
+      href: question.md
+    - name: Черновик
+      href: draft.md
+    - name: Исследование
+      href: research.md
+    - name: Составное исследование
+      href: composite.md
+    - name: Шаблон
+      href: template.md
+    - name: Запуск
+      href: run.md
+    - name: Результат
+      href: result.md
+    - name: Отчёт в действующем API
+      href: report.md
+    - name: Утверждение
+      href: statement.md
+- name: IV. Права и распространение
+  items:
+    - name: Политика предоставления
+      href: policy.md
+    - name: Предоставленные права
+      href: grant.md
+    - name: Какое действие разрешено
+      href: actions.md
+    - name: Ссылка, копия и реплика
+      href: copy.md
+    - name: Несколько оснований для одного действия
+      href: grounds.md
+    - name: Как наследуются ограничения
+      href: inheritance.md
+    - name: Что получает следующий участник
+      href: distribution.md
+    - name: Прямой отзыв без каскада
+      href: revocation.md
+    - name: Время события и время знания
+      href: time.md
+    - name: Смена распорядителя
+      href: transfer.md
+- name: V. Изменения и пределы защиты
+  items:
+    - name: Что делать с ошибкой в источнике
+      href: validity.md
+    - name: Что остаётся после завершения работы
+      href: history.md
+    - name: Хранение и удаление
+      href: storage.md
+    - name: Какие данные увидит модель
+      href: models.md
+    - name: Границы конфиденциальности
+      href: privacy.md
+    - name: Открытые вопросы
+      href: open.md

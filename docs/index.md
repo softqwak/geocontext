@@ -14,6 +14,8 @@ _layout: landing
 
 ## Разделы документации
 
+[Книга Геоконтекста](docs/book/README.md) · От карты до проверяемого вывода. Принципы, участники, права и ограничения на примерах.
+
 <div class="sections">
 <a href="docs/research.md"><i class="bi bi-journal-text" aria-hidden="true"></i><strong>Руководство</strong><span>Как задать вопрос, связать объекты и сохранить вывод.</span></a>
 <a href="docs/local-setup.md"><i class="bi bi-hdd-stack" aria-hidden="true"></i><strong>Развёртывание</strong><span>Установка на Windows, запуск в Docker и доступ к узлу.</span></a>

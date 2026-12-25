@@ -4,6 +4,7 @@ RUN dotnet tool install --tool-path /tools docfx --version 2.78.3
 FROM tools AS generator
 WORKDIR /work
 COPY docs/prod docs
+COPY docs/book docs/book
 COPY docs/theme docs/theme
 COPY docs/schemas docs/schemas
 COPY contracts/service-foundations.openapi.json docs/service-foundations.openapi.json

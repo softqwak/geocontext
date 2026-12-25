@@ -1,6 +1,7 @@
 {
   "build": {
     "content": [
+      {"files": ["book/*.md", "book/toc.yml"]},
       {"files": ["*.md", "toc.yml"]}
     ],
     "resource": [

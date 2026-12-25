@@ -6,6 +6,7 @@
   }],
   "build": {
     "content": [
+      {"files": ["docs/book/*.md", "docs/book/toc.yml"]},
       {"files": ["*.md", "toc.yml", "docs/*.md", "docs/nav/*/toc.yml", "docs/adr/*.md", "docs/rag/*.md", "deploy/rag/README.md", "api/**.yml"]}
     ],
     "resource": [
