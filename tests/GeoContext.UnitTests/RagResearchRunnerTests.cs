@@ -114,7 +114,7 @@ public class RagResearchRunnerTests
         Assert.Equal(did, rag.LastScope!.OwnerDid);
         Assert.Contains("Можно ли строить", rag.LastRequest!.Question);
         var source = Assert.Single(rag.LastRequest.Sources);
-        Assert.Equal("material:" + material.Key.Id.ToString("D") + "/" + material.Key.Version, source.Address);
+        Assert.Equal("material:" + material.Key.Id.ToString("D") + ":" + material.Key.Version + "/1", source.Address);
         Assert.Contains("50 метров", source.Text);
         Assert.Equal("openai", rag.LastRequest.Generation.Provider);
         Assert.Equal("deepseek-chat", rag.LastRequest.Generation.Model);

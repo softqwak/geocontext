@@ -54,7 +54,7 @@ class Portable(unittest.TestCase):
 
     def test_application_keeps_container_defaults_and_supports_data_root(self):
         program = self.read(ROOT / "src/GeoContext.Web/Program.cs")
-        storage = self.read(ROOT / "src/GeoContext.Web/StoragePaths.cs")
+        storage = self.read(ROOT / "src/GeoContext.Web/Hosting/StoragePaths.cs")
         self.assertIn("StoragePaths.Read", program)
         self.assertIn("GEOCONTEXT_DATA_ROOT", storage)
         self.assertIn('"/data"', storage)

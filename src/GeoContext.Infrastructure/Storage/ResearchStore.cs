@@ -9,7 +9,7 @@ public sealed class ResearchStore(Store db) : IResearchStore
     /// <inheritdoc/>
     public Revision[] Read(string owner) => db.Database
         .SqlQuery<string>($"SELECT Body AS Value FROM Revisions WHERE Owner = {owner} ORDER BY rowid")
-        .AsEnumerable().Select(body => JsonSerializer.Deserialize<Revision>(body)!).ToArray();
+        .AsEnumerable().Select(body => JsonSerializer.Deserialize<Revision>(body, FoundationJson.Options)!).ToArray();
 
     /// <inheritdoc/>
     public Revision[] Append(string owner, Func<Notebook, Revision[]> prepare)
@@ -21,7 +21,7 @@ public sealed class ResearchStore(Store db) : IResearchStore
             if (row.Owner != owner) throw new InvalidOperationException();
             db.Database.ExecuteSql($"""
                 INSERT INTO Revisions(Owner, ObjectId, Version, Body)
-                VALUES ({owner}, {row.Key.Id}, {row.Key.Version}, {JsonSerializer.Serialize(row)})
+                VALUES ({owner}, {row.Key.Id}, {row.Key.Version.LegacyNumber}, {JsonSerializer.Serialize(row)})
                 """);
         }
         tx.Commit();

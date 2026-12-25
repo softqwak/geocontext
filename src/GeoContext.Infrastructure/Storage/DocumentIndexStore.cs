@@ -17,7 +17,7 @@ public sealed class DocumentIndexStore(Store db) : IDocumentIndexStore
             """;
         cmd.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$owner", owner));
         cmd.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$id", key.Id.ToString()));
-        cmd.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$version", key.Version));
+        cmd.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$version", key.Version.LegacyNumber));
         using var reader = cmd.ExecuteReader();
         if (!reader.Read()) return null;
         return new DocumentIndexState(key, reader.GetString(0),
@@ -42,7 +42,7 @@ public sealed class DocumentIndexStore(Store db) : IDocumentIndexStore
             """;
         cmd.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$owner", owner));
         cmd.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$id", state.Key.Id.ToString()));
-        cmd.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$version", state.Key.Version));
+        cmd.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$version", state.Key.Version.LegacyNumber));
         cmd.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$state", state.State));
         cmd.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$job", (object?)state.JobId ?? DBNull.Value));
         cmd.Parameters.Add(new Microsoft.Data.Sqlite.SqliteParameter("$iv", (object?)state.IndexVersion ?? DBNull.Value));

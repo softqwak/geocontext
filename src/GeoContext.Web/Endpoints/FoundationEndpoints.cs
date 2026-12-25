@@ -138,21 +138,21 @@ internal static class FoundationEndpoints
                 var view = service.CreateMaterial(Owner(http).Subject, input);
                 return (view, $"/api/v2/materials/{view.Key.Id}/{view.Key.Version}");
             }));
-        group.MapGet("/materials/{id:guid}/{version:int}", (Guid id, int version, HttpContext http,
+        group.MapGet("/materials/{id:guid}/{version}", (Guid id, VersionId version, HttpContext http,
                 FoundationService service) =>
             Json(http, service.GetTyped(Owner(http).Subject, ObjectTypes.Material, new(id, version))));
-        group.MapPut("/materials/{id:guid}/{version:int}", (Guid id, int version, UpdateMaterialInput input,
+        group.MapPut("/materials/{id:guid}/{version}", (Guid id, VersionId version, UpdateMaterialInput input,
                 HttpContext http, FoundationService service) =>
             Json(http, service.UpdateMaterial(Owner(http).Subject, new(id, version), input, IfMatch(http))));
 
         // Исследования, вопросы и шаблоны.
-        group.MapGet("/research/{id:guid}/{version:int}", (Guid id, int version, HttpContext http,
+        group.MapGet("/research/{id:guid}/{version}", (Guid id, VersionId version, HttpContext http,
                 FoundationService service) =>
             Json(http, service.GetTyped(Owner(http).Subject, ObjectTypes.Research, new(id, version))));
-        group.MapPut("/research/{id:guid}/{version:int}", (Guid id, int version, UpdateResearchInput input,
+        group.MapPut("/research/{id:guid}/{version}", (Guid id, VersionId version, UpdateResearchInput input,
                 HttpContext http, FoundationService service) =>
             Json(http, service.UpdateResearch(Owner(http).Subject, new(id, version), input, IfMatch(http))));
-        group.MapPost("/research/{id:guid}/{version:int}/questions", (Guid id, int version, AddQuestionInput input,
+        group.MapPost("/research/{id:guid}/{version}/questions", (Guid id, VersionId version, AddQuestionInput input,
                 HttpContext http, FoundationService service) =>
             Idempotent(http, service, $"research.addQuestion:{id}/{version}", input, 201, () =>
             {
@@ -160,10 +160,10 @@ internal static class FoundationEndpoints
                     IfMatch(http));
                 return (result, $"/api/v2/questions/{result.Question.Key.Id}/{result.Question.Key.Version}");
             }));
-        group.MapPost("/research/{id:guid}/{version:int}/questions/link", (Guid id, int version,
+        group.MapPost("/research/{id:guid}/{version}/questions/link", (Guid id, VersionId version,
                 LinkQuestionInput input, HttpContext http, FoundationService service) =>
             Json(http, service.LinkQuestionToResearch(Owner(http).Subject, new(id, version), input, IfMatch(http))));
-        group.MapPost("/research/{id:guid}/{version:int}/templates", (Guid id, int version, CreateTemplateInput input,
+        group.MapPost("/research/{id:guid}/{version}/templates", (Guid id, VersionId version, CreateTemplateInput input,
                 HttpContext http, FoundationService service) =>
             Idempotent(http, service, $"template.create:{id}/{version}", input, 201, () =>
             {
@@ -171,23 +171,23 @@ internal static class FoundationEndpoints
                 return (view, $"/api/v2/templates/{view.Key.Id}/{view.Key.Version}");
             }));
 
-        group.MapGet("/questions/{id:guid}/{version:int}", (Guid id, int version, HttpContext http,
+        group.MapGet("/questions/{id:guid}/{version}", (Guid id, VersionId version, HttpContext http,
                 FoundationService service) =>
             Json(http, service.GetTyped(Owner(http).Subject, ObjectTypes.Question, new(id, version))));
-        group.MapPut("/questions/{id:guid}/{version:int}", (Guid id, int version, UpdateQuestionInput input,
+        group.MapPut("/questions/{id:guid}/{version}", (Guid id, VersionId version, UpdateQuestionInput input,
                 HttpContext http, FoundationService service) =>
             Json(http, service.UpdateQuestion(Owner(http).Subject, new(id, version), input, IfMatch(http))));
-        group.MapPost("/questions/{id:guid}/{version:int}/materials", (Guid id, int version,
+        group.MapPost("/questions/{id:guid}/{version}/materials", (Guid id, VersionId version,
                 AttachMaterialInput input, HttpContext http, FoundationService service) =>
             Json(http, service.AttachMaterial(Owner(http).Subject, new(id, version), input, IfMatch(http))));
-        group.MapPut("/questions/{id:guid}/{version:int}/materials/{materialId:guid}", (Guid id, int version,
+        group.MapPut("/questions/{id:guid}/{version}/materials/{materialId:guid}", (Guid id, VersionId version,
                 Guid materialId, AttachMaterialInput input, HttpContext http, FoundationService service) =>
             Json(http, service.ReplaceMaterialBinding(Owner(http).Subject, new(id, version), materialId, input,
                 IfMatch(http))));
-        group.MapDelete("/questions/{id:guid}/{version:int}/materials/{materialId:guid}", (Guid id, int version,
+        group.MapDelete("/questions/{id:guid}/{version}/materials/{materialId:guid}", (Guid id, VersionId version,
                 Guid materialId, HttpContext http, FoundationService service) =>
             Json(http, service.DetachMaterial(Owner(http).Subject, new(id, version), materialId, IfMatch(http))));
-        group.MapPost("/questions/{id:guid}/{version:int}/derive", (Guid id, int version, DeriveQuestionInput input,
+        group.MapPost("/questions/{id:guid}/{version}/derive", (Guid id, VersionId version, DeriveQuestionInput input,
                 HttpContext http, FoundationService service) =>
             Idempotent(http, service, $"question.derive:{id}/{version}", input, 201, () =>
             {
@@ -195,10 +195,10 @@ internal static class FoundationEndpoints
                 return (view, $"/api/v2/questions/{view.Key.Id}/{view.Key.Version}");
             }));
 
-        group.MapGet("/templates/{id:guid}/{version:int}", (Guid id, int version, HttpContext http,
+        group.MapGet("/templates/{id:guid}/{version}", (Guid id, VersionId version, HttpContext http,
                 FoundationService service) =>
             Json(http, service.GetTyped(Owner(http).Subject, ObjectTypes.Template, new(id, version))));
-        group.MapPost("/objects/{id:guid}/{version:int}/coauthor", (Guid id, int version, HttpContext http,
+        group.MapPost("/objects/{id:guid}/{version}/coauthor", (Guid id, VersionId version, HttpContext http,
                 FoundationService service) =>
             Json(http, service.CoauthorObject(Owner(http).Subject, new(id, version), IfMatch(http))));
         group.MapPost("/objects", (GenericObjectInput input, HttpContext http, FoundationService service) =>
@@ -207,7 +207,7 @@ internal static class FoundationEndpoints
                 var view = service.CreateObject(Owner(http).Subject, input);
                 return (view, $"/api/v2/objects/{view.Key.Id}/{view.Key.Version}");
             }));
-        group.MapGet("/objects/{id:guid}/{version:int}", (Guid id, int version, HttpContext http,
+        group.MapGet("/objects/{id:guid}/{version}", (Guid id, VersionId version, HttpContext http,
                 FoundationService service) =>
             Json(http, service.GetObject(Owner(http).Subject, new(id, version))));
 
@@ -236,7 +236,7 @@ internal static class FoundationEndpoints
         });
 
         // Запуск, история, расхождение и отчёт.
-        group.MapPost("/research/{id:guid}/{version:int}/runs", (Guid id, int version, HttpContext http,
+        group.MapPost("/research/{id:guid}/{version}/runs", (Guid id, VersionId version, HttpContext http,
                 FoundationService service, CancellationToken ct) =>
             Idempotent(http, service, $"research.run:{id}/{version}", null, 201, () =>
             {
@@ -248,10 +248,10 @@ internal static class FoundationEndpoints
             Results.Json(service.ListRuns(Owner(http).Subject, id, cursor, limit ?? 20)));
         group.MapGet("/research/{id:guid}/divergence", (Guid id, HttpContext http, FoundationService service) =>
             Results.Json(service.GetDivergence(Owner(http).Subject, id)));
-        group.MapGet("/runs/{id:guid}/{version:int}", (Guid id, int version, HttpContext http,
+        group.MapGet("/runs/{id:guid}/{version}", (Guid id, VersionId version, HttpContext http,
                 FoundationService service) =>
             Json(http, service.GetTyped(Owner(http).Subject, ObjectTypes.Run, new(id, version))));
-        group.MapGet("/reports/{id:guid}/{version:int}", (Guid id, int version, HttpContext http,
+        group.MapGet("/reports/{id:guid}/{version}", (Guid id, VersionId version, HttpContext http,
                 FoundationService service) =>
         {
             var response = service.GetReport(Owner(http).Subject, new(id, version));
@@ -270,7 +270,7 @@ internal static class FoundationEndpoints
                 var view = service.CreateStatement(Owner(http).Subject, input);
                 return (view, $"/api/v2/statements/{view.Key.Id}/{view.Key.Version}");
             }));
-        group.MapGet("/statements/{id:guid}/{version:int}", (Guid id, int version, HttpContext http,
+        group.MapGet("/statements/{id:guid}/{version}", (Guid id, VersionId version, HttpContext http,
                 FoundationService service) =>
             Json(http, service.GetTyped(Owner(http).Subject, ObjectTypes.Statement, new(id, version))));
 

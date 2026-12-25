@@ -25,7 +25,7 @@ internal sealed class ReportDetailModel(Store db, Deployment deployment, Foundat
     public string ModelExchange { get; private set; } = "";
 
     /// <summary>Читает отчёт с проверкой прав через общий сервис.</summary>
-    public IActionResult OnGet(Guid id, int version)
+    public IActionResult OnGet(Guid id, VersionId version)
     {
         if (!LoadSession()) return Redirect("/auth/login");
         ReportResponse response;

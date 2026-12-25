@@ -380,6 +380,18 @@ public class EmbeddedUiTests
             Assert.Equal(HttpStatusCode.OK, list.Response.StatusCode);
             Assert.Contains("Проверка охранной зоны", list.Body);
 
+            var api = await app.Send(HttpMethod.Get, $"/api/v2/research/{research.Key.Id}/{research.Key.Version}");
+            Assert.Equal(HttpStatusCode.OK, api.Response.StatusCode);
+            using var json = System.Text.Json.JsonDocument.Parse(api.Body);
+            var view = json.RootElement;
+            var key = view.GetProperty("key");
+            Assert.Equal(research.Key.Version.Uuid, key.GetProperty("versionId").GetGuid());
+            Assert.False(key.TryGetProperty("version", out _));
+            Assert.Equal(research.KnownAt, view.GetProperty("knownAt").GetDateTimeOffset());
+            var questionKey = Assert.Single(view.GetProperty("content").GetProperty("questions").EnumerateArray());
+            Assert.True(questionKey.GetProperty("versionId").TryGetGuid(out _));
+            Assert.False(questionKey.TryGetProperty("version", out _));
+
             var researchPage = await app.Send(HttpMethod.Get, $"/research/{research.Key.Id}/{research.Key.Version}");
             Assert.Equal(HttpStatusCode.OK, researchPage.Response.StatusCode);
             Assert.Contains("Проверка охранной зоны", researchPage.Body);

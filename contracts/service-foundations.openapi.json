@@ -212,7 +212,7 @@
     },
     "/api/v2/research/{id}/{version}/questions": {
       "post": {
-        "summary": "Создать вопрос и добавить его в исследование",
+        "summary": "Создать вопрос и заменить им вопрос исследования",
         "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IfMatch" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AddQuestionInput" } } } },
         "responses": {
@@ -228,7 +228,7 @@
     },
     "/api/v2/research/{id}/{version}/questions/link": {
       "post": {
-        "summary": "Добавить существующую версию вопроса по ссылке",
+        "summary": "Назначить единственный вопрос по ссылке",
         "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IfMatch" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LinkQuestionInput" } } } },
         "responses": {
@@ -581,7 +581,7 @@
     },
     "parameters": {
       "Id": { "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
-      "Version": { "name": "version", "in": "path", "required": true, "schema": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 } },
+      "Version": { "name": "version", "in": "path", "required": true, "schema": { "oneOf": [{ "type": "string", "format": "uuid" }, { "type": "integer", "minimum": 1 }] } },
       "MaterialId": { "name": "materialId", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } },
       "Cursor": { "name": "cursor", "in": "query", "schema": { "type": "string" } },
       "Limit": { "name": "limit", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 } },
@@ -597,9 +597,11 @@
     "schemas": {
       "Address": {
         "type": "object",
-        "required": ["id", "version"],
+        "oneOf": [{ "required": ["versionId"] }, { "required": ["version"] }],
+        "required": ["id"],
         "properties": {
           "id": { "type": "string", "format": "uuid" },
+          "versionId": { "type": "string", "format": "uuid" },
           "version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
         }
       },
@@ -649,7 +651,7 @@
           "did": { "type": "string" },
           "role": { "type": "string", "enum": ["author", "coauthor"] },
           "since": { "type": "string", "format": "date-time" },
-          "firstVersion": { "type": "integer", "minimum": 1 },
+          "firstVersion": { "oneOf": [{ "type": "string", "format": "uuid" }, { "type": "integer", "minimum": 1 }] },
           "origin": { "type": "string", "enum": ["signature", "inherited"] },
           "from": { "$ref": "#/components/schemas/Address" }
         }
@@ -695,6 +697,7 @@
           "editorDid": { "type": ["string", "null"] },
           "signatures": { "type": "array", "items": { "$ref": "#/components/schemas/SignatureRecord" } },
           "createdAt": { "type": "string", "format": "date-time" },
+          "knownAt": { "type": "string", "format": "date-time", "description": "Первое принятие версии узлом, если известно" },
           "updatedAt": { "type": "string", "format": "date-time" },
           "previous": { "oneOf": [{ "$ref": "#/components/schemas/Address" }, { "type": "null" }] },
           "derivedFrom": { "oneOf": [{ "$ref": "#/components/schemas/Address" }, { "type": "null" }] },
@@ -790,7 +793,7 @@
         "type": "object",
         "properties": {
           "title": { "type": "string" },
-          "questions": { "type": "array", "items": { "$ref": "#/components/schemas/Address" } },
+          "questions": { "type": "array", "minItems": 1, "maxItems": 1, "items": { "$ref": "#/components/schemas/Address" } },
           "additionalFields": { "type": "object", "additionalProperties": true },
           "clearAdditionalFields": { "type": "boolean" }
         }
@@ -805,10 +808,12 @@
       },
       "StatementContext": {
         "type": "object",
-        "required": ["id", "version", "title", "text", "researchLinks"],
+        "oneOf": [{ "required": ["versionId"] }, { "required": ["version"] }],
+        "required": ["id", "title", "text", "researchLinks"],
         "description": "Лёгкий контекст утверждения в вопросе: только содержание и ссылки на исследования, без результатов и доказательств.",
         "properties": {
           "id": { "type": "string", "format": "uuid" },
+          "versionId": { "type": "string", "format": "uuid" },
           "version": { "type": "integer", "minimum": 1 },
           "title": { "type": "string" },
           "text": { "type": "string" },

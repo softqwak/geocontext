@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["question", "sources"],
+  "properties": {
+    "question": { "type": "string", "pattern": "\\S", "maxLength": 8192 },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["n", "text"],
+        "properties": {
+          "n": { "type": "integer", "minimum": 1, "maximum": 50 },
+          "text": { "type": "string", "pattern": "\\S" }
+        }
+      }
+    }
+  }
+}

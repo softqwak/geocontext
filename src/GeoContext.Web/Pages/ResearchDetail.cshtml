@@ -1,4 +1,4 @@
-@page "/research/{id:guid}/{version:int}"
+@page "/research/{id:guid}/{version}"
 @model GeoContext.Pages.ResearchDetailModel
 @{
     ViewData["Title"] = Model.Title;
@@ -6,6 +6,8 @@
 <div class="section-head">
     <div>
         <p class="eyebrow">Исследование · версия @Model.ResearchView!.Key.Version</p>
+        <p class="muted">Создано @UiPageModel.FormatDate(Model.ResearchView.CreatedAt)
+            · Узел получил версию @(Model.ResearchView.KnownAt is DateTimeOffset known ? UiPageModel.FormatDate(known) : "—")</p>
         <h1>@Model.Title</h1>
         <p class="muted">Автор @UiPageModel.ShortDid(Model.ResearchView.HomeDid) · @UiPageModel.FormatDate(Model.ResearchView.UpdatedAt)</p>
     </div>

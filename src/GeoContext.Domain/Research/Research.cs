@@ -2,9 +2,6 @@ using System.Collections.Immutable;
 
 namespace GeoContext;
 
-/// <summary>Точный адрес состояния информационного объекта.</summary>
-public readonly record struct Address(Guid Id, int Version);
-
 /// <summary>Виды объектов и формы исследования. Результат определяется происхождением.</summary>
 public static class Kind
 {
@@ -137,10 +134,10 @@ public sealed class Notebook(string owner, IEnumerable<Revision> history)
         if (previous != null)
         {
             Check(previous.Kind == p.Kind && previous.ProducedBy == null && p.Kind != Kind.Run);
-            Check(!items.ContainsKey(previous.Key with { Version = previous.Key.Version + 1 }));
+            Check(!items.ContainsKey(previous.Key with { Version = previous.Key.Version.LegacyNumber + 1 }));
         }
         var key = previous == null ? new Address(Guid.NewGuid(), 1)
-            : previous.Key with { Version = previous.Key.Version + 1 };
+            : previous.Key with { Version = previous.Key.Version.LegacyNumber + 1 };
         ImmutableArray<Address> links = [.. (p.Links ?? []).Distinct()];
         var text = p.Text?.Trim() ?? "";
         var now = DateTimeOffset.UtcNow;

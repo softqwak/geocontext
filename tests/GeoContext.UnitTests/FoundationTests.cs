@@ -17,7 +17,7 @@ internal sealed class MemoryFoundationStore : IFoundationStore
     public InformationObjectVersion[] ReadObjects() => objects.ToArray();
     public InformationObjectVersion? Find(Address key) => objects.FirstOrDefault(x => x.Key == key);
     public InformationObjectVersion[] FindById(Guid id) => objects.Where(x => x.Key.Id == id)
-        .OrderBy(x => x.Key.Version).ToArray();
+        .OrderBy(x => x.CreatedAt).ToArray();
     public void Append(params InformationObjectVersion[] rows)
     {
         foreach (var row in rows)
@@ -107,6 +107,100 @@ public class FoundationTests
         return (material, question, research);
     }
 
+    /// <summary>Два исследования используют общий вопрос и независимо выбирают его версию.</summary>
+    [Fact]
+    public void ResearchesCanShareAnExactQuestionVersionAndAdvanceIndependently()
+    {
+        using var world = new TestWorld();
+        var service = world.Service;
+        var did = world.A;
+        var (_, question, first) = ReadyResearch(world, did);
+        var second = service.CreateObject(did, new GenericObjectInput(ObjectTypes.Research,
+            FoundationContent.ToElement(new ResearchContent("Независимая проверка", [question.Key]))));
+        Assert.NotEqual(first.Key.Id, second.Key.Id);
+        Assert.Equal(question.Key, Assert.Single(first.Links));
+        Assert.Equal(question.Key, Assert.Single(second.Links));
+
+        var revised = service.UpdateQuestion(did, question.Key, new UpdateQuestionInput("Уточнение?"), question.Etag);
+        var updated = service.UpdateResearch(did, first.Key,
+            new UpdateResearchInput(Questions: [revised.Key]), first.Etag);
+        Assert.Equal(revised.Key, Assert.Single(updated.Links));
+        foreach (var research in new[] { first, second })
+        {
+            var stored = service.GetTyped(did, ObjectTypes.Research, research.Key);
+            Assert.Equal(question.Key, Assert.Single(FoundationContent.Parse<ResearchContent>(stored.Content).Questions));
+            Assert.Equal(question.Key, Assert.Single(stored.Links));
+        }
+
+        var run = service.RunResearch(did, second.Key);
+        var snapshot = Assert.Single(FoundationContent.Parse<RunContent>(run.Run.Content).Questions);
+        Assert.Equal(question.Key, snapshot.Question);
+        Assert.Equal(FoundationContent.Parse<QuestionContent>(question.Content).Text, snapshot.Text);
+    }
+
+    /// <summary>Назначение вопроса заменяет прежнюю ссылку, пустой и множественный состав запрещены.</summary>
+    [Fact]
+    public void ResearchAndTemplateRequireExactlyOneQuestion()
+    {
+        using var world = new TestWorld();
+        var service = world.Service;
+        var did = world.A;
+        var start = service.StartResearch(did, new StartResearchInput("empty", "Проверка"));
+        var old = start.Question!.Key;
+        var added = service.AddQuestionToResearch(did, start.Research.Key,
+            new AddQuestionInput("Другой вопрос?"), start.Research.Etag);
+        Assert.Equal(added.Question.Key, Assert.Single(added.Research.Links));
+        Assert.Equal(old, Assert.Single(service.GetObject(did, start.Research.Key).Links));
+        var linked = service.LinkQuestionToResearch(did, added.Research.Key, new LinkQuestionInput(old), added.Research.Etag);
+        Assert.Equal(old, Assert.Single(linked.Links));
+        var count = world.Store.ReadObjects().Length;
+        foreach (List<Address> questions in new List<Address>[] { [], [old, added.Question.Key] })
+        {
+            Assert.Equal(422, Assert.Throws<FoundationException>(() => service.UpdateResearch(did, linked.Key,
+                new UpdateResearchInput(Questions: questions), linked.Etag)).Status);
+            foreach (var type in new[] { ObjectTypes.Research, ObjectTypes.Template })
+            {
+                var content = FoundationContent.ToElement(new { title = "Пример", questions });
+                Assert.Equal(422, Assert.Throws<FoundationException>(() =>
+                    service.CreateObject(did, new GenericObjectInput(type, content))).Status);
+            }
+        }
+        Assert.Equal(count, world.Store.ReadObjects().Length);
+    }
+
+    /// <summary>Архив с несколькими вопросами читается, а запуск требует явного выбора одного.</summary>
+    [Fact]
+    public void LegacyResearchKeepsAllQuestionsUntilExplicitSelection()
+    {
+        using var world = new TestWorld();
+        var service = world.Service;
+        var did = world.A;
+        var (_, first, research) = ReadyResearch(world, did);
+        var (_, second, _) = ReadyResearch(world, did);
+        var legacy = world.Store.Find(research.Key)! with
+        {
+            Key = new Address(Guid.NewGuid(), 1),
+            Previous = null,
+            KnownAt = null,
+            Content = FoundationContent.ToElement(new ResearchContent("Архив", [first.Key, second.Key])),
+            Links = [first.Key, second.Key]
+        };
+        var hash = ObjectPayload.Hash(legacy);
+        world.Store.Append(legacy with
+        {
+            PayloadHash = hash,
+            Signatures = [world.Signer.Sign(did, hash, SignatureRoles.Author, legacy.CreatedAt)]
+        });
+        var archived = service.GetObject(did, legacy.Key);
+        Assert.Equal(422, Assert.Throws<FoundationException>(() => service.RunResearch(did, archived.Key)).Status);
+        var selected = service.UpdateResearch(did, archived.Key, new UpdateResearchInput(Questions: [second.Key]),
+            archived.Etag);
+        Assert.Equal(legacy.Key, selected.Previous);
+        Assert.Equal(second.Key, Assert.Single(selected.Links));
+        Assert.NotNull(service.RunResearch(did, selected.Key).Report);
+        Assert.Equal(2, service.GetObject(did, legacy.Key).Links.Length);
+    }
+
     /// <summary>Версии неизменяемы, ссылки фиксируют версию, подписи проверяются, новичок получает редактора.</summary>
     [Fact]
     public void VersionsLinksAndSignaturesAreImmutable()
@@ -114,7 +208,7 @@ public class FoundationTests
         using var world = new TestWorld();
         var a = world.A;
         var material = world.Service.CreateMaterial(a, new MaterialInput("document", "Документ", "text/plain", "Версия 1"));
-        Assert.Equal(1, material.Key.Version);
+        Assert.True(material.Key.Version.IsUuid);
         Assert.Equal(a, Assert.Single(material.Authors).Did);
         Assert.Equal(SignatureRoles.Author, material.Signatures[0].Role);
         Assert.True(material.Signatures[0].Verified);
@@ -124,7 +218,10 @@ public class FoundationTests
         var future = DateTimeOffset.UtcNow.AddMinutes(1);
         var next = world.Service.UpdateMaterial(a, material.Key,
             new UpdateMaterialInput(Text: "Версия 2"), material.Etag);
-        Assert.Equal(2, next.Key.Version);
+        Assert.True(next.Key.Version.IsUuid);
+        Assert.NotEqual(material.Key.Version, next.Key.Version);
+        Assert.NotNull(next.KnownAt);
+        Assert.True(next.KnownAt >= next.CreatedAt);
         Assert.Equal(material.Key, next.Previous);
         Assert.Equal(SignatureRoles.Editor, next.Signatures[0].Role);
         Assert.Equal(a, next.EditorDid);
@@ -148,9 +245,9 @@ public class FoundationTests
             new UpdateResearchInput(Questions: [question.Key]), started.Research.Etag);
         Assert.Equal(material.Key, JsonSerializer.Deserialize<QuestionContent>(
             world.Service.GetObject(a, question.Key).Content.GetRawText(), FoundationJson.Options)!.Materials[0]);
-        var replaced = world.Service.ReplaceMaterialBinding(a, question.Key, material.Key.Id, new(material.Key with { Version = 2 }),
+        var replaced = world.Service.ReplaceMaterialBinding(a, question.Key, material.Key.Id, new(next.Key),
             question.Etag);
-        Assert.Equal(4, replaced.Key.Version);
+        Assert.True(replaced.Key.Version.IsUuid);
         Assert.Equal(material.Key, JsonSerializer.Deserialize<QuestionContent>(
             world.Service.GetObject(a, question.Key).Content.GetRawText(), FoundationJson.Options)!.Materials[0]);
         Assert.Equal(question.Key, JsonSerializer.Deserialize<ResearchContent>(
@@ -246,14 +343,14 @@ public class FoundationTests
 
         var edited = service.UpdateQuestion(world.B, question.Key, new UpdateQuestionInput("Правка редактора"),
             question.Etag);
-        Assert.Equal(3, edited.Key.Version);
+        Assert.True(edited.Key.Version.IsUuid);
         Assert.Equal(world.B, edited.EditorDid);
         Assert.Equal(world.A, Assert.Single(edited.Authors).Did);
         Assert.Equal(SignatureRoles.Editor, edited.Signatures[0].Role);
         Assert.Equal(collaborative.Permissions, edited.Policy.Permissions);
 
         var coauthored = service.CoauthorObject(world.B, edited.Key, edited.Etag);
-        Assert.Equal(4, coauthored.Key.Version);
+        Assert.True(coauthored.Key.Version.IsUuid);
         Assert.Equal(2, coauthored.Authors.Length);
         Assert.Contains(coauthored.Authors, a => a.Did == world.B && a.Role == SignatureRoles.Coauthor);
         Assert.Contains(coauthored.Signatures, s => s.Role == SignatureRoles.Coauthor && s.SignerDid == world.B);
@@ -435,7 +532,7 @@ public class FoundationTests
         Assert.False(noDivergence.Diverged);
         var renamed = service.UpdateResearch(world.A, research.Key, new UpdateResearchInput(Title: "Новое название"),
             research.Etag);
-        Assert.Equal(3, renamed.Key.Version);
+        Assert.True(renamed.Key.Version.IsUuid);
         var divergence = service.GetDivergence(world.A, research.Key.Id);
         Assert.True(divergence.Diverged);
         Assert.Contains(divergence.Changes, x => x.Code == "title_changed");
@@ -464,7 +561,7 @@ public class FoundationTests
         Assert.Equal(412, Assert.Throws<FoundationException>(() => service.UpdateDraft(world.A, draft.Id,
             new UpdateDraftInput(Policy: Policy()), draft.Etag)).Status);
         var signed = service.SignDraft(world.A, draft.Id);
-        Assert.Equal(1, signed.Key.Version);
+        Assert.True(signed.Key.Version.IsUuid);
         Assert.True(signed.Policy.Fixed);
         Assert.NotNull(signed.Policy.FixedAt);
         Assert.False(signed.Policy.Permissions[Rights.View]);
@@ -560,7 +657,7 @@ public class FoundationTests
                 new StatementResultInput(outcomeB.Report!.Key, questionB.Key, outcomeB.Run.Key, researchB.Key)
             ], Policy: Policy(view: true, use: true, derive: false, supplement: false)));
         Assert.Equal(ObjectTypes.Statement, created.Type);
-        Assert.Equal(1, created.Key.Version);
+        Assert.True(created.Key.Version.IsUuid);
         Assert.True(created.Signatures[0].Verified);
         Assert.Equal(world.A, Assert.Single(created.Authors).Did);
         Assert.True(created.Policy.Fixed);
@@ -607,7 +704,7 @@ public class FoundationTests
             "Обновлённое утверждение", "Уточнённый вывод по результату А.",
             [new StatementResultInput(outcomeA.Report!.Key, questionA.Key)],
             BasedOn: created.Key));
-        Assert.Equal(2, updated.Key.Version);
+        Assert.True(updated.Key.Version.IsUuid);
         Assert.Equal(created.Key, updated.Previous);
         Assert.Equal(created.Policy.Id, updated.Policy.Id);
         Assert.Equal(created.Authors.Select(a => a.Did), updated.Authors.Select(a => a.Did));
@@ -702,12 +799,52 @@ public class FoundationTests
         var copiedContent = JsonSerializer.Deserialize<QuestionContent>(copiedQuestion.Content.GetRawText(),
             FoundationJson.Options)!;
         Assert.Equal(storedContext.Text, Assert.Single(copiedContent.Statements!).Text);
+        Assert.Equal(statement.Key, Assert.Single(copiedQuestion.Links));
         Assert.DoesNotContain("evidence", copiedQuestion.Content.GetRawText());
 
         // Скрытое без связи утверждение нельзя добавить контекстом.
         var outsider = service.StartResearch(world.C, new StartResearchInput("empty", "Закрытое"));
         Assert.Equal(404, Assert.Throws<FoundationException>(() => service.UpdateQuestion(world.C,
             outsider.Question!.Key, new UpdateQuestionInput(Statements: [context]), outsider.Question!.Etag)).Status);
+    }
+
+    /// <summary>Все способы создания вопроса сохраняют проверенный контекст и порядок связей.</summary>
+    [Fact]
+    public void QuestionCreationUsesStoredContextsAndOrderedLinks()
+    {
+        using var world = new TestWorld();
+        var service = world.Service;
+        var did = world.A;
+        var (material, source, research) = ReadyResearch(world, did, "Основание", "Вопрос?", "Документ", "Текст");
+        var run = service.RunResearch(did, research.Key);
+        var statement = service.CreateStatement(did, new CreateStatementInput("Вывод", "Проверенный текст",
+            [new StatementResultInput(run.Report!.Key, source.Key)]));
+        var context = new StatementContext(statement.Key.Id, statement.Key.Version, "Подмена", "Подмена", []);
+        var content = FoundationContent.ToElement(new QuestionContent("Вопрос?", [material.Key], 0, [context]));
+        var draft = service.CreateDraft(did, new DraftInput(ObjectTypes.Question, content));
+        var added = service.AddQuestionToResearch(did, research.Key,
+            new AddQuestionInput("Вопрос?", [material.Key], Statements: [context]), research.Etag);
+        var generic = new GenericObjectInput(ObjectTypes.Question, content, Links: [statement.Key]);
+        ObjectView[] questions =
+        [
+            added.Question,
+            service.CreateObject(did, generic),
+            service.SignDraft(did, draft.Id),
+            service.DeriveQuestion(did, added.Question.Key, new DeriveQuestionInput())
+        ];
+        foreach (var question in questions)
+        {
+            Assert.Equal(new[] { material.Key, statement.Key }, question.Links.ToArray());
+            var stored = Assert.Single(FoundationContent.Parse<QuestionContent>(question.Content).Statements!);
+            Assert.Equal("Проверенный текст", stored.Text);
+            Assert.Equal(research.Key, Assert.Single(stored.ResearchLinks).Research);
+            Assert.True(Assert.Single(question.Signatures).Verified);
+        }
+
+        Assert.Equal(422, Assert.Throws<FoundationException>(() =>
+            service.CreateObject(did, generic with { Links = [research.Key] })).Status);
+        Assert.Equal(422, Assert.Throws<FoundationException>(() => service.UpdateQuestion(did, added.Question.Key,
+            new UpdateQuestionInput(Statements: [context, context]), added.Question.Etag)).Status);
     }
 
     /// <summary>Схема и валидация утверждения отклоняют пустые и некорректные основания.</summary>

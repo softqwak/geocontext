@@ -301,7 +301,7 @@ public sealed class AccountService(
     private static IEnumerable<InformationObjectVersion> LatestObjects(IEnumerable<InformationObjectVersion> objects, string type) =>
         objects.Where(x => x.Type == type)
             .GroupBy(x => x.Key.Id)
-            .Select(g => g.OrderByDescending(x => x.Key.Version).First());
+            .Select(VersionHistory.Latest);
 
     private long MaterialBytes(InformationObjectVersion item)
     {

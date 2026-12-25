@@ -22,7 +22,7 @@ internal sealed class ResearchDetailModel(Store db, Deployment deployment, Found
     public string? AdditionalFields { get; private set; }
 
     /// <summary>Читает исследование по точному адресу версии.</summary>
-    public IActionResult OnGet(Guid id, int version)
+    public IActionResult OnGet(Guid id, VersionId version)
     {
         if (!LoadSession()) return Redirect("/auth/login");
         try

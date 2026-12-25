@@ -216,7 +216,7 @@ public class KnowledgeServiceTests
         var context = store.Append(ticket.Subject, b => b.Prepare(new Proposal("context", "Регламент", [doc])))[0].Key;
         var problem = store.Append(ticket.Subject, b => b.Prepare(new Proposal("problem", "Что обязан дежурный?")))[0].Key;
         rag.Answer = AnswerFor("Дежурный обязан проверить журнал [1].",
-            doc, KnowledgeService.RagDocId(doc), doc.Version);
+            doc, KnowledgeService.RagDocId(doc), doc.Version.LegacyNumber);
         var events = new List<KnowledgeEvent>();
         var outcome = await service.RunAsync(ticket, new RagRunProposal(problem, context, "quality", 4),
             e => { events.Add(e); return Task.CompletedTask; }, CancellationToken.None);
@@ -294,7 +294,7 @@ public class KnowledgeServiceTests
         var doc = Upload(service, ticket, "a.md", "Документ.").Revision.Key;
         var context = store.Append(ticket.Subject, b => b.Prepare(new Proposal("context", "К", [doc])))[0].Key;
         var problem = store.Append(ticket.Subject, b => b.Prepare(new Proposal("problem", "Вопрос?")))[0].Key;
-        rag.Answer = AnswerFor(text, doc, KnowledgeService.RagDocId(doc), doc.Version, chunk);
+        rag.Answer = AnswerFor(text, doc, KnowledgeService.RagDocId(doc), doc.Version.LegacyNumber, chunk);
         var outcome = await service.RunAsync(ticket, new RagRunProposal(problem, context),
             _ => Task.CompletedTask, CancellationToken.None);
         Assert.NotNull(outcome.Failure);
@@ -356,7 +356,7 @@ public class KnowledgeServiceTests
         var doc = Upload(service, ticket, "a.md", "Документ.").Revision.Key;
         var context = store.Append(ticket.Subject, b => b.Prepare(new Proposal("context", "К", [doc])))[0].Key;
         var problem = store.Append(ticket.Subject, b => b.Prepare(new Proposal("problem", "Вопрос?")))[0].Key;
-        rag.Answer = AnswerFor("Ответ [1].", doc, KnowledgeService.RagDocId(doc), doc.Version);
+        rag.Answer = AnswerFor("Ответ [1].", doc, KnowledgeService.RagDocId(doc), doc.Version.LegacyNumber);
         using var cts = new CancellationTokenSource();
         var outcome = await service.RunAsync(ticket, new RagRunProposal(problem, context), e =>
         {

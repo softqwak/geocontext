@@ -24,12 +24,12 @@ internal sealed class RunDetailModel(Store db, Deployment deployment, Foundation
     public Address RunKey { get; private set; }
 
     /// <summary>Открывает RAG-результат либо запуск сервисной основы без перезаписи истории.</summary>
-    public IActionResult OnGet(Guid id, int version)
+    public IActionResult OnGet(Guid id, VersionId version)
     {
         if (!LoadSession()) return Redirect("/auth/login");
         var address = new Address(id, version);
         RunKey = address;
-        var rag = Knowledge.GetReport(Ticket!, address);
+        var rag = version.IsUuid ? null : Knowledge.GetReport(Ticket!, address);
         if (rag != null)
         {
             Rag = rag;

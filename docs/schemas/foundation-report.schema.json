@@ -20,9 +20,11 @@
     "Address": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "version"],
+      "oneOf": [{ "required": ["versionId"] }, { "required": ["version"] }],
+      "required": ["id"],
       "properties": {
         "id": { "type": "string", "format": "uuid" },
+        "versionId": { "type": "string", "format": "uuid" },
         "version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
       }
     },
@@ -33,7 +35,7 @@
         "did": { "type": "string" },
         "role": { "type": "string", "enum": ["author", "coauthor"] },
         "since": { "type": "string", "format": "date-time" },
-        "firstVersion": { "type": "integer", "minimum": 1 },
+        "firstVersion": { "oneOf": [{ "type": "string", "format": "uuid" }, { "type": "integer", "minimum": 1 }] },
         "origin": { "type": "string", "enum": ["signature", "inherited"] },
         "from": { "$ref": "#/$defs/Address" }
       }

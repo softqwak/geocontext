@@ -41,9 +41,9 @@ public sealed class FoundationStore(Store db) : IFoundationStore
     public InformationObjectVersion? Find(Address key)
     {
         using var command = Command(Connection(),
-            "SELECT Body FROM InformationObjects WHERE ObjectId=$id AND Version=$version");
+            "SELECT Body FROM InformationObjects WHERE ObjectId=$id AND VersionId=$version");
         Add(command, "$id", key.Id.ToString());
-        Add(command, "$version", key.Version);
+        Add(command, "$version", key.Version.ToString());
         using var reader = command.ExecuteReader();
         return reader.Read()
             ? JsonSerializer.Deserialize<InformationObjectVersion>(reader.GetString(0), FoundationJson.Options)
@@ -54,7 +54,7 @@ public sealed class FoundationStore(Store db) : IFoundationStore
     public InformationObjectVersion[] FindById(Guid id)
     {
         using var command = Command(Connection(),
-            "SELECT Body FROM InformationObjects WHERE ObjectId=$id ORDER BY Version");
+            "SELECT Body FROM InformationObjects WHERE ObjectId=$id ORDER BY rowid");
         Add(command, "$id", id.ToString());
         using var reader = command.ExecuteReader();
         var result = new List<InformationObjectVersion>();
@@ -72,25 +72,25 @@ public sealed class FoundationStore(Store db) : IFoundationStore
         {
             foreach (var row in rows)
             {
-                if (row.Key.Version < 1 || row.Key.Id == Guid.Empty)
+                if (!row.Key.Version.IsValid || row.Key.Id == Guid.Empty)
                     throw new InvalidOperationException("Некорректный адрес версии.");
                 using var command = Command(connection, """
                     INSERT INTO InformationObjects(
-                        ObjectId, Version, Type, HomeDid, Body, PayloadHash, PreviousVersion,
-                        CreatedAt, UpdatedAt, DerivedFromId, DerivedFromVersion)
+                        ObjectId, VersionId, Type, HomeDid, Body, PayloadHash, PreviousVersionId,
+                        CreatedAt, UpdatedAt, DerivedFromId, DerivedFromVersionId)
                     VALUES($id, $version, $type, $home, $body, $hash, $previous, $created, $updated, $fromId, $fromVersion)
                     """, transaction);
                 Add(command, "$id", row.Key.Id.ToString());
-                Add(command, "$version", row.Key.Version);
+                Add(command, "$version", row.Key.Version.ToString());
                 Add(command, "$type", row.Type);
                 Add(command, "$home", row.HomeDid);
                 Add(command, "$body", JsonSerializer.Serialize(row, FoundationJson.Options));
                 Add(command, "$hash", row.PayloadHash);
-                Add(command, "$previous", row.Previous?.Version);
+                Add(command, "$previous", row.Previous?.Version.ToString());
                 Add(command, "$created", row.CreatedAt.ToString("O"));
                 Add(command, "$updated", row.UpdatedAt.ToString("O"));
                 Add(command, "$fromId", row.DerivedFrom?.Id.ToString());
-                Add(command, "$fromVersion", row.DerivedFrom?.Version);
+                Add(command, "$fromVersion", row.DerivedFrom?.Version.ToString());
                 command.ExecuteNonQuery();
             }
             transaction.Commit();

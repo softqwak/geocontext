@@ -69,17 +69,17 @@ internal static class CompatibilityEndpoints
             }
         });
 
-        materials.MapGet("/", (HttpContext http, FoundationService service, string? cursor, int? limit) =>
+        materials.MapGet("/", (HttpContext http, FoundationService service, IFoundationStore store, string? cursor, int? limit) =>
         {
             var ticket = (Ticket)http.Items["user"]!;
             var page = service.Search(ticket.Subject, null, ObjectTypes.Material, "own", cursor, limit ?? 100);
             return Results.Ok(new
             {
-                items = page.Items.Select(MaterialView).ToArray(),
+                items = page.Items.Select(v => MaterialView(v, Number(store, v.Key))).ToArray(),
                 nextCursor = page.NextCursor
             });
         });
-        materials.MapPost("/search", (HttpContext http, FoundationService service, JsonElement body) =>
+        materials.MapPost("/search", (HttpContext http, FoundationService service, IFoundationStore store, JsonElement body) =>
         {
             var ticket = (Ticket)http.Items["user"]!;
             var query = body.TryGetProperty("query", out var q) && q.ValueKind == JsonValueKind.String ? q.GetString() : null;
@@ -87,7 +87,7 @@ internal static class CompatibilityEndpoints
             var page = service.Search(ticket.Subject, query, ObjectTypes.Material, "own", cursor, 100);
             return Results.Ok(new
             {
-                items = page.Items.Select(view => new { material = MaterialView(view), excerpt = Excerpt(view) }).ToArray(),
+                items = page.Items.Select(view => new { material = MaterialView(view, Number(store, view.Key)), excerpt = Excerpt(view) }).ToArray(),
                 nextCursor = page.NextCursor
             });
         });
@@ -98,27 +98,27 @@ internal static class CompatibilityEndpoints
             var offset = DecodeCursor(cursor);
             var take = limit is null or <= 0 ? 100 : Math.Min(limit.Value, 100);
             var accessible = new List<object>();
-            foreach (var version in store.FindById(id)
-                         .Where(v => v.Type == ObjectTypes.Material)
-                         .OrderByDescending(v => v.Key.Version))
+            var history = store.FindById(id);
+            for (var index = history.Length - 1; index >= 0; index--)
             {
-                try { accessible.Add(MaterialView(service.GetTyped(ticket.Subject, ObjectTypes.Material, version.Key))); }
+                try { accessible.Add(MaterialView(service.GetTyped(ticket.Subject, ObjectTypes.Material, history[index].Key), index + 1)); }
                 catch (FoundationException) { }
             }
             var page = accessible.Skip(offset).Take(take).ToArray();
             var next = offset + page.Length < accessible.Count ? EncodeCursor(offset + page.Length) : null;
             return Results.Ok(new { items = page, nextCursor = next });
         });
-        materials.MapGet("/{id:guid}/{version:int}", (Guid id, int version, HttpContext http, FoundationService service) =>
+        materials.MapGet("/{id:guid}/{version}", (Guid id, VersionId version, HttpContext http, FoundationService service, IFoundationStore store) =>
         {
             var ticket = (Ticket)http.Items["user"]!;
-            return Results.Ok(MaterialView(service.GetTyped(ticket.Subject, ObjectTypes.Material, new Address(id, version))));
+            var key = Resolve(store, id, version);
+            return Results.Ok(MaterialView(service.GetTyped(ticket.Subject, ObjectTypes.Material, key), Number(store, key)));
         });
-        materials.MapGet("/{id:guid}/{version:int}/content", (Guid id, int version, HttpContext http,
-            FoundationService service) =>
+        materials.MapGet("/{id:guid}/{version}/content", (Guid id, VersionId version, HttpContext http,
+            FoundationService service, IFoundationStore store) =>
         {
             var ticket = (Ticket)http.Items["user"]!;
-            var view = service.GetTyped(ticket.Subject, ObjectTypes.Material, new Address(id, version));
+            var view = service.GetTyped(ticket.Subject, ObjectTypes.Material, Resolve(store, id, version));
             var type = ContentString(view, "mediaType", "text/plain");
             if (view.Content.TryGetProperty("geoJson", out var geo) && geo.ValueKind != JsonValueKind.Null &&
                 geo.ValueKind != JsonValueKind.Undefined)
@@ -159,7 +159,7 @@ internal static class CompatibilityEndpoints
                     ? (geo ? "application/geo+json" : "text/plain") : file.ContentType;
                 var view = service.CreateMaterial(ticket.Subject, new MaterialInput(
                     geo ? "geojson" : "document", name, media, text, geoJson));
-                return Results.Json(MaterialView(view), statusCode: 201);
+                return Results.Json(MaterialView(view, 1), statusCode: 201);
             }
             catch (JsonException)
             {
@@ -226,12 +226,24 @@ internal static class CompatibilityEndpoints
         view.Content.ValueKind == JsonValueKind.Object && view.Content.TryGetProperty(name, out var value) &&
         value.ValueKind == JsonValueKind.String ? value.GetString() ?? fallback : fallback;
 
-    private static object MaterialView(ObjectView view)
+    // В v1 номер обозначает позицию в неизменяемой локальной истории материала.
+    private static int Number(IFoundationStore store, Address key) =>
+        Array.FindIndex(store.FindById(key.Id), v => v.Key == key) + 1;
+
+    private static Address Resolve(IFoundationStore store, Guid id, VersionId version)
+    {
+        if (version.IsUuid) return new Address(id, version);
+        var history = store.FindById(id);
+        if (!version.IsValid || version.LegacyNumber > history.Length) throw FoundationException.NotFound();
+        return history[version.LegacyNumber - 1].Key;
+    }
+
+    private static object MaterialView(ObjectView view, int number)
     {
         var kind = ContentString(view, "kind", "document");
         return new
         {
-            key = new { id = view.Key.Id, version = view.Key.Version },
+            key = new { id = view.Key.Id, version = number },
             name = ContentString(view, "title", view.Key.Id.ToString()),
             createdAt = view.CreatedAt,
             kind,

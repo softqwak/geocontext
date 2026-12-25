@@ -91,8 +91,9 @@ public sealed class RagResearchRunner(IRagClient rag, RagSettings settings, Acco
             var text = MaterialText(material);
             if (string.IsNullOrWhiteSpace(text)) continue;
             var docId = "material:" + material.Material.Id.ToString("D");
-            var address = docId + "/" + material.Material.Version;
-            sources.Add(new RagGenerateSource(address, new RagDocRef(docId, material.Material.Version),
+            var reference = SourceReference(docId, material.Material.Version);
+            var address = reference.Id + "/" + reference.Version;
+            sources.Add(new RagGenerateSource(address, reference,
                 material.Title, material.Title, "", null, text));
             materials[sources.Count] = material;
         }
@@ -102,15 +103,20 @@ public sealed class RagResearchRunner(IRagClient rag, RagSettings settings, Acco
             {
                 if (string.IsNullOrWhiteSpace(statement.Text)) continue;
                 var docId = "statement:" + statement.Statement.Id.ToString("D");
-                var address = docId + "/" + statement.Statement.Version;
+                var reference = SourceReference(docId, statement.Statement.Version);
+                var address = reference.Id + "/" + reference.Version;
                 var title = string.IsNullOrWhiteSpace(statement.Title) ? "Утверждение" : statement.Title;
-                sources.Add(new RagGenerateSource(address, new RagDocRef(docId, statement.Statement.Version),
+                sources.Add(new RagGenerateSource(address, reference,
                     title, title, "", null, statement.Text));
             }
         }
         materialByNumber = materials;
         return sources;
     }
+
+    // RAG v1 принимает числовую версию. Каждый UUID задаёт отдельный неизменяемый источник.
+    private static RagDocRef SourceReference(string id, VersionId version) =>
+        version.IsUuid ? new RagDocRef($"{id}:{version}", 1) : new RagDocRef(id, version.LegacyNumber);
 
     private static string MaterialText(RunnerMaterial material)
     {

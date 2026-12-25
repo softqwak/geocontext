@@ -18,7 +18,7 @@ internal sealed class MaterialDetailModel(Store db, Deployment deployment, Found
     public string? GeoJson { get; private set; }
 
     /// <summary>Читает материал с проверкой прав через общий сервис.</summary>
-    public IActionResult OnGet(Guid id, int version)
+    public IActionResult OnGet(Guid id, VersionId version)
     {
         if (!LoadSession()) return Redirect("/auth/login");
         try

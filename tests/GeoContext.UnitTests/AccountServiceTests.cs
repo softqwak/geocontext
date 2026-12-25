@@ -64,7 +64,7 @@ public class AccountServiceTests
         private readonly Dictionary<(string, string, string), IdempotencyRecord> receipts = new();
         public InformationObjectVersion[] ReadObjects() => rows.ToArray();
         public InformationObjectVersion? Find(Address key) => rows.FirstOrDefault(x => x.Key == key);
-        public InformationObjectVersion[] FindById(Guid id) => rows.Where(x => x.Key.Id == id).OrderBy(x => x.Key.Version).ToArray();
+        public InformationObjectVersion[] FindById(Guid id) => rows.Where(x => x.Key.Id == id).OrderBy(x => x.CreatedAt).ToArray();
         public void Append(params InformationObjectVersion[] items) => rows.AddRange(items);
         public DraftObject[] ReadDrafts() => drafts.Values.ToArray();
         public DraftObject? FindDraft(Guid id) => drafts.GetValueOrDefault(id.ToString());

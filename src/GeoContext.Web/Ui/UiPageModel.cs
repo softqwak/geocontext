@@ -133,7 +133,7 @@ internal abstract class UiPageModel : PageModel
             {
                 var parsed = JsonSerializer.Deserialize<Address>(raw,
                     new JsonSerializerOptions(JsonSerializerDefaults.Web));
-                if (parsed.Id != Guid.Empty && parsed.Version > 0)
+                if (parsed.Id != Guid.Empty && parsed.Version.IsValid && !parsed.Version.IsUuid)
                 {
                     address = parsed;
                     return true;

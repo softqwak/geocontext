@@ -39,7 +39,7 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
         Database.EnsureCreated();
         using var tx = Database.BeginTransaction();
         var version = Database.SqlQueryRaw<int>("PRAGMA user_version").AsEnumerable().Single();
-        if (version > 7) throw new InvalidOperationException("Unsupported session schema");
+        if (version > 8) throw new InvalidOperationException("Unsupported session schema");
         if (version < 2)
         {
             Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_Tickets_Expires ON Tickets(Expires)");
@@ -68,16 +68,6 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
         }
         if (version < 5)
         {
-            // Сохраняем исходную историю в Revisions. Объекты v2 имеют отдельные подписи и политики.
-            Database.ExecuteSqlRaw("""
-                CREATE TABLE IF NOT EXISTS InformationObjects(
-                    ObjectId TEXT NOT NULL, Version INTEGER NOT NULL, Type TEXT NOT NULL, HomeDid TEXT NOT NULL,
-                    Body TEXT NOT NULL, PayloadHash TEXT NOT NULL, PreviousVersion INTEGER NULL,
-                    CreatedAt TEXT NOT NULL, UpdatedAt TEXT NOT NULL,
-                    DerivedFromId TEXT NULL, DerivedFromVersion INTEGER NULL,
-                    PRIMARY KEY(ObjectId, Version))
-                """);
-            Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_InformationObjects_Type ON InformationObjects(Type)");
             Database.ExecuteSqlRaw("""
                 CREATE TABLE IF NOT EXISTS ObjectDrafts(
                     Id TEXT PRIMARY KEY, Type TEXT NOT NULL, CreatorDid TEXT NOT NULL,
@@ -124,6 +114,33 @@ public sealed class Store(DbContextOptions<Store> options) : DbContext(options)
                 """);
             Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_AttemptsV2_Expires ON LoginAttemptsV2(Expires)");
             Database.ExecuteSqlRaw("PRAGMA user_version=7");
+        }
+        if (version < 8)
+        {
+            // Сохраняем исходную историю в Revisions. Объекты v2 имеют отдельные подписи и политики.
+            Database.ExecuteSqlRaw("""
+                CREATE TABLE IF NOT EXISTS InformationObjects(
+                    ObjectId TEXT NOT NULL, Version INTEGER NOT NULL, Type TEXT NOT NULL, HomeDid TEXT NOT NULL,
+                    Body TEXT NOT NULL, PayloadHash TEXT NOT NULL, PreviousVersion INTEGER NULL,
+                    CreatedAt TEXT NOT NULL, UpdatedAt TEXT NOT NULL,
+                    DerivedFromId TEXT NULL, DerivedFromVersion INTEGER NULL,
+                    PRIMARY KEY(ObjectId, Version))
+                """);
+            Database.ExecuteSqlRaw("CREATE INDEX IF NOT EXISTS IX_InformationObjects_Type ON InformationObjects(Type)");
+            Database.ExecuteSqlRaw("ALTER TABLE InformationObjects RENAME COLUMN Version TO VersionId");
+            Database.ExecuteSqlRaw("ALTER TABLE InformationObjects RENAME COLUMN PreviousVersion TO PreviousVersionId");
+            Database.ExecuteSqlRaw("ALTER TABLE InformationObjects RENAME COLUMN DerivedFromVersion TO DerivedFromVersionId");
+            // SQLite хранит UUID как TEXT в прежних столбцах с INTEGER affinity.
+            // Один локальный преемник и один корень защищают от конкурентной записи.
+            Database.ExecuteSqlRaw("""
+                CREATE UNIQUE INDEX IF NOT EXISTS IX_InformationObjects_Previous
+                ON InformationObjects(ObjectId, IFNULL(PreviousVersionId, 0))
+                """);
+            Database.ExecuteSqlRaw("""
+                CREATE UNIQUE INDEX IF NOT EXISTS IX_InformationObjects_Uuid
+                ON InformationObjects(VersionId) WHERE typeof(VersionId) = 'text'
+                """);
+            Database.ExecuteSqlRaw("PRAGMA user_version=8");
         }
         tx.Commit();
     }

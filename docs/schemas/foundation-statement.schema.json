@@ -18,9 +18,11 @@
     "Address": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "version"],
+      "oneOf": [{ "required": ["versionId"] }, { "required": ["version"] }],
+      "required": ["id"],
       "properties": {
         "id": { "type": "string", "format": "uuid" },
+        "versionId": { "type": "string", "format": "uuid" },
         "version": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 }
       }
     },
@@ -52,7 +54,7 @@
         "did": { "type": "string" },
         "role": { "type": "string", "enum": ["author", "coauthor"] },
         "since": { "type": "string", "format": "date-time" },
-        "firstVersion": { "type": "integer", "minimum": 1 },
+        "firstVersion": { "oneOf": [{ "type": "string", "format": "uuid" }, { "type": "integer", "minimum": 1 }] },
         "origin": { "type": "string", "enum": ["signature", "inherited"] },
         "from": { "oneOf": [{ "$ref": "#/$defs/Address" }, { "type": "null" }] }
       }
@@ -83,9 +85,11 @@
     "ResearchSource": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "version", "title", "policy"],
+      "oneOf": [{ "required": ["versionId"] }, { "required": ["version"] }],
+      "required": ["id", "title", "policy"],
       "properties": {
         "id": { "type": "string", "format": "uuid" },
+        "versionId": { "type": "string", "format": "uuid" },
         "version": { "type": "integer", "minimum": 1 },
         "title": { "type": "string" },
         "policy": { "$ref": "#/$defs/PolicyDocument" }
@@ -94,9 +98,11 @@
     "QuestionSource": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "version", "text", "authors"],
+      "oneOf": [{ "required": ["versionId"] }, { "required": ["version"] }],
+      "required": ["id", "text", "authors"],
       "properties": {
         "id": { "type": "string", "format": "uuid" },
+        "versionId": { "type": "string", "format": "uuid" },
         "version": { "type": "integer", "minimum": 1 },
         "text": { "type": "string" },
         "authors": { "type": "array", "items": { "$ref": "#/$defs/AuthorRecord" } }
@@ -105,9 +111,11 @@
     "RunSource": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "version", "number", "startedAt", "executorDid"],
+      "oneOf": [{ "required": ["versionId"] }, { "required": ["version"] }],
+      "required": ["id", "number", "startedAt", "executorDid"],
       "properties": {
         "id": { "type": "string", "format": "uuid" },
+        "versionId": { "type": "string", "format": "uuid" },
         "version": { "type": "integer", "minimum": 1 },
         "number": { "type": "integer", "minimum": 1 },
         "startedAt": { "type": "string", "format": "date-time" },
@@ -119,9 +127,11 @@
     "ResultInfo": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "version", "createdAt", "executorDid"],
+      "oneOf": [{ "required": ["versionId"] }, { "required": ["version"] }],
+      "required": ["id", "createdAt", "executorDid"],
       "properties": {
         "id": { "type": "string", "format": "uuid" },
+        "versionId": { "type": "string", "format": "uuid" },
         "version": { "type": "integer", "minimum": 1 },
         "createdAt": { "type": "string", "format": "date-time" },
         "executorDid": { "type": "string", "minLength": 1 },

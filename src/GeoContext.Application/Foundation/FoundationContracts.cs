@@ -51,9 +51,9 @@ public sealed class FoundationException(string code, int status, string message,
     public static FoundationException BadRequest(string message) => new("invalid_request", 400, message);
 }
 
-/// <summary>Содержимое исследования: название и упорядоченные точные версии вопросов.</summary>
+/// <summary>Содержимое исследования: название и точная версия вопроса.</summary>
 /// <param name="Title">Название; может быть пустым до запуска.</param>
-/// <param name="Questions">Упорядоченный список версий вопросов.</param>
+/// <param name="Questions">Одна ссылка для новых версий. Исторические записи могут содержать несколько.</param>
 /// <param name="AdditionalFields">Дополнительные поля схемы, не заменяющие ядро.</param>
 public sealed record ResearchContent(string Title, List<Address> Questions,
     Dictionary<string, JsonElement>? AdditionalFields = null);
@@ -63,14 +63,46 @@ public sealed record ResearchContent(string Title, List<Address> Questions,
 /// <param name="Title">Название исследования на момент формирования утверждения.</param>
 public sealed record StatementResearchLink(Address Research, string Title);
 
+/// <summary>Точная версия объекта в контексте или основании утверждения.</summary>
+public abstract record StatementReference(Guid Id, [property: JsonIgnore] VersionId RevisionId)
+{
+    /// <summary>Адресуемая версия объекта.</summary>
+    [JsonIgnore]
+    public VersionId Version => RevisionId;
+
+    /// <summary>Идентификатор новой версии.</summary>
+    [JsonPropertyName("versionId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? Uuid
+    {
+        get => RevisionId.Uuid;
+        init
+        {
+            if (RevisionId.IsValid || value == null || value == Guid.Empty) throw new JsonException();
+            RevisionId = new VersionId(value.Value);
+        }
+    }
+
+    /// <summary>Номер только для ранее подписанных адресов и протокола документов.</summary>
+    [JsonPropertyName("version"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? LegacyVersion
+    {
+        get => RevisionId.IsUuid ? null : RevisionId.LegacyNumber;
+        init
+        {
+            if (RevisionId.IsValid || value is null or <= 0) throw new JsonException();
+            RevisionId = value.Value;
+        }
+    }
+}
+
 /// <summary>Утверждение как контекст вопроса: только содержание и ссылки на исследования.</summary>
 /// <param name="Id">Идентификатор утверждения.</param>
-/// <param name="Version">Точная версия утверждения.</param>
+/// <param name="RevisionId">Точная версия утверждения.</param>
 /// <param name="Title">Заголовок утверждения.</param>
 /// <param name="Text">Содержание утверждения.</param>
 /// <param name="ResearchLinks">Уникальные ссылки на исследования-основания.</param>
-public sealed record StatementContext(Guid Id, int Version, string Title, string Text,
-    List<StatementResearchLink> ResearchLinks);
+public sealed record StatementContext(Guid Id, VersionId RevisionId, string Title, string Text,
+    List<StatementResearchLink> ResearchLinks) : StatementReference(Id, RevisionId);
 
 /// <summary>Содержимое вопроса: текст, привязанные версии материалов и утверждения-контексты.</summary>
 /// <param name="Text">Формулировка вопроса.</param>
@@ -247,39 +279,39 @@ public sealed record StatementAgentRef(string Did, string? Name = null);
 
 /// <summary>Ссылка утверждения на исследование-основание.</summary>
 /// <param name="Id">Идентификатор исследования.</param>
-/// <param name="Version">Точная версия исследования.</param>
+/// <param name="RevisionId">Точная версия исследования.</param>
 /// <param name="Title">Название исследования.</param>
 /// <param name="Policy">Политика исследования без смешивания с политиками других источников.</param>
-public sealed record StatementResearchSource(Guid Id, int Version, string Title, PolicyDocument Policy);
+public sealed record StatementResearchSource(Guid Id, VersionId RevisionId, string Title, PolicyDocument Policy) : StatementReference(Id, RevisionId);
 
 /// <summary>Ссылка утверждения на вопрос-основание.</summary>
 /// <param name="Id">Идентификатор вопроса.</param>
-/// <param name="Version">Точная версия вопроса.</param>
+/// <param name="RevisionId">Точная версия вопроса.</param>
 /// <param name="Text">Формулировка вопроса.</param>
 /// <param name="Authors">Авторы вопроса на момент результата.</param>
-public sealed record StatementQuestionSource(Guid Id, int Version, string Text,
-    ImmutableArray<AuthorRecord> Authors);
+public sealed record StatementQuestionSource(Guid Id, VersionId RevisionId, string Text,
+    ImmutableArray<AuthorRecord> Authors) : StatementReference(Id, RevisionId);
 
 /// <summary>Ссылка утверждения на запуск-основание.</summary>
 /// <param name="Id">Идентификатор запуска.</param>
-/// <param name="Version">Точная версия запуска.</param>
+/// <param name="RevisionId">Точная версия запуска.</param>
 /// <param name="Number">Порядковый номер запуска в исследовании.</param>
 /// <param name="StartedAt">Время начала запуска.</param>
 /// <param name="CompletedAt">Время завершения запуска.</param>
 /// <param name="ExecutorDid">DID исполнителя запуска.</param>
 /// <param name="Executor">Краткая ссылка на исполнителя.</param>
-public sealed record StatementRunSource(Guid Id, int Version, int Number, DateTimeOffset StartedAt,
-    DateTimeOffset? CompletedAt, string ExecutorDid, StatementAgentRef? Executor = null);
+public sealed record StatementRunSource(Guid Id, VersionId RevisionId, int Number, DateTimeOffset StartedAt,
+    DateTimeOffset? CompletedAt, string ExecutorDid, StatementAgentRef? Executor = null) : StatementReference(Id, RevisionId);
 
 /// <summary>Ссылка утверждения на результат запуска.</summary>
 /// <param name="Id">Идентификатор результата (отчёта).</param>
-/// <param name="Version">Точная версия результата.</param>
+/// <param name="RevisionId">Точная версия результата.</param>
 /// <param name="CreatedAt">Время создания результата.</param>
 /// <param name="ExecutorDid">DID исполнителя результата.</param>
 /// <param name="Executor">Краткая ссылка на исполнителя.</param>
 /// <param name="Signature">Подпись результата.</param>
-public sealed record StatementResultInfo(Guid Id, int Version, DateTimeOffset CreatedAt, string ExecutorDid,
-    StatementAgentRef? Executor = null, SignatureRecord? Signature = null);
+public sealed record StatementResultInfo(Guid Id, VersionId RevisionId, DateTimeOffset CreatedAt, string ExecutorDid,
+    StatementAgentRef? Executor = null, SignatureRecord? Signature = null) : StatementReference(Id, RevisionId);
 
 /// <summary>Материал-доказательство в основании утверждения со своей политикой.</summary>
 /// <param name="Fragment">Фрагмент материала.</param>
@@ -382,7 +414,11 @@ public sealed record ObjectView(
     Address? DerivedFrom,
     ImmutableArray<Address> Links,
     string Etag,
-    ReportSummary? Summary = null);
+    ReportSummary? Summary = null)
+{
+    /// <summary>Время первого принятия версии узлом, если оно известно.</summary>
+    public DateTimeOffset? KnownAt { get; init; }
+}
 
 /// <summary>Черновик информационного объекта в ответе API.</summary>
 /// <param name="Id">Идентификатор будущего объекта.</param>
@@ -655,7 +691,9 @@ public static class FoundationContent
                     var research = Parse<ResearchContent>(content);
                     if (research.Title == null) errors.Add("Не указано название.");
                     if (research.Questions == null) errors.Add("Не указан список вопросов.");
-                    else if (research.Questions.Any(x => x.Id == Guid.Empty || x.Version < 1))
+                    else if (research.Questions.Count != 1)
+                        errors.Add("Требуется ровно один вопрос.");
+                    else if (research.Questions.Any(x => x.Id == Guid.Empty || !x.Version.IsValid))
                         errors.Add("Некорректная ссылка на вопрос.");
                     if (research.AdditionalFields != null &&
                         research.AdditionalFields.Any(x => string.IsNullOrWhiteSpace(x.Key) ||
@@ -668,7 +706,7 @@ public static class FoundationContent
                     if (question.Materials == null) errors.Add("Не указан список материалов.");
                     else
                     {
-                        if (question.Materials.Any(x => x.Id == Guid.Empty || x.Version < 1))
+                        if (question.Materials.Any(x => x.Id == Guid.Empty || !x.Version.IsValid))
                             errors.Add("Некорректная ссылка на материал.");
                         if (question.Materials.Select(x => x.Id).Distinct().Count() != question.Materials.Count)
                             errors.Add("Материал может быть привязан к вопросу только одной версией.");
@@ -694,7 +732,9 @@ public static class FoundationContent
                     var template = Parse<TemplateContent>(content);
                     if (template.Title == null) errors.Add("Не указано название-заготовка.");
                     if (template.Questions == null) errors.Add("Не указан список вопросов шаблона.");
-                    else if (template.Questions.Any(x => x.Id == Guid.Empty || x.Version < 1))
+                    else if (template.Questions.Count != 1)
+                        errors.Add("Требуется ровно один вопрос.");
+                    else if (template.Questions.Any(x => x.Id == Guid.Empty || !x.Version.IsValid))
                         errors.Add("Некорректная ссылка на вопрос шаблона.");
                     break;
                 case ObjectTypes.Run:
@@ -730,7 +770,7 @@ public static class FoundationContent
         else
             foreach (var question in run.Questions)
             {
-                if (question.Question.Id == Guid.Empty || question.Question.Version < 1)
+                if (question.Question.Id == Guid.Empty || !question.Question.Version.IsValid)
                     errors.Add("Некорректная ссылка на вопрос в снимке.");
                 if (question.Text == null) errors.Add("Пустая формулировка в снимке.");
                 var hasMaterials = question.Materials != null && question.Materials.Length > 0;
@@ -754,7 +794,7 @@ public static class FoundationContent
         else
             foreach (var answer in report.Answers)
             {
-                if (answer.Question.Id == Guid.Empty || answer.Question.Version < 1)
+                if (answer.Question.Id == Guid.Empty || !answer.Question.Version.IsValid)
                     errors.Add("Некорректная ссылка на вопрос отчёта.");
                 if (string.IsNullOrWhiteSpace(answer.QuestionText))
                     errors.Add("Пустая формулировка вопроса в отчёте.");
@@ -773,7 +813,7 @@ public static class FoundationContent
                 else
                     foreach (var evidence in answer.Evidence)
                     {
-                        if (evidence.Material.Id == Guid.Empty || evidence.Material.Version < 1)
+                        if (evidence.Material.Id == Guid.Empty || !evidence.Material.Version.IsValid)
                             errors.Add("Некорректная ссылка на материал в доказательстве.");
                         if (evidence.Fragment == null) errors.Add("Не указан фрагмент доказательства.");
                         if (string.IsNullOrWhiteSpace(evidence.MaterialAuthorDid))
@@ -805,13 +845,13 @@ public static class FoundationContent
         foreach (var statement in statements)
         {
             if (statement == null) continue;
-            if (statement.Id == Guid.Empty || statement.Version < 1)
+            if (statement.Id == Guid.Empty || !statement.Version.IsValid)
                 errors.Add("Некорректная ссылка на утверждение-контекст.");
             if (statement.Title == null || statement.Text == null)
                 errors.Add("У утверждения-контекста не указаны заголовок или содержание.");
             if (statement.ResearchLinks == null)
                 errors.Add("У утверждения-контекста не указан список исследований.");
-            else if (statement.ResearchLinks.Any(link => link.Research.Id == Guid.Empty || link.Research.Version < 1))
+            else if (statement.ResearchLinks.Any(link => link.Research.Id == Guid.Empty || !link.Research.Version.IsValid))
                 errors.Add("Некорректная ссылка на исследование в утверждении-контексте.");
         }
     }
@@ -837,16 +877,16 @@ public static class FoundationContent
                 errors.Add("В основании утверждения не указаны ссылки на исследование, вопрос, запуск или результат.");
                 continue;
             }
-            if (source.Research.Id == Guid.Empty || source.Research.Version < 1 || source.Research.Title == null ||
+            if (source.Research.Id == Guid.Empty || !source.Research.Version.IsValid || source.Research.Title == null ||
                 source.Research.Policy == null)
                 errors.Add("Некорректная ссылка на исследование в основании утверждения.");
-            if (source.Question.Id == Guid.Empty || source.Question.Version < 1 || source.Question.Text == null ||
+            if (source.Question.Id == Guid.Empty || !source.Question.Version.IsValid || source.Question.Text == null ||
                 source.Question.Authors == null)
                 errors.Add("Некорректная ссылка на вопрос в основании утверждения.");
-            if (source.Run.Id == Guid.Empty || source.Run.Version < 1 || source.Run.Number < 1 ||
+            if (source.Run.Id == Guid.Empty || !source.Run.Version.IsValid || source.Run.Number < 1 ||
                 string.IsNullOrWhiteSpace(source.Run.ExecutorDid))
                 errors.Add("Некорректная ссылка на запуск в основании утверждения.");
-            if (source.Result.Id == Guid.Empty || source.Result.Version < 1 ||
+            if (source.Result.Id == Guid.Empty || !source.Result.Version.IsValid ||
                 string.IsNullOrWhiteSpace(source.Result.ExecutorDid))
                 errors.Add("Некорректная ссылка на результат в основании утверждения.");
             if (!ReportStatuses.IsValid(source.Status)) errors.Add("Недопустимый статус результата в утверждении.");
@@ -871,7 +911,7 @@ public static class FoundationContent
                     errors.Add("Доказательство утверждения не задано.");
                     continue;
                 }
-                if (evidence.Material.Id == Guid.Empty || evidence.Material.Version < 1)
+                if (evidence.Material.Id == Guid.Empty || !evidence.Material.Version.IsValid)
                     errors.Add("Некорректная ссылка на материал в основании утверждения.");
                 if (evidence.Fragment == null) errors.Add("Не указан фрагмент доказательства в утверждении.");
                 if (string.IsNullOrWhiteSpace(evidence.Title)) errors.Add("Не указано название материала в утверждении.");

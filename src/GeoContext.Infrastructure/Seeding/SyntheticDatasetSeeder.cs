@@ -58,9 +58,6 @@ public sealed class SyntheticDatasetSeeder : ISyntheticDatasetSeeder
         question = service.AttachMaterial(agentDid, question.Key, new AttachMaterialInput(document.Key), question.Etag);
         var research = service.UpdateResearch(agentDid, started.Research.Key,
             new UpdateResearchInput(Questions: [question.Key]), started.Research.Etag);
-        var added = service.AddQuestionToResearch(agentDid, research.Key,
-            new AddQuestionInput("Какие объекты попадают в охранную зону на схеме?", [geo.Key]), research.Etag);
-        research = added.Research;
         var outcomeA = service.RunResearch(agentDid, research.Key);
         service.CreateTemplateFromResearch(agentDid, research.Key, new CreateTemplateInput("Шаблон прибрежной зоны"));
 

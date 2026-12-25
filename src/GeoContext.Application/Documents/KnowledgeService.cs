@@ -91,7 +91,7 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
     public DocumentView[] ListDocuments(Ticket session)
     {
         var rows = store.Read(session.Subject).Where(r => r.Kind == Kind.Document)
-            .GroupBy(r => r.Key.Id).Select(g => g.OrderByDescending(r => r.Key.Version).First())
+            .GroupBy(r => r.Key.Id).Select(g => g.OrderByDescending(r => r.Key.Version.LegacyNumber).First())
             .OrderByDescending(r => r.Created).ToArray();
         return rows.Select(r => new DocumentView(r, indexStates.Get(session.Subject, r.Key))).ToArray();
     }
@@ -165,7 +165,7 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
         {
             try
             {
-                var meta = new RagDocumentMeta(DocAddress(revision.Key), RagDocId(revision.Key), revision.Key.Version,
+                var meta = new RagDocumentMeta(DocAddress(revision.Key), RagDocId(revision.Key), revision.Key.Version.LegacyNumber,
                     name, Path.GetFileNameWithoutExtension(name), resolvedMime, DetectLang(content) ?? "ru", sha);
                 var result = rag.IngestAsync(Scope(session, [DocAddress(revision.Key)]), meta, relativePath,
                     CancellationToken.None).GetAwaiter().GetResult();
@@ -197,7 +197,7 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
         {
             var relative = revision.Document.Sha256;
             if (!storage.Exists(relative)) throw new KnowledgeException("Оригинал документа отсутствует в томе", 422);
-            var meta = new RagDocumentMeta(DocAddress(key), RagDocId(key), key.Version, revision.Text,
+            var meta = new RagDocumentMeta(DocAddress(key), RagDocId(key), key.Version.LegacyNumber, revision.Text,
                 Path.GetFileNameWithoutExtension(revision.Text), revision.Document.Mime,
                 revision.Document.Lang ?? "ru", revision.Document.Sha256);
             var result = rag.IngestAsync(Scope(session, [DocAddress(key)]), meta, relative).GetAwaiter().GetResult();
@@ -222,7 +222,7 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
         {
             try
             {
-                rag.DeleteDocumentAsync(Scope(session, [DocAddress(key)]), RagDocId(key), key.Version)
+                rag.DeleteDocumentAsync(Scope(session, [DocAddress(key)]), RagDocId(key), key.Version.LegacyNumber)
                     .GetAwaiter().GetResult();
             }
             catch (RagClientException e)
@@ -260,7 +260,7 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
                 foreach (var child in item.Links) pending.Push(child);
             else if (item.Kind == Kind.Document) docs.Add(key);
         }
-        return docs.OrderBy(d => d.Id).ThenBy(d => d.Version).ToArray();
+        return docs.OrderBy(d => d.Id).ThenBy(d => d.Version.LegacyNumber).ToArray();
     }
 
     private Address[] AllowedDocuments(Notebook book, RagSearchProposal proposal)
@@ -280,9 +280,9 @@ public sealed class KnowledgeService(IResearchStore store, IDocumentStorage stor
         if (proposal.Context == null && proposal.Documents is not { Length: > 0 })
         {
             docs.AddRange(book.Items.Where(r => r.Kind == Kind.Document)
-                .GroupBy(r => r.Key.Id).Select(g => g.OrderByDescending(r => r.Key.Version).First().Key));
+                .GroupBy(r => r.Key.Id).Select(g => g.OrderByDescending(r => r.Key.Version.LegacyNumber).First().Key));
         }
-        return docs.Distinct().OrderBy(d => d.Id).ThenBy(d => d.Version).ToArray();
+        return docs.Distinct().OrderBy(d => d.Id).ThenBy(d => d.Version.LegacyNumber).ToArray();
     }
 
     private RagScopeRequest Scope(Ticket session, string[] allowedDocs) =>

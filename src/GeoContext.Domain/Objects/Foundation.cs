@@ -235,7 +235,7 @@ public sealed record AuthorRecord(
     string Did,
     string Role,
     DateTimeOffset Since,
-    int FirstVersion,
+    VersionId FirstVersion,
     string Origin,
     Address? From = null);
 
@@ -287,7 +287,11 @@ public sealed record InformationObjectVersion(
     Address? Previous,
     Address? DerivedFrom,
     ImmutableArray<Address> Links,
-    string PayloadHash);
+    string PayloadHash)
+{
+    /// <summary>Когда этот узел впервые принял версию. Для старых записей неизвестно.</summary>
+    public DateTimeOffset? KnownAt { get; init; }
+}
 
 /// <summary>Неопубликованный черновик до первой подписи.</summary>
 /// <param name="Id">Идентификатор будущего объекта.</param>
@@ -391,7 +395,8 @@ public static class ObjectPayload
         var payload = new
         {
             id = version.Key.Id,
-            version = version.Key.Version,
+            versionId = version.Key.Version.Uuid,
+            version = version.Key.Version.IsUuid ? (int?)null : version.Key.Version.LegacyNumber,
             type = version.Type,
             homeDid = version.HomeDid,
             content = version.Content,
