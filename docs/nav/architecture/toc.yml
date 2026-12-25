@@ -22,3 +22,21 @@
   href: ../../../docs/adr/0017-service-foundations.md
 - name: Утверждения как ИО и контекст
   href: ../../../docs/adr/0018-statements.md
+- name: Связи подписанной версии вопроса
+  href: ../../../docs/adr/0030-question-links.md
+- name: Один собственный вопрос исследования
+  href: ../../../docs/adr/0031-shared-question.md
+- name: UUID версий и время знания
+  href: ../../../docs/adr/0032-version-identity.md
+- name: Происхождение данных и прямой отзыв прав
+  href: ../../../docs/adr/0033-rights.md
+- name: Контракт локальной модели
+  href: ../../../docs/rag/model-contract.md
+- name: Выбор цитат локальной моделью
+  href: ../../../docs/adr/0034-model-selection.md
+- name: Вывод из нескольких фактов и GeoJSON
+  href: ../../../docs/rag/inference.md
+- name: Проверка предложенного утверждения
+  href: ../../../docs/adr/0035-inference.md
+- name: Авторство версии и оповещения
+  href: ../../../docs/adr/0036-authorship.md

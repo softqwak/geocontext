@@ -6,6 +6,14 @@
   href: ../../../docs/adr/0020-document-rag.md
 - name: Архитектура RAG
   href: ../../../docs/rag/architecture.md
+- name: Данные исследования и ограничения RAG
+  href: ../../../docs/rag/data-model.md
+- name: Выбор цитат
+  href: ../../../docs/rag/model-contract.md
+- name: Вывод из фактов и GeoJSON
+  href: ../../../docs/rag/inference.md
+- name: Предложения и план продолжения
+  href: ../../../docs/rag/inference-plan.md
 - name: Развёртывание RAG
   href: ../../../deploy/rag/README.md
 - name: Разработка RAG

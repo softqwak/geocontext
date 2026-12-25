@@ -103,6 +103,8 @@ Content-Type: application/json
 
 ## Исследования и вопросы API v2
 
+В новых адресах используются `{id, versionId}` с двумя UUID. В пути на месте `{version}` передавайте UUID версии или номер старой версии. У исследования один вопрос. Обе операции `/questions` и `/questions/link` заменяют ссылку в новой версии исследования.
+
 | Метод и путь | Назначение | Тело / примечания |
 |---|---|---|
 | `GET /api/v2/me/policy` | Политика по умолчанию для новых корневых объектов | Возвращает `{permissions,version,updatedAt,etag}` |
@@ -113,15 +115,15 @@ Content-Type: application/json
 | `GET /api/v2/environment` | Объекты активных контрагентов | `q`, `type`, `counterpartyDid`, `cursor`, `limit` |
 | `POST /api/v2/research/start` | Старт исследования | `mode=empty\|template\|copy`; `Idempotency-Key` |
 | `GET /api/v2/research/{id}/{version}` | Чтение исследования | `ETag` |
-| `PUT /api/v2/research/{id}/{version}` | Новая версия исследования | `{title?, questions?: [{id,version}], additionalFields?, clearAdditionalFields?}`, `If-Match` |
-| `POST /api/v2/research/{id}/{version}/questions` | Добавить вопрос | `{text, materials?: [address], statements?: [StatementContext], policy?}`, `If-Match`, `Idempotency-Key` |
-| `POST /api/v2/research/{id}/{version}/questions/link` | Добавить версию вопроса по ссылке | `{question:{id,version}}`, `If-Match` |
+| `PUT /api/v2/research/{id}/{version}` | Новая версия исследования | `{title?, questions?: [{id,versionId}], additionalFields?, clearAdditionalFields?}`, `If-Match` |
+| `POST /api/v2/research/{id}/{version}/questions` | Создать и назначить вопрос | `{text, materials?: [address], statements?: [StatementContext], policy?}`, `If-Match`, `Idempotency-Key` |
+| `POST /api/v2/research/{id}/{version}/questions/link` | Заменить вопрос по ссылке | `{question:{id,versionId}}`, `If-Match` |
 | `POST /api/v2/research/{id}/{version}/templates` | Сохранить шаблон из исследования | `{title?}`, `Idempotency-Key` |
 | `GET /api/v2/templates/{id}/{version}` | Чтение шаблона | |
 | `GET /api/v2/questions/{id}/{version}` | Чтение вопроса | |
 | `PUT /api/v2/questions/{id}/{version}` | Изменить текст вопроса и контексты | `{text?, statements?}`, `If-Match` |
-| `POST /api/v2/questions/{id}/{version}/materials` | Привязать материал | `{material:{id,version}}`, `If-Match` |
-| `PUT /api/v2/questions/{id}/{version}/materials/{materialId}` | Заменить версию привязанного материала | `{material:{id,version}}`, `If-Match` |
+| `POST /api/v2/questions/{id}/{version}/materials` | Привязать материал | `{material:{id,versionId}}`, `If-Match` |
+| `PUT /api/v2/questions/{id}/{version}/materials/{materialId}` | Заменить версию привязанного материала | `{material:{id,versionId}}`, `If-Match` |
 | `DELETE /api/v2/questions/{id}/{version}/materials/{materialId}` | Отвязать материал | `If-Match` |
 | `POST /api/v2/questions/{id}/{version}/derive` | Производный вопрос | `{text?}`, `Idempotency-Key` |
 
@@ -180,13 +182,13 @@ Idempotency-Key: 0f7f3a0e-...
 
 ```json
 {
-  "research": { "key": { "id": "...", "version": 1 }, "type": "research", "content": { "title": "Проверка охранной зоны", "questions": [{ "id": "...", "version": 1 }] } },
+  "research": { "key": { "id": "...", "versionId": "be6c833e-e42f-4912-9b67-2c2bf59149e3" }, "type": "research", "content": { "title": "Проверка охранной зоны", "questions": [{ "id": "...", "versionId": "935ca6f5-2428-4efb-925c-16f24770784b" }] } },
   "questionDraft": null,
-  "question": { "key": { "id": "...", "version": 1 }, "type": "question", "content": { "text": "Какие работы запрещены?", "materials": [] } }
+  "question": { "key": { "id": "...", "versionId": "935ca6f5-2428-4efb-925c-16f24770784b" }, "type": "question", "content": { "text": "Какие работы запрещены?", "materials": [] } }
 }
 ```
 
-Для шаблона: `{"mode":"template","template":{"id":"...","version":1},"title":"..."}`. Для копии: `{"mode":"copy","sourceResearch":{"id":"...","version":1},"title":"..."}`. Копия и шаблон создают производные вопросы/материалы с наследованием авторов и политик; запуски и отчёты не копируются.
+Для шаблона: `{"mode":"template","template":{"id":"...","versionId":"<UUID>"},"title":"..."}`. Для копии: `{"mode":"copy","sourceResearch":{"id":"...","versionId":"<UUID>"},"title":"..."}`. Копия и шаблон создают производные вопросы/материалы с наследованием авторов и политик; запуски и отчёты не копируются.
 
 ### Добавление вопроса и привязка материалов
 
@@ -198,13 +200,13 @@ Content-Type: application/json
 
 {
   "text": "Какие сроки согласования?",
-  "materials": [{ "id": "...", "version": 1 }],
+  "materials": [{ "id": "...", "versionId": "935ca6f5-2428-4efb-925c-16f24770784b" }],
   "statements": [{
     "id": "...",
-    "version": 1,
+    "versionId": "<UUID>",
     "title": "Запрет земляных работ",
     "text": "Краткий контекст",
-    "researchLinks": [{ "research": { "id": "...", "version": 1 }, "title": "..." }]
+    "researchLinks": [{ "research": { "id": "...", "versionId": "935ca6f5-2428-4efb-925c-16f24770784b" }, "title": "..." }]
   }]
 }
 ```
@@ -225,8 +227,8 @@ Content-Type: application/json
 
 ```json
 {
-  "run": { "key": { "id": "...", "version": 1 }, "type": "run", "content": { "state": "succeeded", "research": {}, "report": { "id": "...", "version": 1 } } },
-  "report": { "key": { "id": "...", "version": 1 }, "type": "report", "content": { "answers": [] } }
+  "run": { "key": { "id": "...", "versionId": "935ca6f5-2428-4efb-925c-16f24770784b" }, "type": "run", "content": { "state": "succeeded", "research": {}, "report": { "id": "...", "versionId": "935ca6f5-2428-4efb-925c-16f24770784b" } } },
+  "report": { "key": { "id": "...", "versionId": "935ca6f5-2428-4efb-925c-16f24770784b" }, "type": "report", "content": { "answers": [] } }
 }
 ```
 
@@ -248,16 +250,16 @@ Content-Type: application/json
   "text": "В границах охранной зоны запрещены земляные работы.",
   "results": [
     {
-      "result": { "id": "11111111-1111-1111-1111-111111111111", "version": 1 },
-      "question": { "id": "22222222-2222-2222-2222-222222222222", "version": 1 },
-      "run": { "id": "33333333-3333-3333-3333-333333333333", "version": 1 },
-      "research": { "id": "44444444-4444-4444-4444-444444444444", "version": 1 }
+      "result": { "id": "11111111-1111-1111-1111-111111111111", "versionId": "935ca6f5-2428-4efb-925c-16f24770784b" },
+      "question": { "id": "22222222-2222-2222-2222-222222222222", "versionId": "935ca6f5-2428-4efb-925c-16f24770784b" },
+      "run": { "id": "33333333-3333-3333-3333-333333333333", "versionId": "935ca6f5-2428-4efb-925c-16f24770784b" },
+      "research": { "id": "44444444-4444-4444-4444-444444444444", "versionId": "935ca6f5-2428-4efb-925c-16f24770784b" }
     }
   ]
 }
 ```
 
-`result` — адрес версии отчёта, содержащей ответ на выбранный вопрос `question`. Поля `run` и `research` необязательны, но если переданы, должны совпадать с запуском и исследованием отчёта. Для новой версии добавьте `"basedOn": {"id":"...","version":1}` и, при необходимости, `policy`. Сервер проверяет `view + use` оснований, собирает снимок результатов с раздельными политиками и подписывает версию. Утверждение можно передавать в `statements` вопроса только как лёгкий контекст (`id`, `version`, `title`, `text`, `researchLinks`).
+`result` — адрес версии отчёта, содержащей ответ на выбранный вопрос `question`. Поля `run` и `research` необязательны, но если переданы, должны совпадать с запуском и исследованием отчёта. Для новой версии добавьте `"basedOn": {"id":"...","versionId":"<UUID>"}` и, при необходимости, `policy`. Сервер проверяет `view + use` оснований, собирает снимок результатов с раздельными политиками и подписывает версию. Утверждение можно передавать в `statements` вопроса только как лёгкий контекст (`id`, `versionId`, `title`, `text`, `researchLinks`).
 
 ## Объекты, черновики и соавторство
 

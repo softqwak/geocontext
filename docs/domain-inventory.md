@@ -47,11 +47,11 @@
 | Редактор, подписант, исполнитель | Роль `editor` не добавляет автора. `SignatureRecord` фиксирует подписанта и ключ. Исполнитель запуска записан отдельно. Автор политики также может отличаться |
 | Событие | Отдельная база `AuditStore` хранит код, время, корреляцию и при наличии субъект. `History` даёт последние 50 собственных входов и выходов. Происхождение данных восстанавливается по версиям, не по этому журналу |
 
-Источники — `Domain/Models.cs`, `Storage/Store.cs`, `AuditStore.cs`, `ViewerEndpoints.cs`, `PublicAgentDirectory.cs`, `AccountEndpoints.cs`, [протокол](viewer-v2.md) и [ADR 0028](adr/0028-owner-and-trusted-agents.md).
+Источники — `GeoContext.Domain/Authentication/Models.cs`, `Storage/Store.cs`, `AuditStore.cs`, `Endpoints/ViewerEndpoints.cs`, `Authentication/PublicAgentDirectory.cs`, `Endpoints/AccountEndpoints.cs`, [протокол](viewer-v2.md) и [ADR 0028](adr/0028-owner-and-trusted-agents.md).
 
 ## Подписанная версия v2
 
-В `Domain/Foundation.cs` определены семь встроенных видов. `ObjectTypeCatalog` позволяет зарегистрировать дополнительные определения с проверкой содержимого. Регистрация сама по себе не описывает правила связей нового вида.
+В `GeoContext.Domain/Objects/Foundation.cs` определены семь встроенных видов. `ObjectTypeCatalog` позволяет зарегистрировать дополнительные определения с проверкой содержимого. Регистрация сама по себе не описывает правила связей нового вида.
 
 - `ObjectPayload.Hash` охватывает идентификатор, номер, вид, домашний DID, содержимое, политику, авторов, предшественника, источник производного объекта, список ссылок и время создания. Порядок ссылок входит в подписанные данные.
 - `MakeSignedVersion` фиксирует политику, собирает авторов и создаёт одну подпись данной версии. При наличии управляемого ключа подписывает агент, иначе сервис удостоверяет действие сессии по схеме `session-attested`. Подтверждение входа и подпись версии имеют разные назначения.
@@ -99,11 +99,11 @@
 | `CreateStatement` | Проверяет соответствие отчёта, вопроса и переданных адресов исследования и запуска, использование источников и материалов доказательств. Повтор пары отчёт–вопрос сворачивается. `basedOn` требует дополнения и продолжает версию утверждения |
 | `GetDivergence` | Сопоставляет последнюю видимую версию исследования с последним доступным запуском по ID исследования. Это не обход всех новых редакций всех источников |
 
-Источники — `Application/FoundationService.cs`, `FoundationAbstractions.cs`, `FoundationContracts.cs`, `FoundationServices.cs`, `Web/FoundationEndpoints.cs`, [описание API](service-foundations.md).
+Источники — каталоги `Foundation`, `Objects` и `Research` проекта `GeoContext.Application`, файл `GeoContext.Web/Endpoints/FoundationEndpoints.cs`, [описание API](service-foundations.md).
 
 ## Notebook и его ограничения
 
-`Domain/Research.cs` фильтрует историю по владельцу. `Proposal` служит командой, `Notebook.Prepare` готовит записи для `ResearchStore.Append`. Повторяющиеся адреса в составе удаляются. Предшественник должен иметь тот же вид, без уже занятого следующего номера. Запуски и результаты с `ProducedBy` продолжать нельзя. Не для каждого допустимого вида существует отдельная публичная команда.
+`GeoContext.Domain/Research/Research.cs` фильтрует историю по владельцу. `Proposal` служит командой, `Notebook.Prepare` готовит записи для `ResearchStore.Append`. Повторяющиеся адреса в составе удаляются. Предшественник должен иметь тот же вид, без уже занятого следующего номера. Запуски и результаты с `ProducedBy` продолжать нельзя. Не для каждого допустимого вида существует отдельная публичная команда.
 
 | Вид | Входы и ограничения | Следствие |
 |---|---|---|
@@ -158,4 +158,4 @@
 
 Схема `Store.Upgrade` добавляет индекс в версии 4, таблицы v2 в 5, настройки в 6 и попытки входа v2 в 7. Сохранение старых записей не означает преобразования их в подписанные объекты.
 
-Источники — `KnowledgeService.cs`, `RagResearchRunner.cs`, `AccountService.cs`, `CompatibilityEndpoints.cs`, `GeoContext.Infrastructure/Storage`, `rag/GeoContext.Rag/Service.cs`, `Ingestion/Jobs.cs`, [архитектура RAG](rag/architecture.md) и [ADR 0020](adr/0020-document-rag.md).
+Источники — `KnowledgeService.cs`, `RagResearchRunner.cs`, `AccountService.cs`, `Endpoints/CompatibilityEndpoints.cs`, `GeoContext.Infrastructure/Storage`, `rag/GeoContext.Rag/Service.cs`, `Ingestion/Jobs.cs`, [архитектура RAG](rag/architecture.md) и [ADR 0020](adr/0020-document-rag.md).

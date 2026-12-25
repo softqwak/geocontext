@@ -2,6 +2,8 @@
   href: ../../../docs/research.md
 - name: Концепция
   href: ../../../CONCEPT.md
+- name: Термины и принципы
+  href: ../../../docs/terms.md
 - name: Предметная модель
   href: ../../../docs/domain-model.md
 - name: Хранение версий

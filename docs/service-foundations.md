@@ -4,11 +4,22 @@
 `geocontext-service-foundations.md`. Интерфейс в сервер не входит и проектируется отдельно.
 Решение и допущения зафиксированы в [ADR 0017](adr/0017-service-foundations.md).
 
+> В v2 при создании производных объектов переносятся записи об авторах источника, а операция `coauthor` создаёт новую версию. [ADR 0036](adr/0036-authorship.md) описывает будущий переход к отдельным событиям авторства без автоматического переноса авторов.
+
 ## 1. Информационные объекты и версии
+
+По [ADR 0032](adr/0032-version-identity.md) новые адреса содержат только `id` и `versionId`.
+В маршрутах `{version}` принимает UUID либо старый номер. Исторические адреса с числовым
+`version` остаются действительными. У новых исследований и шаблонов в массиве `questions`
+ровно одна ссылка. Для запуска старого исследования с несколькими вопросами выберите один
+из них через `PUT`, сохранив новую версию. Прежние отчёты остаются доступны.
+
+`createdAt` входит в подпись. Локальное `knownAt` показывает, когда узел впервые принял версию.
+Для прежних версий оно неизвестно. Время указано в UTC.
 
 Любой подписанный объект имеет оболочку:
 
-- `key = { id, version }` — непрозрачный идентификатор и версия от 1;
+- `key = { id, versionId }` — UUID объекта и UUID версии;
 - `type` — `research`, `question`, `material`, `template`, `run`, `report`, `statement`; реестр видов
   `ObjectTypeCatalog` расширяется без изменения ядра версий и подписей;
 - `homeDid` — агент, в хранилище которого создан объект;
@@ -19,12 +30,12 @@
 - `signatures` — DID подписанта, роль (`author`, `coauthor`, `editor`), время, алгоритм `ES256`
   (ECDSA P-256, SHA-256, P1363), `keyId`, схема, хеш канонической версии, подпись и результат проверки;
 - `createdAt`, `updatedAt`, `previous`, `derivedFrom`, `links` — время, предыдущая версия,
-  происхождение производного объекта и точные ссылки `{ id, version }`;
+  происхождение производного объекта и точные ссылки `{ id, versionId }`;
 - `etag` — сильный ETag версии (хеш канонической формы).
 
-Версия после записи неизменяема. Изменение создаёт версию с тем же `id` и `version + 1`; старые
+Версия после записи неизменяема. Изменение создаёт версию с тем же `id` и новым `versionId`; старые
 версии, вопросы, исследования и отчёты продолжают ссылаться на прежнюю версию. Ссылка всегда содержит
-номер версии. `ObjectView` также возвращает `editorDid` (редактор текущей версии, если он есть),
+идентификатор версии. `ObjectView` также возвращает `editorDid` (редактор текущей версии, если он есть),
 `rights` — действующую матрицу прав текущего агента и её основание (`author` или `policy`), а для
 отчёта — `summary`.
 
@@ -32,18 +43,26 @@
 
 | Вид | Поля `content` |
 |---|---|
-| `research` | `title`, `questions: [{id,version}]` (упорядоченно), необязательные `additionalFields` |
-| `question` | `text`, `materials: [{id,version}]`, необязательные `statements` — лёгкие утверждения-контексты `{id,version,title,text,researchLinks:[{research:{id,version},title}]}`, `position` (итоговый порядок задаёт исследование) |
+| `research` | `title`, `questions: [{id,versionId}]` (один элемент), необязательные `additionalFields` |
+| `question` | `text`, `materials: [{id,versionId}]`, необязательные `statements` — лёгкие утверждения-контексты `{id,versionId,title,text,researchLinks:[{research:{id,versionId},title}]}`, `position` (итоговый порядок задаёт исследование) |
 | `material` | `kind` (`document` или `geojson`), `title`, `mediaType`, `text`, `geoJson`, `sha256` |
-| `template` | `title` (название-заготовка), `questions: [{id,version}]` — производные вопросы каркаса |
+| `template` | `title` (название-заготовка), `questions: [{id,versionId}]` — единственный производный вопрос |
 | `run` | `research`, `researchTitle`, `researchAuthors`, `researchPolicy`, `questions` (снимок каждого вопроса с текстом, авторами, политикой, материалами и утверждениями-контекстами), `executorDid`, `state`, `startedAt`, `completedAt`, `failure`, `report` |
 | `report` | `run`, `research`, `researchTitle`, `executorDid`, `answers`: по каждому вопросу `question`, `position`, `questionText`, `authors`, `status`, `confidence`, `confidenceExplanation`, `answer`, `evidence`, необязательный `model` — обмен с моделью `{provider, model, promptVersion, messages:[{role,content}], response, usage:{promptTokens,completionTokens,totalTokens}, latencyMs?}` |
-| `statement` | `title`, `text`, `results`: результаты-основания `{research:{id,version,title,policy}, question:{id,version,text,authors}, run:{id,version,number,startedAt,completedAt,executorDid,executor}, result:{id,version,createdAt,executorDid,executor,signature}, status, confidence, confidenceExplanation, answer, evidence:[{fragment, material:{id,version}, title, kind, authors, authorDid, signature, policy}], model?}` |
+| `statement` | `title`, `text`, `results`: результаты-основания `{research:{id,versionId,title,policy}, question:{id,versionId,text,authors}, run:{id,versionId,number,startedAt,completedAt,executorDid,executor}, result:{id,versionId,createdAt,executorDid,executor,signature}, status, confidence, confidenceExplanation, answer, evidence:[{fragment, material:{id,versionId}, title, kind, authors, authorDid, signature, policy}], model?}` |
 
 У исследования нет общей темы, цели, поля «Агенты исследования» и общего набора материалов.
 Материал привязывается только к вопросу и может входить в несколько вопросов одной версией.
 Материал не редактируется «через вопрос»: новая версия материала создаётся отдельно, а вопрос
 переходит на неё явным действием `PUT /api/v2/questions/{id}/{version}/materials/{materialId}`.
+
+Для каждой новой подписанной версии вопроса сервер формирует `links` в порядке
+`materials`, затем `statements`. В каждом списке объект встречается один раз с точной версией.
+Сервер проверяет право использования и берёт заголовок, текст и ссылки на исследования
+из указанной версии утверждения. При копировании исследования и работе с шаблоном
+ссылки ведут на копии материалов и исходные версии утверждений.
+В общем API создания объекта поле `links` можно опустить. Посторонняя ссылка или повтор
+объекта в составе вопроса возвращает 422. См. [ADR 0030](adr/0030-question-links.md).
 
 ## 2. Авторство, DID и подписи
 
@@ -163,8 +182,8 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
   утверждений-контекстов. Достаточно материала или утверждения-контекста, чтобы вопрос считался
   обеспеченным источником для запуска; утверждение-контекст передаётся исполнителю как текст.
 - `POST /api/v2/research/{id}/{version}/questions` создаёт новый вопрос в исследовании и новую
-  версию исследования; `.../questions/link` добавляет версию вопроса контрагента по ссылке.
-- `PUT /api/v2/research/{id}/{version}` меняет название, порядок/состав вопросов и дополнительные
+  версию исследования; `.../questions/link` заменяет вопрос выбранной версией по ссылке.
+- `PUT /api/v2/research/{id}/{version}` меняет название, ссылку на вопрос и дополнительные
   поля. Дополнительные поля хранятся отдельно от ядра и не участвуют в условиях запуска.
 - `POST /api/v2/materials` создаёт материал (`document` или `geojson`), `PUT` — новую версию.
 - `POST /api/v2/research/{id}/{version}/templates` сохраняет собственный шаблон из версии
@@ -177,7 +196,7 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
 Условия запуска проверяются сервером до создания снимка:
 
 1. непустое название исследования;
-2. есть хотя бы один вопрос;
+2. есть ровно один вопрос;
 3. у каждого вопроса есть текст;
 4. у каждого вопроса есть хотя бы один материал или утверждение-контекст.
 
@@ -186,7 +205,7 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
 
 Запуск выполняет текущий агент сеанса (`executorDid`), отдельного выбора ИИ-исполнителя нет.
 `POST /api/v2/research/{id}/{version}/runs` фиксирует в `run.content` версию исследования,
-упорядоченные версии вопросов, их текст/авторов/политики, версии материалов с их авторами,
+версию вопроса, его текст, авторов и политику, версии материалов с их авторами,
 политиками и хешами, а также утверждения-контексты без результатов и доказательств. Запуск и отчёт
 подписываются агентом-исполнителем; политика наследуется от исследования. Утверждение — отдельный
 подписанный ИО: предложение не создаётся автоматически, `POST /api/v2/statements` принимает
@@ -209,7 +228,7 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
 - `confidence` — конечное число от `0` до `1` (в клиенте может отображаться в процентах);
   `confidenceExplanation` обязателен;
 - `answer` — текст ответа; для `answered`/`partial` непустой;
-- `evidence`: `fragment`, `material` (`id + version`), `materialTitle`, `materialKind`,
+- `evidence`: `fragment`, `material` (`id + versionId`), `materialTitle`, `materialKind`,
   `materialAuthorDid`, `materialAuthors` и снимок `materialSignature` (DID, роль, время, алгоритм,
   `keyId`, схема, хеш, подпись, проверка);
 - необязательный `model`: поставщик, модель, версия промпта, отправленные сообщения, ответ модели,
@@ -251,7 +270,7 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
 | `GET /api/v2/research/{id}/{version}` | чтение версии |
 | `PUT /api/v2/research/{id}/{version}` | новая версия исследования (`If-Match`) |
 | `POST /api/v2/research/{id}/{version}/questions` | новый вопрос и версия исследования (`If-Match`, `Idempotency-Key`) |
-| `POST /api/v2/research/{id}/{version}/questions/link` | добавить версию вопроса по ссылке (`If-Match`) |
+| `POST /api/v2/research/{id}/{version}/questions/link` | заменить вопрос по ссылке (`If-Match`) |
 | `POST /api/v2/research/{id}/{version}/templates` | сохранить шаблон (`Idempotency-Key`) |
 | `GET /api/v2/templates`, `GET /api/v2/templates/{id}/{version}` | список и чтение шаблонов |
 | `GET/PUT /api/v2/questions/{id}/{version}` | чтение и изменение текста вопроса (`If-Match`) |
@@ -282,16 +301,15 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
 
 ## 9. Синтетический набор и совместимость
 
-Старые исследования не мигрируют: `Store.Upgrade` (схема v2 введена в `user_version=5`, текущая
-схема — `user_version=7`) удаляет из `Revisions` строки прежних видов исследований, сохраняя
-документы RAG (`kind=document`), сессии, nonce, журнал аудита, ключи, настройки и `DocumentIndex`;
-миграция 6 добавляет `AccountSettings`, миграция 7 — `LoginAttemptsV2`. Маршрут `/api/research` и прежний
+Схема 8 сохраняет записи `Revisions` и подписанные тела `InformationObjects`.
+Миграция 6 добавляет `AccountSettings`, миграция 7 — `LoginAttemptsV2`.
+Маршрут `/api/research` и прежний
 `ResearchService` удалены; `/api/documents` и `/api/rag` продолжают работать без изменений.
 
 Синтетический набор создаётся один раз для DID текущего агента (при первом чтении `/api/v2`
 или через `POST /api/v2/demo/seed`). В нём есть:
 
-- исследование текущего агента с геослоем GeoJSON, документом, двумя вопросами, запуском и отчётом;
+- исследование текущего агента с геослоем GeoJSON, документом, одним вопросом, запуском и отчётом;
 - собственный шаблон этого исследования;
 - исследование и материалы контрагента B с разными авторами/подписантами (реальные DID-подписи),
   политикой `view + use + derive` без `supplement` и своим запуском/отчётом;
@@ -303,13 +321,13 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
 
 | Решение | Где закреплено |
 |---|---|
-| Новая версия API `/api/v2`, старый `/api/research` удалён, RAG оставлен | `FoundationEndpoints.cs`, ADR 0017 |
-| Каноническая подпись и две схемы (`did:cybercore`, `session-attested`) | `Foundation.cs`, `FoundationSignatures.cs` |
-| Политики расширяемым словарём, фиксация подписью, наследование и смена только для будущих объектов | `Foundation.cs`, `FoundationService.cs`, `FoundationAccess` |
-| Связи контрагентов в `CounterpartyLinks`, поведение при разрыве | `FoundationStore.cs`, `FoundationAccess.cs` |
-| Статусы/уверенность/доказательства отчёта и проверка доступа | `FoundationContracts.cs`, `FoundationService.cs` |
-| Утверждение как подписанный ИО, снимок оснований с раздельными политиками и лёгкий контекст вопроса | `FoundationContracts.cs`, `FoundationService.cs`, ADR 0018 |
-| Синтетический набор и отсутствие переноса запусков в шаблон/копию | `SyntheticDatasetSeeder.cs`, `FoundationService.cs` |
+| Новая версия API `/api/v2`, старый `/api/research` удалён, RAG оставлен | `Endpoints/FoundationEndpoints.cs`, ADR 0017 |
+| Каноническая подпись и две схемы (`did:cybercore`, `session-attested`) | `Objects/Foundation.cs`, `FoundationSignatures.cs` |
+| Политики расширяемым словарём, фиксация подписью, наследование и смена только для будущих объектов | `Objects/Foundation.cs`, `Foundation/FoundationService.Policies.cs`, `FoundationAccess` |
+| Связи контрагентов в `CounterpartyLinks`, поведение при разрыве | `FoundationStore.cs`, `Foundation/FoundationAbstractions.cs` |
+| Статусы/уверенность/доказательства отчёта и проверка доступа | `Research/FoundationService.Runs.cs`, `Foundation/FoundationService.Queries.cs` |
+| Утверждение как подписанный ИО, снимок оснований с раздельными политиками и лёгкий контекст вопроса | `Foundation/FoundationContracts.cs`, `Research/FoundationService.Statements.cs`, ADR 0018 |
+| Синтетический набор и отсутствие переноса запусков в шаблон/копию | `Seeding/SyntheticDatasetSeeder.cs`, `Research/FoundationService.Research.cs` |
 
 Принятые минимальные трактовки P0 (не выдаются за окончательные требования сервиса):
 
@@ -321,7 +339,7 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
    промежуточных версий не выполняется; соавтор — только отдельная явная подпись.
 3. **Политики.** Матрица подтверждена; автор политики — создатель первой подписи/черновика;
    смена политики «для будущих объектов» — персональная настройка агента.
-4. **Ссылки и производные.** Использование версии — ссылка `{id,version}` в содержимом;
+4. **Ссылки и производные.** Использование версии — ссылка `{id,versionId}` в содержимом;
    дополнение — новая версия того же `id`; производный объект — новый `id` с `derivedFrom`;
    авторы производного = унаследованные авторы + подписавший создатель (`coauthor`, если авторы
    уже были); материал обновляется в вопросе только явным действием.
@@ -428,7 +446,7 @@ LLM для статистики и оценки стоимости, а такж�
   Политика не расширяется и не сужается при наследовании; новые права автор политики задаёт
   только для новых корневых объектов или до первой подписи новой части (черновика).
 - Авторство производного ИО: все исходные записи `authors` копируются с `origin = "inherited"`,
-  `from = адрес исходной версии`, `firstVersion = 1`; подписывающий текущий агент получает роль
+  `from = адрес исходной версии`, `firstVersion = UUID первой версии`; подписывающий текущий агент получает роль
   `author`, если наследников нет или он уже был среди них, иначе `coauthor`. Его подпись —
   `did:cybercore`/`session-attested` по общим правилам; чужие подписи не переписываются.
 - Шаблон из исследования (`POST /research/{id}/{version}/templates`) сохраняет название-заготовку,
@@ -455,7 +473,7 @@ LLM для статистики и оценки стоимости, а такж�
 - Шкала уверенности — конечное число `confidence` в диапазоне `[0, 1]` (в UI может отображаться
   в процентах); `confidenceExplanation` обязателен и непуст.
 - Доказательство — `EvidenceRecord` в `foundation-report.schema.json`: `fragment`, `material`
-  (`id + version`), `materialTitle`, `materialKind`, `materialAuthorDid`, `materialAuthors`,
+  (`id + versionId`), `materialTitle`, `materialKind`, `materialAuthorDid`, `materialAuthors`,
   `materialSignature` (снимок `SignatureRecord` с DID, ролью, временем, `keyId`, схемой, хешем,
   подписью и результатом проверки). Доказательство обязано ссылаться на материал из снимка
   соответствующего вопроса.
@@ -463,14 +481,14 @@ LLM для статистики и оценки стоимости, а такж�
   подписывает агент-исполнитель сеанса. Доступ к отчёту требует `view` на отчёт, запуск,
   исследование, вопросы и все использованные материалы.
 - Снимок вопроса может содержать `statements` — только лёгкие утверждения-контексты
-  (`id`, `version`, `title`, `text`, `researchLinks`) без результатов и доказательств; при
+  (`id`, `versionId`, `title`, `text`, `researchLinks`) без результатов и доказательств; при
   наличии такого контекста материалы вопроса могут отсутствовать. Формат утверждения —
   `foundation-statement.schema.json`: сервер сам собирает `results` из доступных отчётов,
   сохраняет политики исследований и материалов раздельно и проверяет `view + use`.
 
 ### 12.6. Ссылки при отзыве доступа и удалении исходного ИО
 
-- Ссылки хранят точный адрес `{id, version}` и никогда не переписываются на «последнюю» версию.
+- Ссылки хранят точный адрес `{id, versionId}` и никогда не переписываются на «последнюю» версию.
 - Отзыв/разрыв связи контрагента: новые объекты контрагента перестают обнаруживаться (поиск,
   окружение, список, прямой GET — 404); уже использованные версии, достижимые по `links` из
   собственных подписанных объектов агента (исследование → вопросы → материалы, шаблон, запуск,
