@@ -8,7 +8,7 @@
 
 | Файл | Источник | Размер, байт | SHA-256 |
 | --- | --- | ---: | --- |
-| `fulbourn-44012595.json` | [Planning Data, запись 44012595](https://www.planning.data.gov.uk/entity/44012595.json) | 10784 | `4ff57c65471ca23a29f6b1475c472f9ceadeaa102ac6d43aa5160f1a947a9aa0a` |
+| `fulbourn-44012595.json` | [Planning Data, запись 44012595](https://www.planning.data.gov.uk/entity/44012595.json) | 10784 | `4ff57c65471ca23a29f6b1475c472f9cedeaa102ac6d43aa5160f1a947a9aa0a` |
 | `fulbourn-conservation-area-appraisal-2021.pdf` | [Принятый отчёт совета, сентябрь 2021](https://www.greatercambridgeplanning.org/media/iibbrx5t/fulbourn-conservation-area-appraisal-2021.pdf) | 3505956 | `44e0ff1ec246c2bc2a0dcc49c6ccf58a68d9861e814ec2642da5f29bc78d1ac6` |
 
 Геометрия хранится в поле `geometry` в WKT (долгота, широта). Тестовый отрезок, не реальный проект: `LINESTRING (0.220488 52.186, 0.220488 52.187)`. Ожидается одно пересечение границы. Отдельно в §4.5.2 на странице 16 отчёта обсуждается вид на поля к северу от Barleyfields. Не выводить из этого, что отрезок пересекает коридор обзора или что работы допустимы.
