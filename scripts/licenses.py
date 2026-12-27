@@ -10,7 +10,9 @@ def allowed(name, license_id):
     package = name.lower()
     if license_id == "MIT":
         return True
-    if package in {"xunit", "xunit.runner.visualstudio"}:
+    if package == "nettopologysuite":
+        return license_id == "BSD-3-Clause"
+    if package in {"pdfpig", "xunit", "xunit.runner.visualstudio"}:
         return license_id == "Apache-2.0"
     return package == "sqlitepclraw.lib.e_sqlite3" and license_id == "Public Domain"
 
@@ -52,7 +54,7 @@ def scan(project):
 
 def main():
     packages = {}
-    for folder in ("src", "tests", "rag"):
+    for folder in ("src", "tests", "rag", "tools"):
         for project in sorted((ROOT / folder).rglob("*.csproj")):
             for name, version, license_id, direct in scan(project):
                 key = (name, version, license_id)

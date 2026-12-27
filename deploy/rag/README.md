@@ -32,6 +32,10 @@ docker compose --profile rag up -d --build --wait geocontext rag qdrant
 Без профиля `rag` приложение работает как раньше: `Rag__Enabled=false`, поиск по объектам, ручные
 исследования и вход не зависят от RAG; кнопки документов сообщают, что смысловой поиск выключен.
 
+## Минимальный RAG на публичном узле
+
+`deploy/production/compose.yaml` поднимает `rag` с `rag.config.minimal.json` (только генерация по явным источникам, без Qdrant) и `rag-relay` в сетях `geocontext-prod-rag-net` (внутренняя) и `geocontext-prod-rag-egress`. Порты не публикуются. В `deploy/production/.env` задаются `RAG_ENABLED=true`, `RAG_IMAGE`, `RAG_SCOPE_SECRET_FILE=.local/rag_scope_secret` и `RAG_OLLAMA_UPSTREAM=host.docker.internal:21434`; секрет создаётся вне Git (32 случайных байта в hex). Ollama для Vulkan запускается на loopback-порту 21434 скриптом `scripts/rag/31-ollama-vulkan-server.ps1` (или заданием планировщика при входе). Модель и параметры: `qwen2.5:7b-instruct`, режим `minimal`, см. [ADR 0037](../../docs/adr/0037-minimal-rag-production.md).
+
 ## Связка с нативными Ollama и реранкером
 
 Ollama (`127.0.0.1:11434`) и реранкер `llama-server` (`127.0.0.1:8081`) слушают только loopback.

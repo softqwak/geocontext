@@ -43,6 +43,10 @@ Write-Host 'Публикация Геоконтекста...'
     --self-contained false -p:DebugType=None -p:DebugSymbols=false -o $geoOut
 if ($LASTEXITCODE) { throw 'Не удалось опубликовать Геоконтекст.' }
 
+$layersOut = Join-Path $stage 'app\layers'
+& dotnet publish (Join-Path $Repo 'tools\GeoContext.Layers') -c $Configuration -r $Runtime --self-contained false -o $layersOut
+if ($LASTEXITCODE) { throw 'Не удалось опубликовать инструменты слоёв.' }
+
 Write-Host 'Публикация cybercore-agent...'
 & dotnet publish $apiProject -c $Configuration -r $Runtime `
     --self-contained false -p:DebugType=None -p:DebugSymbols=false -o $agentOut

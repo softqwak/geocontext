@@ -51,9 +51,9 @@ public sealed class FoundationException(string code, int status, string message,
     public static FoundationException BadRequest(string message) => new("invalid_request", 400, message);
 }
 
-/// <summary>Содержимое исследования: название и точная версия вопроса.</summary>
+/// <summary>Содержимое исследования: название и точные версии вопросов.</summary>
 /// <param name="Title">Название; может быть пустым до запуска.</param>
-/// <param name="Questions">Одна ссылка для новых версий. Исторические записи могут содержать несколько.</param>
+/// <param name="Questions">Упорядоченные ссылки на вопросы; требуется хотя бы одна.</param>
 /// <param name="AdditionalFields">Дополнительные поля схемы, не заменяющие ядро.</param>
 public sealed record ResearchContent(string Title, List<Address> Questions,
     Dictionary<string, JsonElement>? AdditionalFields = null);
@@ -691,10 +691,15 @@ public static class FoundationContent
                     var research = Parse<ResearchContent>(content);
                     if (research.Title == null) errors.Add("Не указано название.");
                     if (research.Questions == null) errors.Add("Не указан список вопросов.");
-                    else if (research.Questions.Count != 1)
-                        errors.Add("Требуется ровно один вопрос.");
-                    else if (research.Questions.Any(x => x.Id == Guid.Empty || !x.Version.IsValid))
-                        errors.Add("Некорректная ссылка на вопрос.");
+                    else
+                    {
+                        if (research.Questions.Count == 0)
+                            errors.Add("Требуется хотя бы один вопрос.");
+                        if (research.Questions.Any(x => x.Id == Guid.Empty || !x.Version.IsValid))
+                            errors.Add("Некорректная ссылка на вопрос.");
+                        if (research.Questions.Select(x => x.Id).Distinct().Count() != research.Questions.Count)
+                            errors.Add("Вопрос может входить в исследование только одной версией.");
+                    }
                     if (research.AdditionalFields != null &&
                         research.AdditionalFields.Any(x => string.IsNullOrWhiteSpace(x.Key) ||
                                                             x.Value.ValueKind == JsonValueKind.Undefined))
@@ -732,10 +737,15 @@ public static class FoundationContent
                     var template = Parse<TemplateContent>(content);
                     if (template.Title == null) errors.Add("Не указано название-заготовка.");
                     if (template.Questions == null) errors.Add("Не указан список вопросов шаблона.");
-                    else if (template.Questions.Count != 1)
-                        errors.Add("Требуется ровно один вопрос.");
-                    else if (template.Questions.Any(x => x.Id == Guid.Empty || !x.Version.IsValid))
-                        errors.Add("Некорректная ссылка на вопрос шаблона.");
+                    else
+                    {
+                        if (template.Questions.Count == 0)
+                            errors.Add("Требуется хотя бы один вопрос.");
+                        if (template.Questions.Any(x => x.Id == Guid.Empty || !x.Version.IsValid))
+                            errors.Add("Некорректная ссылка на вопрос шаблона.");
+                        if (template.Questions.Select(x => x.Id).Distinct().Count() != template.Questions.Count)
+                            errors.Add("Вопрос может входить в шаблон только одной версией.");
+                    }
                     break;
                 case ObjectTypes.Run:
                     var run = Parse<RunContent>(content);

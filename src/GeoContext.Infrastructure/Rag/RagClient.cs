@@ -144,9 +144,16 @@ public sealed class HttpRagClient : IRagClient
                 embedding.ValueKind == JsonValueKind.Object &&
                 embedding.TryGetProperty("dimensions", out var dims) && dims.TryGetInt32(out var dimValue))
                 embeddingDimensions = dimValue;
+            var generationReady = root.TryGetProperty("generation", out var generation)
+                ? generation.ValueKind == JsonValueKind.True
+                : Flag(root, "ollama");
+            var mode = root.TryGetProperty("mode", out var modeElement) &&
+                       modeElement.ValueKind == JsonValueKind.String
+                ? modeElement.GetString()
+                : null;
             return new RagHealthResult(embeddingReady, rerankerReady, Flag(root, "qdrant"),
                 Model("embedding", embeddingReady, embeddingDimensions),
-                Model("reranker", rerankerReady, null));
+                Model("reranker", rerankerReady, null), generationReady, mode);
         }
         catch (RagClientException) { return null; }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }

@@ -4,7 +4,7 @@
 
 **Статус:** реализовано на .NET 10 по [ADR 0013](../adr/0013-rag-dotnet-implementation.md) (этапы 0–4; этап 5 — конфигурация, скрипты и документация без проверки реального GPU-контура). Решения зафиксированы в [ADR 0008](../adr/0008-rag-service.md), [ADR 0009](../adr/0009-documents-and-rag-runs.md) и [ADR 0010](../adr/0010-rag-edge.md).
 
-> **Реализация:** сервис `rag` — ASP.NET Core проект `rag/GeoContext.Rag` (не Python); конфигурация — JSON; зависимости — только `Microsoft.Data.Sqlite` и уже разрешённый `SQLitePCLRaw.lib.e_sqlite3`. Провайдеры `fake` и `real` переключаются `providers.mode`. Точные маршруты приложения и миграция `geo.db` описаны в [ADR 0013](../adr/0013-rag-dotnet-implementation.md).
+> **Реализация:** сервис `rag` — ASP.NET Core проект `rag/GeoContext.Rag` (не Python); конфигурация — JSON; зависимости — только `Microsoft.Data.Sqlite` и уже разрешённый `SQLitePCLRaw.lib.e_sqlite3`. Провайдеры `fake`, `real` и `minimal` переключаются `providers.mode`; минимальный режим обслуживает только генерацию по явным источникам. Точные маршруты приложения и миграция `geo.db` описаны в [ADR 0013](../adr/0013-rag-dotnet-implementation.md).
 
 ## 1. Цели и ограничения
 
@@ -222,7 +222,7 @@
 |---|---|---|
 | Разработка | `dotnet run --project rag/GeoContext.Rag` и .NET-приложение нативно, Qdrant в Docker, Ollama и реранкер нативно, без шлюза; RAG может работать с фейковыми провайдерами | Ежедневная разработка, быстрый цикл |
 | Локальный стенд | Compose: gateway + frontend + geocontext + docs + rag + rag-relay + qdrant; Ollama и реранкер нативно (или провайдеры minimal-ai) | Интеграционные и дымовые проверки, демонстрация |
-| Публичный узел | `deploy/production` без изменений: витрина и кабинет, RAG выключен | Публикация по домену |
+| Публичный узел | `deploy/production`: витрина, кабинет и минимальный RAG (`providers.mode=minimal`, только `POST /v1/generate` по материалам исследований; локальный Ollama через `rag-relay`, без Qdrant и эмбеддингов), см. [ADR 0037](../adr/0037-minimal-rag-production.md) | Публикация по домену |
 
 ### Связка контейнера RAG с нативными Ollama и реранкером на Windows
 
@@ -243,7 +243,7 @@ Ollama и реранкер слушают `127.0.0.1`, а контейнер `ra
 ## 11. Открытые вопросы и статус
 
 1. Сетевой путь «контейнер RAG → нативные Ollama и реранкер» реализован контейнером `rag-relay` с allowlist путей; отдельный host-relay-скрипт не требуется.
-2. Стек зафиксирован: .NET 10, `Microsoft.Data.Sqlite` (MIT) и `SQLitePCLRaw.lib.e_sqlite3` (Public Domain). Извлечение PDF — встроенный минимальный парсер простых текстовых PDF; OCR и сложная вёрстка не поддержаны.
+2. Стек зафиксирован: .NET 10, `Microsoft.Data.Sqlite` (MIT) и `SQLitePCLRaw.lib.e_sqlite3` (Public Domain). PdfPig 0.1.16 извлекает текстовый слой PDF по страницам. Для сканов требуется отдельное распознавание текста.
 3. Правила удаления и хранения документов по-прежнему требуют согласования; реализованы исключение версии из индекса и сохранение истории.
 4. Эталонный набор: добавлен синтетический пример `rag/eval/`; калибровка порога реранкера на реальном корпусе не выполнялась.
 5. Точный HTTP-контракт приложения и текущая миграция `geo.db` (`user_version=8`, таблицы RAG введены в схеме 4) зафиксированы в [ADR 0013](../adr/0013-rag-dotnet-implementation.md) и [docs/http.md](../http.md).

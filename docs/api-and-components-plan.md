@@ -1,6 +1,6 @@
 # Готовые компоненты и оптимизация API GeoContext
 
-Дата исследования: 26.12.2026. Статус: рекомендации для реализации, не утверждение о внедрении или измеренном ускорении. Связано с [планом MVP](mvp-roadmap.md), [HTTP API](http.md), [архитектурой RAG](rag/architecture.md) и [каталогом тестовых данных](../datasets/README.md).
+Дата исследования: 26.12.2026. Статус: рекомендации для реализации, не утверждение о внедрении или измеренном ускорении. Связано с [планом MVP](mvp-roadmap.md), [HTTP API](http.md), [архитектурой RAG](rag/architecture.md) и [каталогом тестовых данных](https://github.com/softqwak/geocontext/blob/main/datasets/README.md).
 
 ## Цель и границы
 
@@ -31,26 +31,26 @@
 
 ### 1. Библиотека и поиск (MVP-03–05)
 
-- [FoundationStore.ReadObjects](../src/GeoContext.Infrastructure/Storage/FoundationStore.cs) читает и десериализует все тела версий; [FoundationService.Queries](../src/GeoContext.Application/Foundation/FoundationService.Queries.cs) группирует их, проверяет права, ищет по сырому JSON и лишь после полной материализации применяет `PageOf` (offset). [KnowledgeService.ListDocuments](../src/GeoContext.Application/Documents/KnowledgeService.cs) читает всю историю владельца и запрашивает состояния отдельно. Старый клиент совместимости также вычисляет номер версии чтением истории материала.
+- [FoundationStore.ReadObjects](https://github.com/softqwak/geocontext/blob/main/src/GeoContext.Infrastructure/Storage/FoundationStore.cs) читает и десериализует все тела версий; [FoundationService.Queries](https://github.com/softqwak/geocontext/blob/main/src/GeoContext.Application/Foundation/FoundationService.Queries.cs) группирует их, проверяет права, ищет по сырому JSON и лишь после полной материализации применяет `PageOf` (offset). [KnowledgeService.ListDocuments](https://github.com/softqwak/geocontext/blob/main/src/GeoContext.Application/Documents/KnowledgeService.cs) читает всю историю владельца и запрашивает состояния отдельно. Старый клиент совместимости также вычисляет номер версии чтением истории материала.
 - Выделить компактный индекс каталога (тип, ID/версия, владелец, заголовок, даты, размер, состояние и минимальные сведения для политики); не материализовать тела ради карточек. Строго сохранить семантику выбора актуальной версии при ветвлении и точные исторические ссылки.
 - Пагинация и фильтрация в SQL; устойчивый ключ сортировки и составные индексы, пакетные состояния. При необходимости хранить проекцию каталога отдельно от неизменяемых оригиналов и перестраивать её из источника. Проверять доступ до возврата записей, счётчиков, сниппетов и кешей; не заменять сложные политики упрощённым фильтром.
 - Рассмотреть [SQLite FTS5](https://www.sqlite.org/fts5.html) для обычного поиска (проверить поддержку, токенизацию русского и изоляцию); Qdrant остаётся для смыслового. [Рекомендации Microsoft по пагинации](https://learn.microsoft.com/ef/core/querying/pagination).
 
 ### 2. Оригиналы, просмотр и индексация (MVP-03–05)
 
-- [DocumentEndpoints](../src/GeoContext.Web/Endpoints/DocumentEndpoints.cs) выдаёт оригинал как byte[] и буферизирует загрузку в MemoryStream с дополнительным ToArray; [DocumentFileStorage](../src/GeoContext.Infrastructure/Storage/DocumentFileStorage.cs) читает и пишет байтовые массивы. [CompatibilityEndpoints](../src/GeoContext.Web/Endpoints/CompatibilityEndpoints.cs) выполняет чтение любого не-GeoJSON как текста, а GeoJSON парсит целиком; совместимый импорт ограничен примерно 25 МБ. Это не полноценный бинарный импорт.
+- [DocumentEndpoints](https://github.com/softqwak/geocontext/blob/main/src/GeoContext.Web/Endpoints/DocumentEndpoints.cs) выдаёт оригинал как byte[] и буферизирует загрузку в MemoryStream с дополнительным ToArray; [DocumentFileStorage](https://github.com/softqwak/geocontext/blob/main/src/GeoContext.Infrastructure/Storage/DocumentFileStorage.cs) читает и пишет байтовые массивы. [CompatibilityEndpoints](https://github.com/softqwak/geocontext/blob/main/src/GeoContext.Web/Endpoints/CompatibilityEndpoints.cs) выполняет чтение любого не-GeoJSON как текста, а GeoJSON парсит целиком; совместимый импорт ограничен примерно 25 МБ. Это не полноценный бинарный импорт.
 - Основной тракт оригиналов: потоковый multipart в временный файл, SHA-256 по ходу записи, ограничения на размер и квоты, атомарное завершение, очистка при отмене. Сначала сохранить и проверить оригинал, затем согласованно публиковать его версию и поставить задание. Не плодить независимые идентификаторы для одного материала; определить сопоставление имеющихся API постепенно.
 - Для PDF.js использовать штатную выдачу `Results.File(stream, ..., enableRangeProcessing: true)`, ETag точной версии; авторизация каждый раз, корректные 206/416 и закрытые кеши, кодирование заголовка Content-Disposition. Полная выгрузка остаётся отдельной возможностью в пределах политик. Для текста — отдельное порционное представление, страницы/фрагменты и ссылки на оригинальные цитаты. [Range/ETag](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/minimal-apis/responses?view=aspnetcore-10.0), [потоковая загрузка](https://learn.microsoft.com/aspnet/core/mvc/models/file-uploads).
-- Существующий [Extractor](../rag/GeoContext.Rag/Parsing/Extractor.cs) имеет собственный разбор PDF. Проверить PdfPig на двух текущих датасетах, Docling оставить для сложных таблиц и сканов. Фрагменты должны сохранять версию, страницу, границы и оригинал; никакой подмены цитаты выводом модели. Ограничить время/память парсера и распаковку недоверенных файлов.
+- Существующий [Extractor](https://github.com/softqwak/geocontext/blob/main/rag/GeoContext.Rag/Parsing/Extractor.cs) имеет собственный разбор PDF. Проверить PdfPig на двух текущих датасетах, Docling оставить для сложных таблиц и сканов. Фрагменты должны сохранять версию, страницу, границы и оригинал; никакой подмены цитаты выводом модели. Ограничить время/память парсера и распаковку недоверенных файлов.
 
 ### 3. Сетевые вызовы и задания RAG (MVP-03–05)
 
-- [KnowledgeService](../src/GeoContext.Application/Documents/KnowledgeService.cs) в Upload, Search, Reindex и чтении статуса синхронно ожидает сетевые задачи (`GetAwaiter().GetResult()`); ряд путей работает без токена отмены. При выдаче оригинала метаданные также могут вызывать RAG.
-- Перевести сетевые вызовы на async/await; отделить чтение метаданных от опроса состояния; ограничить параллелизм и очередь. Использовать уже имеющуюся очередь RAG и NDJSON-поток ([RagEndpoints](../src/GeoContext.Web/Endpoints/RagEndpoints.cs)), не переписывать их ради второго фреймворка. Обеспечить восстановление заданий после рестарта, идемпотентность, отмену и корректные статусы pending/queued/ingesting/indexed/error/excluded. В совместимом MaterialView статус indexed сейчас задан условно по типу материала: заменить реальным состоянием, не утверждать успешную индексацию заранее. Сохранить owner/version-фильтры и проверку цитат, не смешивать результаты разных владельцев.
+- [KnowledgeService](https://github.com/softqwak/geocontext/blob/main/src/GeoContext.Application/Documents/KnowledgeService.cs) в Upload, Search, Reindex и чтении статуса синхронно ожидает сетевые задачи (`GetAwaiter().GetResult()`); ряд путей работает без токена отмены. При выдаче оригинала метаданные также могут вызывать RAG.
+- Перевести сетевые вызовы на async/await; отделить чтение метаданных от опроса состояния; ограничить параллелизм и очередь. Использовать уже имеющуюся очередь RAG и NDJSON-поток ([RagEndpoints](https://github.com/softqwak/geocontext/blob/main/src/GeoContext.Web/Endpoints/RagEndpoints.cs)), не переписывать их ради второго фреймворка. Обеспечить восстановление заданий после рестарта, идемпотентность, отмену и корректные статусы pending/queued/ingesting/indexed/error/excluded. В совместимом MaterialView статус indexed сейчас задан условно по типу материала: заменить реальным состоянием, не утверждать успешную индексацию заранее. Сохранить owner/version-фильтры и проверку цитат, не смешивать результаты разных владельцев.
 
 ### 4. Пространственные данные (MVP-06–08)
 
-- [CompatibilityEndpoints](../src/GeoContext.Web/Endpoints/CompatibilityEndpoints.cs) выдаёт целый GeoJSON; [текущая карта](https://github.com/softqwak/geocontext-fronted/blob/main/src/features/map/GeoMap.vue) получает весь слой и строит SVG, в том числе вычисляет проекцию для локальной подложки.
+- [CompatibilityEndpoints](https://github.com/softqwak/geocontext/blob/main/src/GeoContext.Web/Endpoints/CompatibilityEndpoints.cs) выдаёт целый GeoJSON; [текущая карта](https://github.com/softqwak/geocontext-fronted/blob/main/src/features/map/GeoMap.vue) получает весь слой и строит SVG, в том числе вычисляет проекцию для локальной подложки.
 - OpenLayers для изображения и выбора области; GDAL для серверного импорта и пространственной выборки. Предлагаемые API-представления: компактный каталог слоёв; `…/features?bbox=…&limit=…&cursor=…`; при необходимости `…/tiles/{z}/{x}/{y}` из Martin; растровые представления для NetCDF/GeoTIFF. Не увеличивать лимит текущего JSON-импорта до гигабайтов.
 - Производный индекс, тайл, упрощённая/срезанная геометрия связаны с точной версией источника (и параметрами обработки). Не использовать тайлы для вычисления истинной площади/топологии. NetTopologySuite на точных геометриях с проверенной CRS; сравнить с контрольными значениями. При необходимости PostGIS — отдельное решение по требованиям и измерениям, а не обязательная миграция сейчас.
 - Ограничить bbox, уровень детализации, объём ответа, время выполнения; закрытые слои через API с повторной проверкой прав, Martin только за соответствующими проверками. Учитывать отзыв прав и разделение кеша пользователей.
@@ -77,3 +77,25 @@
 ## Очередь ресурсоёмких RAG-операций
 
 Отдельная [задача #15](https://github.com/softqwak/geocontext/issues/15). Существующая сохраняемая очередь индексации SQLite и локальное ограничение Monitor уже есть, но генерация не имеет настоящей очереди пользовательских заданий; поверх этого расширить механизм, не вводить обязательный брокер. По умолчанию одна конкурентная GPU-операция (эмбеддинги, генерация, реранкер при общем ресурсе). Интерактивным запросам приоритет, фоновые порции индексации не должны голодать, незавершённый индекс не считается готовым. Ограничения на очередь и владельца, устойчивый статус, отмена, рестарт, контроль доступа и идентичности входов, измеряемая задержка/VRAM. Сохранять текущий поток NDJSON при необходимости; очередь не превращает один запуск в несколько результатов. Откладывать расширенную координацию нескольких воркеров до реальной необходимости. Redis — опция кэша, не требование для очереди.
+
+## Локальные инструменты слоёв
+
+Во фронтенде OpenLayers отображает векторные слои исследования и локальные подложки GeoJSON. Стили, выбор объектов и переключение видимости работают в браузере без внешнего картографического сервиса. PDF.js и его worker входят в сборку фронтенда. Серверный обработчик RAG извлекает текст PDF по страницам через PdfPig.
+
+Утилита `GeoContext.Layers` использует GDAL и NetTopologySuite. В Windows-архиве её запускает комплектный `runtime/dotnet.exe app/layers/GeoContext.Layers.dll`, в контейнере API — `dotnet /app/tools/layers/GeoContext.Layers.dll`. В рабочей копии можно использовать следующие команды из корня:
+
+```powershell
+dotnet run --project tools/GeoContext.Layers -- list city.gpkg
+dotnet run --project tools/GeoContext.Layers -- export city.gpkg parcels parcels.geojson
+dotnet run --project tools/GeoContext.Layers -- relate city.gpkg parcels 17 24
+dotnet run --project tools/GeoContext.Layers -- raster elevation.tif
+```
+
+Команда `list` выводит имена векторных слоёв. Поддерживаются GeoPackage, Shapefile, FlatGeobuf и GeoJSON. `export` преобразует один слой с известной CRS в GeoJSON WGS 84 для загрузки в библиотеку материалов. Атрибуты сохраняются. Для записи требуется новое имя файла. `relate` принимает два FID одного слоя и возвращает матрицу DE-9IM для исходных геометрий в порядке аргументов. `raster` выводит размеры и метаданные растра в JSON; доступность NetCDF зависит от драйвера сборки GDAL.
+
+### Проверено 26.12.2026 перед поставкой
+
+- Лицензии GDAL, MaxRev и NetTopologySuite копируются в `dotnet publish` и входят в образ API, Windows-архив и каталог `licenses/`; реестр пакетов обновлён (`python scripts/licenses.py`, 39 пакетов).
+- Итоговую сборку CLI проверили через `dotnet run`, `dotnet publish` и внутри образа API: GeoPackage EPSG:3857 преобразован в WGS 84 с точным совпадением координат, сохранением кириллических атрибутов и площади; `relate` вернул `212101212` и `2FFF1FFF2`; GeoTIFF и NetCDF открылись с размерами 2×2, одной полосой и проекцией EPSG:4326; драйверы GPKG, GeoJSON, Shapefile, FlatGeobuf, GTiff и netCDF доступны.
+- Собраны и развёрнуты образы `geocontext:public-22`, `geocontext-rag:minimal-4`, `geocontext-frontend:public-12` и архив `geocontext-0.3.0-alpha.1-win-x64.zip`. Проверки: 146 тестов .NET, 34 теста Python, лицензии и сборки фронтенда; все пять production-сервисов healthy, публичные `/health`, витрина и документация отвечают 200, `/pdfjs/LICENSE` отдаётся, PDF-маршрут без сеанса возвращает 401.
+- Визуальный браузерный сценарий PDF с кириллицей и сквозные сценарии «PDF → индекс → ответ с номером страницы» и «GeoPackage → GeoJSON → выбор объекта на карте» из готовой поставки остаются непроверенными.

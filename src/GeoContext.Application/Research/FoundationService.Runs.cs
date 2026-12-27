@@ -25,7 +25,7 @@ public sealed partial class FoundationService
         var researchContent = FoundationContent.Parse<ResearchContent>(research.Content);
         var errors = new Dictionary<string, string>(StringComparer.Ordinal);
         if (string.IsNullOrWhiteSpace(researchContent.Title)) errors["title"] = "title_required";
-        if (researchContent.Questions.Count != 1) errors["questions"] = "single_question_required";
+        if (researchContent.Questions.Count == 0) errors["questions"] = "questions_required";
         var questionVersions = new List<(InformationObjectVersion Version, QuestionContent Content)>();
         for (var i = 0; i < researchContent.Questions.Count; i++)
         {

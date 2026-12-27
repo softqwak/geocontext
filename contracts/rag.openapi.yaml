@@ -221,7 +221,9 @@ components:
       required: [status, ollama, embedding, reranker, qdrant, models, queue, phase, modes]
       properties:
         status: { type: string }
+        mode: { type: string, enum: [full, minimal] }
         ollama: { type: boolean }
+        generation: { type: boolean, description: Доступна ли модель генерации по явным источникам }
         embedding: { type: boolean }
         reranker: { type: boolean }
         qdrant: { type: boolean }
@@ -236,6 +238,7 @@ components:
                 model: { type: string }
                 dimensions: { type: integer }
                 ready: { type: boolean }
+                active: { type: boolean }
                 source: { type: string, enum: [local, bundled] }
             reranker:
               type: object
@@ -243,6 +246,7 @@ components:
               properties:
                 model: { type: string }
                 ready: { type: boolean }
+                active: { type: boolean }
                 source: { type: string, enum: [local, bundled] }
         queue:
           type: object

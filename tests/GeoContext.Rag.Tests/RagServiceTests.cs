@@ -237,6 +237,75 @@ public class RagServiceTests
         Assert.Equal("forbidden", denied.Code);
     }
 
+    /// <summary>Минимальный режим работает без Qdrant и эмбеддингов: health и /v1/generate доступны, поиск и индексация — нет.</summary>
+    [Fact]
+    public void MinimalModeSupportsGenerationOnly()
+    {
+        using var env = new RagTestEnv();
+        env.Config.Providers.Mode = "minimal";
+        var llm = new CaptureLlm("Ширина охранной зоны 50 метров [1].");
+        using var service = new RagService(env.Config, startWorker: false, llm: llm);
+        using var healthDoc = JsonDocument.Parse(JsonSerializer.Serialize(service.Health(), RagHost.ContractJson));
+        var health = healthDoc.RootElement;
+        Assert.Equal("minimal", health.GetProperty("mode").GetString());
+        Assert.True(health.GetProperty("generation").GetBoolean());
+        Assert.True(health.GetProperty("ollama").GetBoolean());
+        Assert.False(health.GetProperty("embedding").GetBoolean());
+        Assert.False(health.GetProperty("reranker").GetBoolean());
+        Assert.False(health.GetProperty("qdrant").GetBoolean());
+        Assert.False(health.GetProperty("models").GetProperty("embedding").GetProperty("active").GetBoolean());
+
+        var scope = service.CheckScope(ScopeToken.Sign(RagTestEnv.Secret, Alice, ["material:abc/1"], 60));
+        var result = service.Generate(scope, "Можно ли строить?", "fast",
+            [new SourceMeta
+            {
+                ChunkId = "source-1",
+                Doc = new HitDoc { Id = "material:abc", Version = 1, Address = "material:abc/1" },
+                Source = "Регламент", Title = "Регламент", Text = "Охранная зона составляет 50 метров."
+            }],
+            new RagGenerationOptions("local", "qwen2.5:7b-instruct", null));
+        Assert.Equal("Ширина охранной зоны 50 метров [1].", result.Answer);
+        var search = Assert.Throws<RagException>(() => service.Search(scope, "зона"));
+        Assert.Equal("service_unavailable", search.Code);
+        Assert.Contains("генерацию", search.Message);
+        var document = new DocMeta
+        {
+            Address = "doc:abc/1", DocId = "doc:abc", Version = 1, Source = "a.txt", Title = "a.txt",
+            Mime = "text/plain", Lang = "ru", Sha256 = new string('a', 64)
+        };
+        var ingest = Assert.Throws<RagException>(() => service.EnqueueIngest(scope, document, "a.txt"));
+        Assert.Equal("service_unavailable", ingest.Code);
+        var delete = Assert.Throws<RagException>(() => service.DeleteDocument(scope, "doc:abc", 1));
+        Assert.Equal("service_unavailable", delete.Code);
+    }
+
+    /// <summary>Слишком длинный первый источник обрезается по бюджету, а не вытесняет остальные.</summary>
+    [Fact]
+    public void PromptBuilderTrimsFirstSourceToBudget()
+    {
+        var longText = string.Join(' ', Enumerable.Repeat("слово", 2000));
+        var sources = new List<SourceMeta>
+        {
+            new()
+            {
+                ChunkId = "source-1",
+                Doc = new HitDoc { Id = "material:large", Version = 1, Address = "material:large/1" },
+                Source = "Большой документ", Title = "Большой документ", Text = longText
+            },
+            new()
+            {
+                ChunkId = "source-2",
+                Doc = new HitDoc { Id = "material:small", Version = 1, Address = "material:small/1" },
+                Source = "Короткий документ", Title = "Короткий документ", Text = "Короткий факт [2]."
+            }
+        };
+        var messages = PromptBuilder.Build("Вопрос?", sources, 200);
+        Assert.Equal(2, messages.Count);
+        Assert.Contains("[1]", messages[1].Content);
+        Assert.Contains("[2]", messages[1].Content);
+        Assert.True(TextUtil.EstimateTokens(messages[1].Content) <= 220);
+    }
+
     /// <summary>Цитаты проверяются до сохранения: неизвестный номер и чужой документ отклоняются.</summary>
     [Fact]
     public void CitationValidation()

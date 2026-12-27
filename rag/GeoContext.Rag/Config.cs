@@ -94,7 +94,7 @@ public sealed class StorageOptions
 /// <summary>Режим провайдеров.</summary>
 public sealed class ProviderOptions
 {
-    /// <summary>fake или real.</summary>
+    /// <summary>fake, real или minimal (только генерация по явным источникам).</summary>
     public string Mode { get; set; } = "fake";
 }
 

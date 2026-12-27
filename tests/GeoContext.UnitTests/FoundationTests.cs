@@ -138,26 +138,43 @@ public class FoundationTests
         Assert.Equal(FoundationContent.Parse<QuestionContent>(question.Content).Text, snapshot.Text);
     }
 
-    /// <summary>Назначение вопроса заменяет прежнюю ссылку, пустой и множественный состав запрещены.</summary>
+    /// <summary>Вопросы добавляются в конец состава, состав и порядок меняются списком, пустой состав запрещён.</summary>
     [Fact]
-    public void ResearchAndTemplateRequireExactlyOneQuestion()
+    public void ResearchAndTemplateAcceptMultipleQuestionsAndRejectEmptyComposition()
     {
         using var world = new TestWorld();
         var service = world.Service;
         var did = world.A;
-        var start = service.StartResearch(did, new StartResearchInput("empty", "Проверка"));
-        var old = start.Question!.Key;
+        var policy = Policy(view: true, use: true, derive: true, supplement: true);
+        var start = service.StartResearch(did, new StartResearchInput("empty", "Проверка", Policy: policy));
+        var first = start.Question!.Key;
         var added = service.AddQuestionToResearch(did, start.Research.Key,
             new AddQuestionInput("Другой вопрос?"), start.Research.Etag);
-        Assert.Equal(added.Question.Key, Assert.Single(added.Research.Links));
-        Assert.Equal(old, Assert.Single(service.GetObject(did, start.Research.Key).Links));
-        var linked = service.LinkQuestionToResearch(did, added.Research.Key, new LinkQuestionInput(old), added.Research.Etag);
-        Assert.Equal(old, Assert.Single(linked.Links));
+        Assert.Equal(2, added.Research.Links.Length);
+        Assert.Equal(first, added.Research.Links[0]);
+        Assert.Equal(added.Question.Key, added.Research.Links[1]);
+        Assert.Equal(first, Assert.Single(service.GetObject(did, start.Research.Key).Links));
+
+        var donor = service.StartResearch(did, new StartResearchInput("empty", "Донор", Policy: policy));
+        var third = donor.Question!.Key;
+        var linked = service.LinkQuestionToResearch(did, added.Research.Key,
+            new LinkQuestionInput(third), added.Research.Etag);
+        Assert.Equal(3, linked.Links.Length);
+        Assert.Equal(third, linked.Links[2]);
+        Assert.Equal(422, Assert.Throws<FoundationException>(() => service.LinkQuestionToResearch(did, linked.Key,
+            new LinkQuestionInput(third), linked.Etag)).Status);
+
+        var reordered = service.UpdateResearch(did, linked.Key,
+            new UpdateResearchInput(Questions: [third, first, added.Question.Key]), linked.Etag);
+        Assert.Equal(new[] { third, first, added.Question.Key }, reordered.Links);
+        Assert.Equal(3, service.GetObject(did, linked.Key).Links.Length);
+
         var count = world.Store.ReadObjects().Length;
-        foreach (List<Address> questions in new List<Address>[] { [], [old, added.Question.Key] })
+        foreach (List<Address> questions in new List<Address>[]
+                 { [], [first, added.Question.Key, first] })
         {
-            Assert.Equal(422, Assert.Throws<FoundationException>(() => service.UpdateResearch(did, linked.Key,
-                new UpdateResearchInput(Questions: questions), linked.Etag)).Status);
+            Assert.Equal(422, Assert.Throws<FoundationException>(() => service.UpdateResearch(did, reordered.Key,
+                new UpdateResearchInput(Questions: questions), reordered.Etag)).Status);
             foreach (var type in new[] { ObjectTypes.Research, ObjectTypes.Template })
             {
                 var content = FoundationContent.ToElement(new { title = "Пример", questions });
@@ -166,11 +183,22 @@ public class FoundationTests
             }
         }
         Assert.Equal(count, world.Store.ReadObjects().Length);
+
+        var template = service.CreateTemplateFromResearch(did, reordered.Key,
+            new CreateTemplateInput("Заготовка с вопросами"));
+        var templateContent = FoundationContent.Parse<TemplateContent>(
+            service.GetTyped(did, ObjectTypes.Template, template.Key).Content);
+        Assert.Equal(3, templateContent.Questions.Count);
+        var fromTemplate = service.StartResearch(did, new StartResearchInput("template", Template: template.Key));
+        var clonedContent = FoundationContent.Parse<ResearchContent>(
+            service.GetTyped(did, ObjectTypes.Research, fromTemplate.Research.Key).Content);
+        Assert.Equal(3, clonedContent.Questions.Count);
+        Assert.Equal(3, clonedContent.Questions.Select(x => x.Id).Distinct().Count());
     }
 
-    /// <summary>Архив с несколькими вопросами читается, а запуск требует явного выбора одного.</summary>
+    /// <summary>Архивное исследование с несколькими вопросами запускается без выбора одного.</summary>
     [Fact]
-    public void LegacyResearchKeepsAllQuestionsUntilExplicitSelection()
+    public void LegacyResearchWithMultipleQuestionsRunsWithAllQuestions()
     {
         using var world = new TestWorld();
         var service = world.Service;
@@ -192,12 +220,13 @@ public class FoundationTests
             Signatures = [world.Signer.Sign(did, hash, SignatureRoles.Author, legacy.CreatedAt)]
         });
         var archived = service.GetObject(did, legacy.Key);
-        Assert.Equal(422, Assert.Throws<FoundationException>(() => service.RunResearch(did, archived.Key)).Status);
-        var selected = service.UpdateResearch(did, archived.Key, new UpdateResearchInput(Questions: [second.Key]),
-            archived.Etag);
-        Assert.Equal(legacy.Key, selected.Previous);
-        Assert.Equal(second.Key, Assert.Single(selected.Links));
-        Assert.NotNull(service.RunResearch(did, selected.Key).Report);
+        Assert.Equal(2, archived.Links.Length);
+        var outcome = service.RunResearch(did, archived.Key);
+        Assert.NotNull(outcome.Report);
+        var run = FoundationContent.Parse<RunContent>(outcome.Run.Content);
+        Assert.Equal(2, run.Questions.Length);
+        var report = FoundationContent.Parse<ReportContent>(outcome.Report!.Content);
+        Assert.Equal(2, report.Answers.Length);
         Assert.Equal(2, service.GetObject(did, legacy.Key).Links.Length);
     }
 

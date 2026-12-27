@@ -30,7 +30,7 @@ geocontext/
   rag/
     GeoContext.Rag/               # ASP.NET Core .NET 10: Program.cs, Service.cs, Config.cs
       Ingestion/                  # извлечение, очистка, чанкинг, эмбеддинги, запись
-      Parsing/                    # TXT, MD, HTML, DOCX и простой PDF
+      Parsing/                    # TXT, MD, HTML, DOCX и текстовый слой PDF (PdfPig, исходные номера страниц)
       Chunking/                   # разбиение на фрагменты
       Embeddings/                 # dense-эмбеддинги
       Indexing/                   # IndexResolver: shared / per_owner, версии коллекций

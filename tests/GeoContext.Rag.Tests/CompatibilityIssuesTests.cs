@@ -81,6 +81,7 @@ public class CompatibilityIssuesTests
             db.Tickets.Add(new Ticket(Store.Digest(ownerCookieToken), ownerDid, long.MaxValue));
             db.SaveChanges();
         }
+        app.MapFoundation(ViewerEndpoints.SessionCookie, directory);
         app.MapCompatibility(deployment, signer, directory);
         app.Urls.Add("http://127.0.0.1:0");
         await app.StartAsync();
@@ -91,6 +92,51 @@ public class CompatibilityIssuesTests
             App = app, Client = client, Cookie = "__Host-geo=" + ownerCookieToken,
             ServiceKey = serviceKey, SignerKey = signerKey
         };
+    }
+
+    /// <summary>Проверяет извлечение текста, сохранение номеров страниц и возврат точного оригинала.</summary>
+    [Fact]
+    public async Task PdfUploadPreservesOriginalAndPhysicalPageNumbers()
+    {
+        using var folder = new Temp();
+        var builder = new UglyToad.PdfPig.Writer.PdfDocumentBuilder();
+        var font = builder.AddStandard14Font(UglyToad.PdfPig.Fonts.Standard14Fonts.Standard14Font.Helvetica);
+        builder.AddPage(300, 400).AddText("First page", 12, new UglyToad.PdfPig.Core.PdfPoint(20, 200), font);
+        builder.AddPage(300, 400);
+        builder.AddPage(300, 400).AddText("Last page", 12, new UglyToad.PdfPig.Core.PdfPoint(20, 200), font);
+        var bytes = builder.Build();
+        var path = Path.Combine(folder.Path, "test.pdf");
+        await File.WriteAllBytesAsync(path, bytes);
+        var pages = Extractor.Extract(new FileInfo(path));
+        Assert.Equal([1, 3], pages.Select(page => page.Page!.Value).ToArray());
+        Assert.Contains("Last page", pages[1].Text);
+
+        await using var app = await Build(folder.Path, "did:test:alice", Store.Token());
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(bytes), "file", "test.pdf");
+        var upload = await app.Client.PostAsync("/api/v1/materials/", form);
+        Assert.Equal(HttpStatusCode.Created, upload.StatusCode);
+        using var material = JsonDocument.Parse(await upload.Content.ReadAsStringAsync());
+        var id = material.RootElement.GetProperty("key").GetProperty("id").GetGuid();
+        var url = $"/api/v1/materials/{id}/1/content";
+        Assert.Equal(bytes, await app.Client.GetByteArrayAsync(url));
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 3);
+        using var partial = await app.Client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.PartialContent, partial.StatusCode);
+        Assert.Equal(bytes[..4], await partial.Content.ReadAsByteArrayAsync());
+        app.Client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString("N"));
+        using var v2 = await app.Client.PostAsync("/api/v2/materials/pdf", form);
+        Assert.Equal(HttpStatusCode.Created, v2.StatusCode);
+        using var signed = JsonDocument.Parse(await v2.Content.ReadAsStringAsync());
+        Assert.Contains("Last page", signed.RootElement.GetProperty("content").GetProperty("text").GetString());
+        var originalUrl = v2.Headers.Location + "/pdf";
+        Assert.Equal(bytes, await app.Client.GetByteArrayAsync(originalUrl));
+        using var replay = await app.Client.PostAsync("/api/v2/materials/pdf", form);
+        Assert.Equal(v2.Headers.Location, replay.Headers.Location);
+        app.Client.DefaultRequestHeaders.Remove("Cookie");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client.GetAsync(originalUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client.GetAsync(url)).StatusCode);
     }
 
     private static ObjectView CreateVersions(FoundationService service, string actor, string title, int versions)

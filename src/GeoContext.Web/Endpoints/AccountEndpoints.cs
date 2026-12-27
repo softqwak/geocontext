@@ -94,7 +94,10 @@ internal static class AccountEndpoints
             var models = BuildModels(service, rag, health);
             var ragConfigured = rag.Enabled;
             var ragAvailable = ragConfigured && health != null;
-            var modelsReady = ragConfigured && health?.Embedding == true && health?.Reranker == true;
+            var minimal = IsMinimal(health);
+            var modelsReady = ragConfigured && (minimal
+                ? health?.Generation == true
+                : health?.Embedding == true && health?.Reranker == true);
             var ragStatus = !ragConfigured ? "disabled"
                 : !ragAvailable ? "down"
                 : modelsReady ? "ok" : "degraded";
@@ -341,27 +344,34 @@ internal static class AccountEndpoints
         _ => "Не удалось добавить агента."
     };
 
+    private static bool IsMinimal(RagHealthResult? health) =>
+        string.Equals(health?.Mode, "minimal", StringComparison.OrdinalIgnoreCase);
+
     private static object BuildModels(AccountService service, RagSettings rag, RagHealthResult? health)
     {
         var config = service.GetRagConfig();
         var keyStatus = service.GetLlmKeyStatus();
-        var embeddingReady = rag.Enabled && health?.Embedding == true;
-        var rerankerReady = rag.Enabled && health?.Reranker == true;
+        var minimal = IsMinimal(health);
+        var generationReady = rag.Enabled && health?.Generation == true;
+        var embeddingReady = rag.Enabled && !minimal && health?.Embedding == true;
+        var rerankerReady = rag.Enabled && !minimal && health?.Reranker == true;
         var provider = keyStatus.Configured ? keyStatus.Provider : config.Provider;
         var model = keyStatus.Configured ? keyStatus.Model : config.GenerationModel;
         var status = !rag.Enabled ? "disabled"
+            : minimal ? (generationReady ? "ok" : "down")
             : embeddingReady && rerankerReady ? "ok"
             : embeddingReady || rerankerReady ? "degraded" : "down";
         return new
         {
             checkedAt = DateTimeOffset.UtcNow,
             status,
+            mode = minimal ? "minimal" : "full",
             embedding = new
             {
                 role = "embedding",
                 model = health?.EmbeddingModel.Model ?? config.EmbeddingModel,
                 ready = embeddingReady,
-                active = true,
+                active = !minimal,
                 dimensions = health?.EmbeddingModel.Dimensions,
                 source = health?.EmbeddingModel.Source ?? "local"
             },
@@ -370,7 +380,7 @@ internal static class AccountEndpoints
                 role = "reranker",
                 model = health?.RerankerModel.Model ?? "bge-reranker-v2-m3",
                 ready = rerankerReady,
-                active = true,
+                active = !minimal,
                 dimensions = (int?)null,
                 source = health?.RerankerModel.Source ?? "local"
             },
@@ -379,7 +389,8 @@ internal static class AccountEndpoints
                 provider,
                 model,
                 external = provider != "local",
-                keyConfigured = keyStatus.Configured
+                keyConfigured = keyStatus.Configured,
+                ready = minimal ? generationReady : (bool?)null
             }
         };
     }

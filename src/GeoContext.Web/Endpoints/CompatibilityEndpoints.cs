@@ -35,10 +35,43 @@ internal static class CompatibilityEndpoints
         });
         app.MapDelete("/api/v1/session", (HttpContext ctx, Store db, Journal journal) =>
             ViewerEndpoints.Logout(ctx, db, journal));
+        app.MapGet("/api/v1/session/avatar", async (HttpContext ctx, Store db, CancellationToken cancellationToken) =>
+        {
+            if (db.Read(ctx.Request.Cookies[ViewerEndpoints.SessionCookie], Now()) is not Ticket ticket)
+                return Results.Unauthorized();
+            if (!directory.AllowsSession(ticket.Subject))
+                return Results.Json(new
+                {
+                    type = "urn:geocontext:problem:forbidden",
+                    title = "forbidden",
+                    status = 403,
+                    code = "forbidden",
+                    detail = "Доверие к агенту отозвано."
+                }, statusCode: 403, contentType: "application/problem+json");
+            var origin = directory.FindUrl(ticket.Subject);
+            var avatar = origin is null
+                ? null
+                : await AvatarAsync(ctx, origin, cancellationToken);
+            return Results.Ok(new { avatar });
+        });
         app.MapGet("/api/v1/session/agents", () => Results.Ok(new
         {
             items = directory.LoginAgents().Select(a => new { name = a.Name, url = a.Url }).ToArray()
         }));
+        app.MapGet("/api/v1/session/agents/avatars", async (HttpContext ctx, CancellationToken cancellationToken) =>
+        {
+            var agents = directory.LoginAgents();
+            var cache = ctx.RequestServices.GetService<AgentAvatarCache>();
+            var discovery = ctx.RequestServices.GetService<IAgentDiscovery>() ?? AgentDiscovery.Default;
+            var avatars = cache is not null
+                ? await cache.GetManyAsync(agents.Select(a => a.Url), cancellationToken)
+                : await Task.WhenAll(agents.Select(async a =>
+                    (await discovery.DiscoverAsync(a.Url, cancellationToken))?.Avatar));
+            return Results.Ok(new
+            {
+                items = agents.Select((a, index) => new { url = a.Url, avatar = avatars[index] }).ToArray()
+            });
+        });
         var login = app.MapGet("/api/v1/session/login", async (HttpContext ctx, Store db, Journal journal, string? agent) =>
         {
             if (string.IsNullOrWhiteSpace(agent))
@@ -115,17 +148,23 @@ internal static class CompatibilityEndpoints
             return Results.Ok(MaterialView(service.GetTyped(ticket.Subject, ObjectTypes.Material, key), Number(store, key)));
         });
         materials.MapGet("/{id:guid}/{version}/content", (Guid id, VersionId version, HttpContext http,
-            FoundationService service, IFoundationStore store) =>
+            FoundationService service, IFoundationStore store, IDocumentStorage files) =>
         {
             var ticket = (Ticket)http.Items["user"]!;
             var view = service.GetTyped(ticket.Subject, ObjectTypes.Material, Resolve(store, id, version));
             var type = ContentString(view, "mediaType", "text/plain");
+            if (type == "application/pdf")
+            {
+                var bytes = service.ReadPdf(ticket.Subject, view.Key, files);
+                http.Response.Headers.CacheControl = "private, no-store";
+                return bytes == null ? Results.NotFound() : Results.File(bytes, type, enableRangeProcessing: true);
+            }
             if (view.Content.TryGetProperty("geoJson", out var geo) && geo.ValueKind != JsonValueKind.Null &&
                 geo.ValueKind != JsonValueKind.Undefined)
                 return Results.Text(geo.GetRawText(), "application/geo+json");
             return Results.Text(ContentString(view, "text", ""), type);
         });
-        var upload = materials.MapPost("/", async (HttpContext http, FoundationService service, RagSettings settings) =>
+        var upload = materials.MapPost("/", async (HttpContext http, FoundationService service, RagSettings settings, IDocumentStorage files) =>
         {
             var ticket = (Ticket)http.Items["user"]!;
             var sizeFeature = http.Features.Get<IHttpMaxRequestBodySizeFeature>();
@@ -140,6 +179,13 @@ internal static class CompatibilityEndpoints
                 if (file.Length > Math.Min(settings.MaxUploadBytes, 25 * 1024 * 1024))
                     return Results.StatusCode(413);
                 var name = Path.GetFileName(file.FileName);
+                if (name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || file.ContentType == "application/pdf")
+                {
+                    using var buffer = new MemoryStream();
+                    await file.CopyToAsync(buffer, http.RequestAborted);
+                    var pdf = service.CreatePdf(ticket.Subject, name, buffer.ToArray(), null, files);
+                    return Results.Json(MaterialView(pdf, 1), statusCode: 201);
+                }
                 var geo = name.EndsWith(".geojson", StringComparison.OrdinalIgnoreCase);
                 JsonElement? geoJson = null;
                 string? text = null;
@@ -180,6 +226,14 @@ internal static class CompatibilityEndpoints
             }
         }).DisableAntiforgery();
         if (deployment.Public) upload.RequireRateLimiting("upload");
+    }
+
+    private static async Task<string?> AvatarAsync(HttpContext ctx, string origin, CancellationToken cancellationToken)
+    {
+        var cache = ctx.RequestServices.GetService<AgentAvatarCache>();
+        if (cache is not null) return await cache.GetAsync(origin, cancellationToken);
+        var discovery = ctx.RequestServices.GetService<IAgentDiscovery>() ?? AgentDiscovery.Default;
+        return (await discovery.DiscoverAsync(origin, cancellationToken))?.Avatar;
     }
 
     private static string ShortDid(string did) => did.Length <= 24 ? did : did[..16] + "…" + did[^4..];

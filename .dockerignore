@@ -2,6 +2,7 @@
 !Dockerfile
 !src/**
 !tests/**
+!tools/GeoContext.Layers/**
 !rag/GeoContext.Rag/**
 !contracts/**
 !deploy/rag/README.md

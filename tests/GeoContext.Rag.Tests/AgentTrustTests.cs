@@ -263,6 +263,76 @@ public class AgentTrustTests
         Assert.Null(await new AgentDiscovery(invalid).DiscoverAsync("https://agent.test"));
     }
 
+    /// <summary>Кибервизитка с аватаром больше 64 КБ читается, приоритет у полноразмерного аватара.</summary>
+    [Fact]
+    public async Task DiscoveryReadsAvatarFromLargeCybercard()
+    {
+        var did = NewDid();
+        var full = "data:image/jpeg;base64," + new string('A', 100_000);
+        var thumb = "data:image/png;base64,QUJD";
+        var body = JsonSerializer.Serialize(new
+        {
+            did,
+            principalName = "Агент с аватаром",
+            humanLayer = new { avatarFull = full, avatarThumb = thumb },
+            properties = new { avatarThumb = "data:image/png;base64,BBBB" }
+        });
+        Assert.True(body.Length > 64 * 1024);
+        var handler = new StubHandler(new Dictionary<string, (HttpStatusCode, string)>
+        {
+            ["https://agent.test/api/agents/cybercard"] = (HttpStatusCode.OK, body)
+        });
+        var found = await new AgentDiscovery(handler).DiscoverAsync("https://agent.test");
+        Assert.NotNull(found);
+        Assert.Equal(full, found!.Avatar);
+
+        var fallbackBody = JsonSerializer.Serialize(new
+        {
+            did,
+            humanLayer = new { avatarFull = "data:image/svg+xml;base64,PHN2Zz4=", avatarThumb = thumb }
+        });
+        var fallbackHandler = new StubHandler(new Dictionary<string, (HttpStatusCode, string)>
+        {
+            ["https://agent.test/api/agents/cybercard"] = (HttpStatusCode.OK, fallbackBody)
+        });
+        var fallback = await new AgentDiscovery(fallbackHandler).DiscoverAsync("https://agent.test");
+        Assert.NotNull(fallback);
+        Assert.Equal(thumb, fallback!.Avatar);
+
+        var unsafeBody = JsonSerializer.Serialize(new
+        {
+            did,
+            humanLayer = new { avatarThumb = "data:image/svg+xml;base64,PHN2Zz4=" }
+        });
+        var unsafeHandler = new StubHandler(new Dictionary<string, (HttpStatusCode, string)>
+        {
+            ["https://agent.test/api/agents/cybercard"] = (HttpStatusCode.OK, unsafeBody)
+        });
+        var withoutAvatar = await new AgentDiscovery(unsafeHandler).DiscoverAsync("https://agent.test");
+        Assert.NotNull(withoutAvatar);
+        Assert.Null(withoutAvatar!.Avatar);
+    }
+
+    /// <summary>Кэш аватаров не запрашивает визитку повторно и запоминает недоступность агента.</summary>
+    [Fact]
+    public async Task AvatarCacheDeduplicatesAndCachesFailures()
+    {
+        var avatar = "data:image/png;base64,QUJD";
+        var discovery = new StubDiscovery(new Dictionary<string, DiscoveredAgent>
+        {
+            ["https://agent.test"] = new(NewDid(), "Агент", Avatar: avatar)
+        });
+        var cache = new AgentAvatarCache(discovery);
+        Assert.Equal(avatar, await cache.GetAsync("https://agent.test"));
+        Assert.Equal(avatar, await cache.GetAsync("https://agent.test"));
+        Assert.Equal(1, discovery.Calls);
+        Assert.Null(await cache.GetAsync("https://missing.test"));
+        Assert.Null(await cache.GetAsync("https://missing.test"));
+        Assert.Equal(2, discovery.Calls);
+        Assert.Null(await cache.GetAsync("http://insecure"));
+        Assert.Equal(2, discovery.Calls);
+    }
+
     /// <summary>Обнаружение DID не обращается к локальным и служебным сетевым адресам.</summary>
     [Fact]
     public void DiscoveryRejectsPrivateAndServiceAddresses()
@@ -399,6 +469,7 @@ public class AgentTrustTests
             Assert.False(app.Directory.IsOwnerDid(autoDid));
             Assert.True(app.Directory.IsTrustedDid(autoDid));
             Assert.True(app.Directory.AllowsSession(autoDid));
+            Assert.DoesNotContain(app.Directory.LoginAgents(), agent => agent.Url == "https://auto-agent.test");
             Assert.Equal(1, discovery.Calls);
             Assert.Empty(app.Directory.Requests());
             Assert.Equal(1, AuditCount(app.App.Services, AuditEvent.AgentTrusted));

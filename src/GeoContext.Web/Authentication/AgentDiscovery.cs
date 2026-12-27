@@ -8,7 +8,8 @@ namespace GeoContext;
 /// <param name="Did">DID агента формата did:cybercore:...</param>
 /// <param name="Name">Необязательное отображаемое имя из кибервизитки или списка агента.</param>
 /// <param name="LegacyV1">Агент поддерживает только совместимый вход VIEWER-ASSERTION/1.</param>
-internal sealed record DiscoveredAgent(string Did, string? Name, bool LegacyV1 = false);
+/// <param name="Avatar">Безопасный data URL аватара из кибервизитки или null.</param>
+internal sealed record DiscoveredAgent(string Did, string? Name, bool LegacyV1 = false, string? Avatar = null);
 
 /// <summary>Автоматическое получение DID агента по его HTTPS-origin.</summary>
 internal interface IAgentDiscovery
@@ -27,7 +28,9 @@ internal interface IAgentDiscovery
 /// </summary>
 internal sealed class AgentDiscovery : IAgentDiscovery
 {
-    private const int MaxResponseBytes = 64 * 1024;
+    private const int MaxCardBytes = 1024 * 1024;
+    private const int MaxListBytes = 64 * 1024;
+    private const int MaxAvatarChars = 512 * 1024;
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan TotalTimeout = TimeSpan.FromSeconds(5);
     private static readonly Lazy<AgentDiscovery> Shared = new(() => new AgentDiscovery());
@@ -63,14 +66,14 @@ internal sealed class AgentDiscovery : IAgentDiscovery
             timeout.CancelAfter(TotalTimeout);
             try
             {
-                using (var card = await GetJsonAsync(new Uri(baseUri, "/api/agents/cybercard"), timeout.Token))
+                using (var card = await GetJsonAsync(new Uri(baseUri, "/api/agents/cybercard"), MaxCardBytes, timeout.Token))
                 {
                     if (card is not null && TryReadCard(card.RootElement, out var agent))
                         found = agent;
                 }
                 if (found is null)
                 {
-                    using var list = await GetJsonAsync(new Uri(baseUri, "/api/agents"), timeout.Token);
+                    using var list = await GetJsonAsync(new Uri(baseUri, "/api/agents"), MaxListBytes, timeout.Token);
                     if (list is not null && TryReadList(list.RootElement, canonical, out var agent))
                         found = agent;
                 }
@@ -125,7 +128,7 @@ internal sealed class AgentDiscovery : IAgentDiscovery
         return host.Length <= 200 ? host : host[..200];
     }
 
-    private async Task<JsonDocument?> GetJsonAsync(Uri uri, CancellationToken cancellationToken)
+    private async Task<JsonDocument?> GetJsonAsync(Uri uri, int maxBytes, CancellationToken cancellationToken)
     {
         try
         {
@@ -134,14 +137,14 @@ internal sealed class AgentDiscovery : IAgentDiscovery
             request.Headers.UserAgent.ParseAdd("GeoContext-AgentDiscovery/1");
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             if (!response.IsSuccessStatusCode) return null;
-            if (response.Content.Headers.ContentLength is > MaxResponseBytes) return null;
+            if (response.Content.Headers.ContentLength is long contentLength && contentLength > maxBytes) return null;
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             using var buffer = new MemoryStream();
-            var chunk = new byte[4096];
+            var chunk = new byte[16 * 1024];
             int read;
             while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
             {
-                if (buffer.Length + read > MaxResponseBytes) return null;
+                if (buffer.Length + read > maxBytes) return null;
                 buffer.Write(chunk, 0, read);
             }
             return JsonDocument.Parse(buffer.ToArray());
@@ -157,8 +160,58 @@ internal sealed class AgentDiscovery : IAgentDiscovery
         agent = default!;
         if (root.ValueKind != JsonValueKind.Object || !TryReadDid(root, out var did)) return false;
         var name = CleanName(ReadString(root, "principalName")) ?? CleanName(ReadString(root, "name"));
-        agent = new DiscoveredAgent(did, name);
+        agent = new DiscoveredAgent(did, name, Avatar: ReadAvatar(root));
         return true;
+    }
+
+    private static string? ReadAvatar(JsonElement root)
+    {
+        string?[] candidates =
+        [
+            ReadNested(root, "humanLayer", "avatarFull"),
+            ReadNested(root, "humanLayer", "avatarThumb"),
+            ReadNested(root, "properties", "avatarFull"),
+            ReadNested(root, "properties", "avatarThumb")
+        ];
+        foreach (var candidate in candidates)
+        {
+            var avatar = CleanAvatar(candidate);
+            if (avatar is not null) return avatar;
+        }
+        return null;
+    }
+
+    private static string? ReadNested(JsonElement root, string container, string name) =>
+        TryGet(root, container, out var value) && value.ValueKind == JsonValueKind.Object
+            ? ReadString(value, name)
+            : null;
+
+    private static string? CleanAvatar(string? value)
+    {
+        var avatar = value?.Trim() ?? string.Empty;
+        if (avatar.Length == 0 || avatar.Length > MaxAvatarChars) return null;
+        const string prefix = "data:image/";
+        const string suffix = ";base64";
+        if (!avatar.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+        var comma = avatar.IndexOf(',');
+        if (comma < prefix.Length + suffix.Length || !avatar[..comma].EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            return null;
+        var media = avatar[prefix.Length..(comma - suffix.Length)].ToLowerInvariant();
+        if (media is not ("png" or "jpeg" or "jpg" or "webp" or "gif" or "avif")) return null;
+        var payload = avatar[(comma + 1)..];
+        if (payload.Length == 0 || payload.Length % 4 == 1) return null;
+        var padding = payload.EndsWith("==", StringComparison.Ordinal) ? 2
+            : payload.EndsWith('=') ? 1 : 0;
+        if (payload.Length == padding) return null;
+        if (padding > 0 && payload.Length % 4 != 0) return null;
+        for (var index = 0; index < payload.Length - padding; index++)
+        {
+            var symbol = payload[index];
+            if (symbol is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '+' or '/')
+                continue;
+            return null;
+        }
+        return "data:image/" + media + ";base64," + payload;
     }
 
     private static bool TryReadList(JsonElement root, string origin, out DiscoveredAgent agent)

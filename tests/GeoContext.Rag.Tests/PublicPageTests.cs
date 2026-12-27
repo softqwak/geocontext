@@ -22,7 +22,8 @@ public class PublicPageTests
         Assert.Contains("prefers-reduced-motion: reduce", html);
         Assert.Contains("id=\"features\"", html);
         Assert.Contains("class=\"brand-mark\"", html);
-        Assert.Contains("◎", html);
+        Assert.Contains("M12.83 2.18", html);
+        Assert.DoesNotContain("◎", html);
         Assert.DoesNotContain("<nav", html, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("id=\"links\"", html);
         Assert.DoesNotContain("trust-bar", html);
@@ -61,6 +62,36 @@ public class PublicPageTests
         Assert.Contains("animation-timeline: scroll(root)", html);
         Assert.Contains("animation-timeline: view()", html);
         Assert.Contains("prefers-reduced-motion: no-preference", html);
+    }
+
+    /// <summary>Удержание кнопки кабинета постепенно возвращает цвет элементам витрины без сценариев.</summary>
+    [Fact]
+    public void ShowcaseCabinetHoldRestoresColorsScriptlessly()
+    {
+        var html = PublicPage.Html(SampleDid);
+
+        Assert.Contains("btn-cabinet", html);
+        Assert.Contains(":root:has(.btn-cabinet:active)", html);
+        Assert.Contains("@property --bg", html);
+        Assert.Contains("@property --parcel", html);
+        Assert.Contains(":root:has(#theme-dark:checked):has(.btn-cabinet:active)", html);
+        Assert.Contains("--grad-3: #16a34a", html);
+        Assert.Contains("--grad-3: #67d3e8", html);
+        Assert.Contains("--tint-1: #7cb8ff", html);
+        Assert.Contains(".map-card:hover", html);
+        Assert.Contains(".visual-card:hover", html);
+        Assert.Contains("transition-duration: 1.15s; transition-delay: .55s", html);
+        Assert.Contains("transition-duration: 1.5s", html);
+        Assert.Contains("transition-delay: .3s", html);
+        Assert.Contains("@keyframes sectionBloom", html);
+        Assert.Contains("animation: sectionBloom linear both", html);
+        Assert.Contains(".hero:hover::before", html);
+        Assert.Contains(".hero:active::before", html);
+        Assert.Contains(".map-card .doc-row:hover", html);
+        Assert.Contains("1.1s cubic-bezier(.22, 1, .36, 1)", html);
+        Assert.Contains("prefers-reduced-motion: reduce", html);
+        Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("onclick=", html, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Идентификатор узла экранируется и выводится в витрине один раз.</summary>

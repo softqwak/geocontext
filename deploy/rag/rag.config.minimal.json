@@ -1,0 +1,65 @@
+{
+  "service": {
+    "host": "0.0.0.0",
+    "port": 8000,
+    "data_dir": "/var/lib/geocontext-rag",
+    "originals_root": "/originals/documents",
+    "token_secret_file": "/run/secrets/rag_scope_secret",
+    "token_ttl_seconds": 60,
+    "index_version": "v1",
+    "log_dir": "/var/lib/geocontext-rag/logs",
+    "query_wait_seconds": 30
+  },
+  "storage": {
+    "strategy": "shared",
+    "collection_prefix": "rag_chunks"
+  },
+  "providers": {
+    "mode": "minimal"
+  },
+  "ollama": {
+    "url": "http://rag-relay:11434",
+    "embed_model": "bge-m3",
+    "embed_dim": 1024,
+    "embed_batch_size": 16,
+    "keep_alive": "5m"
+  },
+  "qdrant": {
+    "url": "http://qdrant:6333",
+    "dense_limit": 30,
+    "sparse_limit": 30,
+    "rrf_k": 60,
+    "hnsw_ef": 96,
+    "fusion_limit": 25,
+    "timeout_sec": 10
+  },
+  "modes": {
+    "fast": {
+      "model": "qwen2.5:7b-instruct",
+      "temperature": 0.1,
+      "num_ctx": 4096,
+      "rerank_candidates": 12
+    },
+    "quality": {
+      "model": "qwen2.5:7b-instruct",
+      "temperature": 0.1,
+      "num_ctx": 4096,
+      "rerank_candidates": 12
+    },
+    "russian": {
+      "model": "qwen2.5:7b-instruct",
+      "temperature": 0.1,
+      "num_ctx": 4096,
+      "rerank_candidates": 12
+    }
+  },
+  "llm": {
+    "max_tokens": 500,
+    "keep_alive": "5m",
+    "timeout_sec": 120,
+    "prompt_version": "v1"
+  },
+  "openai": {
+    "base_url": "http://rag-relay:11435/v1"
+  }
+}

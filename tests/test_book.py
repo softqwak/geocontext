@@ -18,7 +18,10 @@ class BookTests(unittest.TestCase):
             with self.subTest(page=name):
                 body = (BOOK / name).read_text(encoding="utf-8")
                 for target in re.findall(r"\]\(([^)]+)\)", body):
-                    self.assertIn(target, pages)
+                    if target.startswith(("http://", "https://", "mailto:", "#")):
+                        continue
+                    local = target.split("#", 1)[0]
+                    self.assertTrue((BOOK / local).is_file(), target)
                 if i:
                     footer = body.split("---\n")[-1]
                     self.assertIn("(README.md)", footer)

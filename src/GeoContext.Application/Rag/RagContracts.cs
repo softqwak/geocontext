@@ -43,8 +43,11 @@ public sealed record RagModelHealth(string? Model, bool Ready, int? Dimensions, 
 /// <param name="Qdrant">Доступно ли векторное хранилище.</param>
 /// <param name="EmbeddingModel">Сведения о модели эмбеддингов.</param>
 /// <param name="RerankerModel">Сведения о реранкере.</param>
+/// <param name="Generation">Доступна ли модель генерации по явным источникам.</param>
+/// <param name="Mode">Режим сервиса: full или minimal.</param>
 public sealed record RagHealthResult(bool Embedding, bool Reranker, bool Qdrant,
-    RagModelHealth EmbeddingModel, RagModelHealth RerankerModel);
+    RagModelHealth EmbeddingModel, RagModelHealth RerankerModel,
+    bool Generation = false, string? Mode = null);
 
 /// <summary>Область доступа, для которой подписывается scope-токен.</summary>
 /// <param name="OwnerDid">DID владельца из сессии.</param>

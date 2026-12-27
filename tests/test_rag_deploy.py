@@ -64,6 +64,19 @@ class RagDeploy(unittest.TestCase):
         self.assertEqual(secret, "change-me-local-dev-secret-not-for-production")
         self.assertFalse((ROOT / "deploy/rag/scope_secret").exists())
 
+    def test_minimal_rag_config_and_production_wiring(self):
+        config = json.loads((ROOT / "deploy/rag/rag.config.minimal.json").read_text(encoding="utf-8"))
+        self.assertEqual(config["providers"]["mode"], "minimal")
+        self.assertEqual(config["ollama"]["url"], "http://rag-relay:11434")
+        self.assertEqual(config["modes"]["fast"]["model"], "qwen2.5:7b-instruct")
+        self.assertEqual(config["service"]["token_secret_file"], "/run/secrets/rag_scope_secret")
+        compose = (ROOT / "deploy/production/compose.yaml").read_text(encoding="utf-8")
+        for marker in ("geocontext-prod-rag", "geocontext-prod-rag-relay", "rag.config.minimal.json",
+                       "Rag__Enabled", "Rag__SecretFile", "geocontext-prod-rag-net", "geocontext-prod-rag-egress",
+                       "OLLAMA_UPSTREAM", "host.docker.internal:host-gateway"):
+            self.assertIn(marker, compose)
+        self.assertNotIn("ports:", compose.split("services:", 1)[1].split("networks:", 1)[0])
+
     def test_rag_project_is_dotnet(self):
         project = (ROOT / "rag/GeoContext.Rag/GeoContext.Rag.csproj").read_text(encoding="utf-8")
         self.assertIn('Sdk="Microsoft.NET.Sdk.Web"', project)

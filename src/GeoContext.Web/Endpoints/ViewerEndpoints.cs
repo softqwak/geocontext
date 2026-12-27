@@ -146,6 +146,7 @@ internal static class ViewerEndpoints
         HttpMethods.IsGet(method) && path == "/health"
         || HttpMethods.IsGet(method) && path == "/api/v1/session/login" && deployment.ViewerV2
         || HttpMethods.IsGet(method) && path == "/api/v1/session/agents" && deployment.ViewerV2
+        || HttpMethods.IsGet(method) && path == "/api/v1/session/agents/avatars" && deployment.ViewerV2
         || HttpMethods.IsPost(method) && path == "/auth/start" && deployment.ViewerV2
         || HttpMethods.IsPost(method) && path == ViewerV2.ExchangePath && deployment.ViewerV2
         || HttpMethods.IsPost(method) && path == "/api/auth/logout"
@@ -186,7 +187,7 @@ internal static class ViewerEndpoints
                         .RequireHost(HostOf(deployment.Origin));
                     return;
                 }
-                app.MapMethods("/", ["GET", "HEAD"], (HttpContext ctx) =>
+                app.MapMethods("/", ["GET", "HEAD"], () =>
                         Results.Content(PublicPage.Html(did), "text/html; charset=utf-8"))
                     .RequireHost(HostOf(deployment.LandingOrigin));
             }

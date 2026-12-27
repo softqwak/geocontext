@@ -15,6 +15,7 @@ storage.EnsureCreated();
 builder.Services.AddSingleton(deployment);
 builder.Services.AddSingleton(storage);
 builder.Services.AddSingleton<IAgentDiscovery>(_ => AgentDiscovery.Default);
+builder.Services.AddSingleton(sp => new AgentAvatarCache(sp.GetRequiredService<IAgentDiscovery>()));
 builder.Services.AddSingleton<PublicAgentDirectory>();
 if (deployment.Public)
 {

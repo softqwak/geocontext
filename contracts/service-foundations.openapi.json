@@ -146,6 +146,111 @@
         }
       }
     },
+    "/api/v2/materials/pdf": {
+      "post": {
+        "summary": "Импортировать PDF и сохранить текстовый слой",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "policy": {
+                    "type": "string",
+                    "description": "JSON PolicySpec"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObjectView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v2/materials/{id}/{version}/pdf": {
+      "get": {
+        "summary": "Получить PDF указанной версии",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          },
+          {
+            "$ref": "#/components/parameters/Version"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "PDF",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "206": {
+            "description": "Диапазон байтов PDF",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Нет сеанса"
+          },
+          "403": {
+            "description": "Доступ запрещён"
+          },
+          "404": {
+            "description": "Оригинал отсутствует"
+          },
+          "416": {
+            "description": "Недопустимый диапазон"
+          }
+        }
+      }
+    },
     "/api/v2/materials": {
       "post": {
         "summary": "Создать подписанный материал",
@@ -212,7 +317,7 @@
     },
     "/api/v2/research/{id}/{version}/questions": {
       "post": {
-        "summary": "Создать вопрос и заменить им вопрос исследования",
+        "summary": "Создать вопрос и добавить его в исследование",
         "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IfMatch" }, { "$ref": "#/components/parameters/IdempotencyKey" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AddQuestionInput" } } } },
         "responses": {
@@ -228,7 +333,7 @@
     },
     "/api/v2/research/{id}/{version}/questions/link": {
       "post": {
-        "summary": "Назначить единственный вопрос по ссылке",
+        "summary": "Добавить в исследование вопрос по ссылке",
         "parameters": [{ "$ref": "#/components/parameters/Id" }, { "$ref": "#/components/parameters/Version" }, { "$ref": "#/components/parameters/IfMatch" }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LinkQuestionInput" } } } },
         "responses": {
@@ -793,7 +898,7 @@
         "type": "object",
         "properties": {
           "title": { "type": "string" },
-          "questions": { "type": "array", "minItems": 1, "maxItems": 1, "items": { "$ref": "#/components/schemas/Address" } },
+          "questions": { "type": "array", "minItems": 1, "items": { "$ref": "#/components/schemas/Address" } },
           "additionalFields": { "type": "object", "additionalProperties": true },
           "clearAdditionalFields": { "type": "boolean" }
         }

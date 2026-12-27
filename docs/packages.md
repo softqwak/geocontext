@@ -2,6 +2,8 @@
 
 | Package | Version | License | Direct |
 |---|---|---|---|
+| MaxRev.Gdal.Core | 3.13.4.708 | MIT | yes |
+| MaxRev.Gdal.WindowsRuntime.Minimal | 3.13.4.708 | MIT | yes |
 | Microsoft.CodeCoverage | 17.14.1 | MIT | no |
 | Microsoft.Data.Sqlite | 10.0.9 | MIT | yes |
 | Microsoft.Data.Sqlite.Core | 10.0.9 | MIT | no |
@@ -24,7 +26,9 @@
 | Microsoft.NET.Test.Sdk | 17.14.1 | MIT | yes |
 | Microsoft.TestPlatform.ObjectModel | 17.14.1 | MIT | no |
 | Microsoft.TestPlatform.TestHost | 17.14.1 | MIT | no |
+| NetTopologySuite | 2.6.0 | BSD-3-Clause | yes |
 | Newtonsoft.Json | 13.0.3 | MIT | no |
+| PdfPig | 0.1.16 | Apache-2.0 | yes |
 | SQLitePCLRaw.bundle_e_sqlite3 | 2.1.11 | Apache-2.0 | no |
 | SQLitePCLRaw.core | 2.1.11 | Apache-2.0 | no |
 | SQLitePCLRaw.lib.e_sqlite3 | 3.53.3 | Public Domain | yes |

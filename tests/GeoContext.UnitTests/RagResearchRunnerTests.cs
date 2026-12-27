@@ -160,4 +160,60 @@ public class RagResearchRunnerTests
         Assert.Equal(RunStates.Failed, failed.Run.Content.GetProperty("state").GetString());
         Assert.Contains("недоступен", failed.Run.Content.GetProperty("failure").GetString());
     }
+
+    /// <summary>Минимальный RAG получает свойства объектов GeoJSON и релевантные фрагменты длинных документов.</summary>
+    [Fact]
+    public void MinimalSourcesIncludeGeoJsonPropertiesAndRelevantExcerpts()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var signer = new LocalSignatureService(key);
+        var store = new MemoryFoundationStore();
+        var ragSettings = new RagSettings { Enabled = true };
+        var account = new AccountService(store, new MemorySettings(), new MemoryStorage(), ragSettings, new MemoryKeys());
+        var rag = new FakeRagClient();
+        var runner = new RagResearchRunner(rag, ragSettings, account);
+        var service = new FoundationService(store, signer, null, runner);
+        var did = signer.ServiceDid;
+
+        var geo = JsonSerializer.SerializeToElement(new
+        {
+            type = "FeatureCollection",
+            features = new[]
+            {
+                new
+                {
+                    type = "Feature",
+                    properties = new
+                    {
+                        title = "Тестовый отрезок",
+                        description = "Ожидается одно пересечение границы"
+                    },
+                    geometry = new { type = "LineString", coordinates = new[] { new[] { 0.22, 52.18 }, new[] { 0.22, 52.19 } } }
+                }
+            }
+        });
+        var geoMaterial = service.CreateMaterial(did, new MaterialInput("geojson", "Fulbourn GeoJSON", GeoJson: geo));
+        var prefix = string.Join(' ', Enumerable.Repeat("Нерелевантный текст", 1500));
+        var suffix = string.Join(' ', Enumerable.Repeat("Другой нерелевантный текст", 1500));
+        var longText = prefix + "\n\n--- страница 16 ---\n4.5.2 Views out over open fields from Barleyfields are important.\n\n" +
+                       "--- страница 17 ---\n" + suffix;
+        var document = service.CreateMaterial(did, new MaterialInput("document", "Fulbourn Appraisal", "text/plain", longText));
+        var started = service.StartResearch(did, new StartResearchInput("empty", "Проверка минимального RAG",
+            FirstQuestionText: "Сколько раз тестовый отрезок пересекает границу Fulbourn? Какой вид упомянут в §4.5.2?"));
+        var question = service.AttachMaterial(did, started.Question!.Key, new AttachMaterialInput(geoMaterial.Key),
+            started.Question.Etag);
+        question = service.AttachMaterial(did, question.Key, new AttachMaterialInput(document.Key), question.Etag);
+        var research = service.UpdateResearch(did, started.Research.Key,
+            new UpdateResearchInput(Questions: [question.Key]), started.Research.Etag);
+
+        var outcome = service.RunResearch(did, research.Key);
+        Assert.NotNull(outcome.Report);
+        var request = Assert.IsType<RagGenerateRequest>(rag.LastRequest);
+        Assert.Equal(2, request.Sources.Count);
+        Assert.Contains("пересечение границы", request.Sources[0].Text);
+        Assert.Contains("4.5.2", request.Sources[1].Text);
+        Assert.Contains("Barleyfields", request.Sources[1].Text);
+        Assert.DoesNotContain("Нерелевантный текст", request.Sources[1].Text);
+        Assert.True(request.Sources[1].Text.Length < longText.Length);
+    }
 }

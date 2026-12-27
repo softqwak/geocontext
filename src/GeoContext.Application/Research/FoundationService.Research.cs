@@ -146,7 +146,7 @@ public sealed partial class FoundationService
         return new StartResearchResult(ToView(research, Access(did)));
     }
 
-    /// <summary>Создаёт новую версию исследования с изменённым названием, выбранным вопросом или полями.</summary>
+    /// <summary>Создаёт новую версию исследования с изменённым названием, составом вопросов или полями.</summary>
     /// <param name="did">DID сеанса.</param>
     /// <param name="key">Текущая версия исследования.</param>
     /// <param name="input">Изменения.</param>
@@ -160,8 +160,6 @@ public sealed partial class FoundationService
         CheckIfMatch(current, ifMatch);
         var old = FoundationContent.Parse<ResearchContent>(current.Content);
         var questions = input.Questions ?? old.Questions;
-        if (questions.Count != 1)
-            throw FoundationException.Validation("Требуется ровно один вопрос.");
         var oldSet = old.Questions.ToHashSet();
         foreach (var questionAddress in questions)
         {

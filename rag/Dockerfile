@@ -5,6 +5,7 @@ COPY Directory.Packages.props Directory.Build.props ./
 COPY rag/GeoContext.Rag/GeoContext.Rag.csproj rag/GeoContext.Rag/
 RUN dotnet restore rag/GeoContext.Rag/GeoContext.Rag.csproj
 COPY rag/GeoContext.Rag rag/GeoContext.Rag
+COPY src/GeoContext.Application/Documents/PdfText.cs src/GeoContext.Application/Documents/
 RUN dotnet publish rag/GeoContext.Rag/GeoContext.Rag.csproj --no-restore -c Release -o /out
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime

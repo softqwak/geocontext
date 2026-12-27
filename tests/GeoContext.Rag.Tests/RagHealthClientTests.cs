@@ -43,6 +43,27 @@ public class RagHealthClientTests
         Assert.True(health.RerankerModel.Ready);
     }
 
+    /// <summary>Минимальный режим сообщает о готовности генерации без эмбеддингов и Qdrant.</summary>
+    [Fact]
+    public async Task HealthParsesMinimalModeGenerationReadiness()
+    {
+        var body = """
+            {"status":"ok","mode":"minimal","ollama":true,"generation":true,
+             "embedding":false,"reranker":false,"qdrant":false,
+             "models":{"embedding":{"model":"bge-m3","dimensions":1024,"ready":false,"active":false,"source":"local"},
+                       "reranker":{"model":"bge-reranker-v2-m3","ready":false,"active":false,"source":"local"}}}
+            """;
+        var settings = new RagSettings { Enabled = true, BaseUrl = "http://rag:8000" };
+        var client = new HttpRagClient(settings, new HttpClient(new Handler(HttpStatusCode.OK, body)));
+        var health = await client.HealthAsync();
+        Assert.NotNull(health);
+        Assert.Equal("minimal", health!.Mode);
+        Assert.True(health.Generation);
+        Assert.False(health.Embedding);
+        Assert.False(health.Reranker);
+        Assert.False(health.Qdrant);
+    }
+
     /// <summary>Недоступный RAG не ломает состояние узла.</summary>
     [Fact]
     public async Task HealthReturnsNullOnUnavailableService()

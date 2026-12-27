@@ -65,7 +65,37 @@ public sealed partial class FoundationService
     /// <param name="did">DID сеанса.</param>
     /// <param name="input">Данные материала.</param>
     /// <returns>Подписанная версия.</returns>
-    public ObjectView CreateMaterial(string did, MaterialInput input)
+    public ObjectView CreateMaterial(string did, MaterialInput input) =>
+        CreateMaterial(did, input, Guid.NewGuid());
+
+    // Привязка файла к ID материала исключает чтение чужого оригинала по известному SHA.
+    internal static string PdfStorageKey(Guid id, string sha) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes($"material-pdf/{id:D}/{sha}")));
+
+    /// <summary>Сохраняет оригинальный PDF и подписывает материал с извлечённым текстом.</summary>
+    public ObjectView CreatePdf(string did, string name, byte[] bytes, PolicySpec? policy, IDocumentStorage files)
+    {
+        using var stream = new MemoryStream(bytes, writable: false);
+        var pages = PdfText.Read(stream);
+        var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+        var input = new MaterialInput("document", name, "application/pdf",
+            string.Join("\n\n", pages.Select(page => page.Text)), Sha256: sha, Policy: policy);
+        var id = Guid.NewGuid();
+        files.Save(bytes, PdfStorageKey(id, sha));
+        return CreateMaterial(did, input, id);
+    }
+
+    /// <summary>Читает PDF после проверки прав на запрошенную версию материала.</summary>
+    public byte[]? ReadPdf(string did, Address key, IDocumentStorage files)
+    {
+        var view = GetTyped(did, ObjectTypes.Material, key);
+        var content = FoundationContent.Parse<MaterialContent>(view.Content);
+        return content is { MediaType: "application/pdf", Sha256: { } sha }
+            ? files.Read(PdfStorageKey(key.Id, sha)) : null;
+    }
+
+    private ObjectView CreateMaterial(string did, MaterialInput input, Guid id)
     {
         var now = DateTimeOffset.UtcNow;
         var content = FoundationContent.ToElement(new MaterialContent(input.Kind, input.Title,
@@ -73,7 +103,7 @@ public sealed partial class FoundationService
             input.Text, input.GeoJson, input.Sha256));
         ValidateContentOrThrow(ObjectTypes.Material, content);
         var policy = ResolvePolicyForNew(did, input.Policy, null, null, "inherited", now);
-        var key = new Address(Guid.NewGuid(), VersionId.New());
+        var key = new Address(id, VersionId.New());
         var version = MakeSignedVersion(key, ObjectTypes.Material, did, content, policy, [], null, null, [], did,
             SignatureRoles.Author, now);
         store.Append(version);

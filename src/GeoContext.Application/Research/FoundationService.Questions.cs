@@ -2,7 +2,7 @@ namespace GeoContext;
 
 public sealed partial class FoundationService
 {
-    /// <summary>Создаёт новый вопрос от имени текущего агента и назначает его единственным вопросом исследования.</summary>
+    /// <summary>Создаёт новый вопрос от имени текущего агента и добавляет его в состав исследования.</summary>
     /// <param name="did">DID сеанса.</param>
     /// <param name="researchKey">Текущая версия исследования.</param>
     /// <param name="input">Текст, материалы и политика вопроса.</param>
@@ -23,7 +23,7 @@ public sealed partial class FoundationService
             0, input.Statements ?? []));
         var question = MakeSignedVersion(questionKey, ObjectTypes.Question, did, prepared.Content, questionPolicy, [],
             null, null, prepared.Links, did, SignatureRoles.Author, now);
-        var newQuestions = new List<Address> { questionKey };
+        var newQuestions = new List<Address>(researchContent.Questions) { questionKey };
         var newContent = FoundationContent.ToElement(new ResearchContent(researchContent.Title, newQuestions,
             researchContent.AdditionalFields));
         ValidateContentOrThrow(ObjectTypes.Research, newContent);
@@ -33,7 +33,7 @@ public sealed partial class FoundationService
         return new QuestionMutationResult(ToView(nextResearch, current), ToView(question, current));
     }
 
-    /// <summary>Заменяет вопрос исследования точной ссылкой на выбранную версию.</summary>
+    /// <summary>Добавляет в исследование вопрос точной ссылкой на выбранную версию.</summary>
     /// <param name="did">DID сеанса.</param>
     /// <param name="researchKey">Текущая версия исследования.</param>
     /// <param name="input">Ссылка на вопрос.</param>
@@ -49,9 +49,9 @@ public sealed partial class FoundationService
         var question = access.Require(input.Question, ObjectTypes.Question);
         access.RequireUse(question);
         var content = FoundationContent.Parse<ResearchContent>(research.Content);
-        if (content.Questions.Contains(input.Question))
+        if (content.Questions.Any(x => x.Id == input.Question.Id))
             throw FoundationException.Validation("Вопрос уже входит в исследование.");
-        var questions = new List<Address> { input.Question };
+        var questions = new List<Address>(content.Questions) { input.Question };
         var nextContent = FoundationContent.ToElement(new ResearchContent(content.Title, questions,
             content.AdditionalFields));
         ValidateContentOrThrow(ObjectTypes.Research, nextContent);

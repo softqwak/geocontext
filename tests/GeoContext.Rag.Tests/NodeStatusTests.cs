@@ -155,6 +155,30 @@ public class NodeStatusTests
         }
     }
 
+    /// <summary>Минимальный RAG считается готовым по модели генерации, даже без эмбеддингов и реранкера.</summary>
+    [Fact]
+    public async Task EnabledMinimalRagIsReadyByGeneration()
+    {
+        var minimal = new RagHealthResult(false, false, false,
+            new RagModelHealth("bge-m3", false, 1024, "local"),
+            new RagModelHealth("bge-reranker-v2-m3", false, null, "local"), true, "minimal");
+        var fake = new FakeRagClient { Health = minimal };
+        var app = await Build(true, fake);
+        await using (app)
+        {
+            var node = await app.Client.GetFromJsonAsync<JsonElement>("/api/v2/node");
+            Assert.Equal("ok", node.GetProperty("status").GetString());
+            var rag = RagService(node);
+            Assert.Equal("ok", rag.GetProperty("status").GetString());
+            Assert.True(rag.GetProperty("modelsReady").GetBoolean());
+            var models = node.GetProperty("models");
+            Assert.Equal("ok", models.GetProperty("status").GetString());
+            Assert.Equal("minimal", models.GetProperty("mode").GetString());
+            Assert.False(models.GetProperty("embedding").GetProperty("active").GetBoolean());
+            Assert.True(models.GetProperty("generation").GetProperty("ready").GetBoolean());
+        }
+    }
+
     /// <summary>Отключённый RAG не считается доступным сервисом и не даёт общий статус ok.</summary>
     [Fact]
     public async Task DisabledRagIsSeparateFromAvailability()

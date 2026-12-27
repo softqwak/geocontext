@@ -128,6 +128,20 @@ def settings(path):
         raise ValueError("Нужен конкретный адрес интерфейса")
     _validate_image(cfg["GEO_IMAGE"], "GEO_IMAGE")
     _validate_image(cfg["FRONTEND_IMAGE"], "FRONTEND_IMAGE")
+    rag_enabled = cfg.get("RAG_ENABLED", "false").strip().lower()
+    if rag_enabled not in ("true", "false"):
+        raise ValueError("RAG_ENABLED должен быть true или false")
+    cfg["RAG_ENABLED"] = rag_enabled
+    if rag_enabled == "true":
+        _validate_image(cfg.get("RAG_IMAGE", "geocontext-rag:minimal"), "RAG_IMAGE")
+        secret = cfg.get("RAG_SCOPE_SECRET_FILE", "")
+        if not secret:
+            raise ValueError("Укажите RAG_SCOPE_SECRET_FILE для включённого минимального RAG")
+        secret_path = Path(secret)
+        if not secret_path.is_absolute():
+            secret_path = cfg["_root"] / secret_path
+        if not secret_path.is_file() or secret_path.stat().st_size < 16:
+            raise ValueError("Файл RAG_SCOPE_SECRET_FILE не найден или слишком короткий")
     if mode == "domain":
         cabinet = cfg.get("CABINET_HOST", "")
         _validate_domain(cabinet, "CABINET_HOST")
@@ -156,6 +170,12 @@ def environment(cfg):
     env = dict(os.environ, SITE=cfg["MODE"], PUBLIC_HOST=cfg["PUBLIC_HOST"],
                ACME_EMAIL=cfg.get("ACME_EMAIL", ""),
                GEO_IMAGE=cfg["GEO_IMAGE"], FRONTEND_IMAGE=cfg["FRONTEND_IMAGE"],
+               RAG_ENABLED=cfg.get("RAG_ENABLED", "false"),
+               RAG_IMAGE=cfg.get("RAG_IMAGE", "geocontext-rag:minimal"),
+               RAG_SCOPE_SECRET_FILE=cfg.get("RAG_SCOPE_SECRET_FILE", "../rag/scope_secret.example"),
+               RAG_OLLAMA_UPSTREAM=cfg.get("RAG_OLLAMA_UPSTREAM", "host.docker.internal:11434"),
+               RAG_RERANKER_UPSTREAM=cfg.get("RAG_RERANKER_UPSTREAM", "host.docker.internal:8081"),
+               RAG_OPENAI_UPSTREAM=cfg.get("RAG_OPENAI_UPSTREAM", "api.openai.com"),
                BIND_IP="127.0.0.1" if tunnel else cfg["BIND_IP"],
                HTTP_PORT="18080" if tunnel else "80", HTTPS_PORT="18443" if tunnel else "443")
     if cfg["MODE"] == "domain":
@@ -238,12 +258,18 @@ class Node:
         return bool(self.run("ps", "-q", "--status", "running", service,
                              stdout=subprocess.PIPE).stdout.strip())
 
+    def services(self):
+        names = ["geocontext", "frontend", "docs"]
+        if self.cfg.get("RAG_ENABLED") == "true":
+            names += ["rag", "rag-relay"]
+        return names
+
     def start(self, staging=False):
         if staging:
             raise ValueError("Пробная выдача сертификатов перенесена в cybercore-gateway")
         # Публичный шлюз и сертификаты обслуживает cybercore-gateway;
-        # здесь поднимаются только приложение и кабинет.
-        self.run("up", "-d", "--wait", "geocontext", "frontend", "docs")
+        # здесь поднимаются приложение, кабинет и минимальный RAG.
+        self.run("up", "-d", "--wait", *self.services())
 
     def check_ip(self):
         url = self.cfg.get("IP_CHECK_URL")
@@ -284,7 +310,7 @@ class Node:
         self.check_ip()
         states = self.run("ps", "-a", "--format", "json", stdout=subprocess.PIPE).stdout
         services = {row["Service"]: row for row in map(json.loads, states.splitlines())}
-        for name in ("geocontext", "frontend", "docs"):
+        for name in self.services():
             row = services.get(name, {})
             print(name, row.get("State"), row.get("Health"))
             if row.get("State") != "running":
@@ -355,8 +381,8 @@ def execute(node, args):
     elif args.action == "build-docs":
         node.run("build", "docs")
     elif args.action == "stop":
-        # Публичный шлюз живёт в cybercore-gateway; здесь останавливаются только приложение и кабинет.
-        node.run("stop", "geocontext", "frontend", "docs")
+        # Публичный шлюз живёт в cybercore-gateway; здесь останавливаются приложение, кабинет и RAG.
+        node.run("stop", *node.services())
     elif args.action in ("stage", "up"):
         node.check_ip()
         node.start(args.action == "stage")

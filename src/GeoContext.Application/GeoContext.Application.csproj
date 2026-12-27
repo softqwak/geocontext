@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 <ItemGroup>
+    <PackageReference Include="PdfPig" />
   <ProjectReference Include="../../src/GeoContext.Domain/GeoContext.Domain.csproj" />
 
 </ItemGroup>

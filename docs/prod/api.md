@@ -103,7 +103,7 @@ Content-Type: application/json
 
 ## Исследования и вопросы API v2
 
-В новых адресах используются `{id, versionId}` с двумя UUID. В пути на месте `{version}` передавайте UUID версии или номер старой версии. У исследования один вопрос. Обе операции `/questions` и `/questions/link` заменяют ссылку в новой версии исследования.
+В новых адресах используются `{id, versionId}` с двумя UUID. В пути на месте `{version}` передавайте UUID версии или номер старой версии. Исследование и шаблон содержат один или несколько вопросов. Операции `/questions` и `/questions/link` добавляют вопрос в конец состава новой версии исследования, а `PUT` меняет упорядоченный список вопросов.
 
 | Метод и путь | Назначение | Тело / примечания |
 |---|---|---|
@@ -116,8 +116,8 @@ Content-Type: application/json
 | `POST /api/v2/research/start` | Старт исследования | `mode=empty\|template\|copy`; `Idempotency-Key` |
 | `GET /api/v2/research/{id}/{version}` | Чтение исследования | `ETag` |
 | `PUT /api/v2/research/{id}/{version}` | Новая версия исследования | `{title?, questions?: [{id,versionId}], additionalFields?, clearAdditionalFields?}`, `If-Match` |
-| `POST /api/v2/research/{id}/{version}/questions` | Создать и назначить вопрос | `{text, materials?: [address], statements?: [StatementContext], policy?}`, `If-Match`, `Idempotency-Key` |
-| `POST /api/v2/research/{id}/{version}/questions/link` | Заменить вопрос по ссылке | `{question:{id,versionId}}`, `If-Match` |
+| `POST /api/v2/research/{id}/{version}/questions` | Создать и добавить вопрос | `{text, materials?: [address], statements?: [StatementContext], policy?}`, `If-Match`, `Idempotency-Key` |
+| `POST /api/v2/research/{id}/{version}/questions/link` | Добавить вопрос по ссылке | `{question:{id,versionId}}`, `If-Match` |
 | `POST /api/v2/research/{id}/{version}/templates` | Сохранить шаблон из исследования | `{title?}`, `Idempotency-Key` |
 | `GET /api/v2/templates/{id}/{version}` | Чтение шаблона | |
 | `GET /api/v2/questions/{id}/{version}` | Чтение вопроса | |

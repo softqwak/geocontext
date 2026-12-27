@@ -65,6 +65,19 @@
                 }
             }
         }
+        @pdf_materials path /api/v2/materials/pdf
+        handle @pdf_materials {
+            request_body {
+                max_size 26MB
+            }
+            reverse_proxy geocontext-local-api:8080 {
+                import upstream
+                transport http {
+                    read_timeout 60s
+                    response_header_timeout 60s
+                }
+            }
+        }
         # Отчёт по версии документа: генерация до ответа, длинный таймаут и увеличенное тело.
         @rag_document_runs path /api/rag/document-runs
         handle @rag_document_runs {

@@ -42,6 +42,20 @@ public class PublicCabinetTests
         }
     }
 
+    private sealed class StubDiscovery : IAgentDiscovery
+    {
+        public const string Avatar = "data:image/png;base64,QUJD";
+        public int Calls { get; private set; }
+
+        public Task<DiscoveredAgent?> DiscoverAsync(string origin, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return Task.FromResult(origin == AgentOrigin
+                ? new DiscoveredAgent(AgentDid, "Агент", Avatar: Avatar)
+                : null);
+        }
+    }
+
     private static ConfigurationManager Config(bool viewerV2 = true)
     {
         var config = new ConfigurationManager
@@ -163,6 +177,7 @@ public class PublicCabinetTests
         agentKey.ImportPkcs8PrivateKey(Convert.FromBase64String(AgentPrivateKey), out _);
         Assert.Equal(ServiceDid, Viewer.Did(serviceKey));
         Assert.Equal(AgentDid, Viewer.Did(agentKey));
+        var discovery = new StubDiscovery();
 
         var builder = WebApplication.CreateBuilder();
         builder.Logging.ClearProviders();
@@ -176,6 +191,8 @@ public class PublicCabinetTests
         var storage = new StoragePaths(data, keys, auditDir);
         builder.Services.AddSingleton(deployment);
         builder.Services.AddSingleton(storage);
+        builder.Services.AddSingleton<IAgentDiscovery>(discovery);
+        builder.Services.AddSingleton(sp => new AgentAvatarCache(sp.GetRequiredService<IAgentDiscovery>()));
         builder.Services.AddSingleton<PublicAgentDirectory>();
         builder.Services.AddDbContext<Store>(o => o.UseSqlite($"Data Source={Path.Combine(data, "geo.db")};Pooling=False"));
         builder.Services.AddDbContext<AuditStore>(o => o.UseSqlite($"Data Source={Path.Combine(auditDir, "events.db")};Pooling=False"));
@@ -259,6 +276,7 @@ public class PublicCabinetTests
         Assert.Contains(ServiceDid, landingPage.Body);
         Assert.Contains("id=\"features\"", landingPage.Body);
         Assert.Contains("https://app.geocontext.ru/", landingPage.Body);
+        Assert.Contains(":root:has(.btn-cabinet:active)", landingPage.Body);
         Assert.DoesNotContain("<script", landingPage.Body, StringComparison.OrdinalIgnoreCase);
         var landingCsp = string.Join("; ", landingPage.Response.Headers.GetValues("Content-Security-Policy"));
         Assert.Contains("default-src 'none'", landingCsp);
@@ -277,8 +295,20 @@ public class PublicCabinetTests
         Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/login", "app.geocontext.test")).Response.StatusCode);
         var agents = await Send(HttpMethod.Get, "/api/v1/session/agents", "app.geocontext.test");
         Assert.Equal(HttpStatusCode.OK, agents.Response.StatusCode);
-        Assert.Contains("https://agent.test", agents.Body);
+        Assert.DoesNotContain("https://agent.test", agents.Body);
         Assert.DoesNotContain("did:cybercore", agents.Body);
+        using (var agentsDoc = JsonDocument.Parse(agents.Body))
+            Assert.Equal(0, agentsDoc.RootElement.GetProperty("items").GetArrayLength());
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await Send(HttpMethod.Get, "/api/v1/session/avatar", "app.geocontext.test")).Response.StatusCode);
+        var agentAvatars = await Send(HttpMethod.Get, "/api/v1/session/agents/avatars", "app.geocontext.test");
+        Assert.Equal(HttpStatusCode.OK, agentAvatars.Response.StatusCode);
+        using (var avatarDoc = JsonDocument.Parse(agentAvatars.Body))
+        {
+            var items = avatarDoc.RootElement.GetProperty("items");
+            Assert.Equal(0, items.GetArrayLength());
+        }
+        Assert.Equal(0, discovery.Calls);
         var badAgent = await Send(HttpMethod.Get, "/api/v1/session/login?agent=" + Uri.EscapeDataString("https://unknown.test"),
             "app.geocontext.test");
         Assert.Equal(HttpStatusCode.BadRequest, badAgent.Response.StatusCode);
@@ -405,6 +435,11 @@ public class PublicCabinetTests
                 null, System.Globalization.DateTimeStyles.RoundtripKind);
             Assert.InRange((expires.ToUniversalTime() - DateTime.UtcNow).TotalMinutes, 29, 31);
         }
+        var sessionAvatar = await Send(HttpMethod.Get, "/api/v1/session/avatar", "app.geocontext.test", cookie: session);
+        Assert.Equal(HttpStatusCode.OK, sessionAvatar.Response.StatusCode);
+        using (var avatarDoc = JsonDocument.Parse(sessionAvatar.Body))
+            Assert.Equal(StubDiscovery.Avatar, avatarDoc.RootElement.GetProperty("avatar").GetString());
+        Assert.Equal(1, discovery.Calls);
         var materials = await Send(HttpMethod.Get, "/api/v1/materials/", "app.geocontext.test", cookie: session);
         Assert.Equal(HttpStatusCode.OK, materials.Response.StatusCode);
         Assert.Contains("\"items\":[", materials.Body);

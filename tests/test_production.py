@@ -57,15 +57,19 @@ class Production(unittest.TestCase):
                                         capture_output=True).stdout)
             self.assertEqual(model["name"], "geocontext-production")
             services = model["services"]
-            self.assertEqual(set(services), {"geocontext", "frontend", "docs"})
+            self.assertEqual(set(services), {"geocontext", "frontend", "docs", "rag", "rag-relay"})
             self.assertTrue(model["networks"]["edge"]["external"])
             self.assertEqual(model["networks"]["edge"]["name"], "cybercore-edge-net")
-            self.assertEqual(set(model["networks"]), {"edge"})
-            self.assertEqual(set(model["volumes"]), {"database", "keys", "audit"})
+            self.assertEqual(set(model["networks"]), {"edge", "rag", "rag-egress"})
+            self.assertTrue(model["networks"]["rag"]["internal"])
+            self.assertEqual(set(model["volumes"]), {"database", "keys", "audit", "rag-data"})
             self.assertEqual(services["geocontext"]["container_name"], "geocontext-prod-api")
             self.assertEqual(services["frontend"]["container_name"], "geocontext-prod-frontend")
+            self.assertEqual(services["rag"]["container_name"], "geocontext-prod-rag")
+            self.assertEqual(services["rag-relay"]["container_name"], "geocontext-prod-rag-relay")
             app = services["geocontext"]
             self.assertFalse(app.get("ports"))
+            self.assertEqual(set(app["networks"]), {"edge", "rag"})
             expected_origin = "https://" + (cabinet if mode == "domain" else host)
             self.assertEqual(app["environment"]["PublicOrigin"], expected_origin)
             self.assertEqual(app["environment"]["LandingOrigin"], "https://" + host)
@@ -75,6 +79,10 @@ class Production(unittest.TestCase):
             if mode == "domain":
                 self.assertEqual(app["environment"]["OwnerDid"], OWNER_DID)
                 self.assertEqual(app["environment"]["PublicAgents__0__Did"], OWNER_DID)
+            self.assertEqual(set(services["rag"]["networks"]), {"rag"})
+            self.assertFalse(services["rag"].get("ports"))
+            self.assertEqual(set(services["rag-relay"]["networks"]), {"rag", "rag-egress"})
+            self.assertFalse(services["rag-relay"].get("ports"))
             frontend = services["frontend"]
             self.assertEqual(set(frontend["networks"]), {"edge"})
             self.assertFalse(frontend.get("ports"))
@@ -107,6 +115,39 @@ class Production(unittest.TestCase):
         self.assertEqual(env["PublicAgents__0__Url"], "https://agent.example/")
         self.assertEqual(env["PublicAgents__0__Did"], OWNER_DID)
         self.assertEqual(env["AllowedHosts"], "app.example.org;example.org;localhost")
+
+    def test_minimal_rag_configuration(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write_env(folder, {
+                "RAG_ENABLED": "true", "RAG_IMAGE": "geo-rag:test",
+                "RAG_SCOPE_SECRET_FILE": ".local/rag_scope_secret",
+                "RAG_OLLAMA_UPSTREAM": "host.docker.internal:21434",
+            })
+            secret = Path(folder) / ".local" / "rag_scope_secret"
+            secret.parent.mkdir()
+            secret.write_text("0123456789abcdef0123456789abcdef", encoding="utf-8")
+            node = Node(settings(path))
+            self.assertEqual(node.services(), ["geocontext", "frontend", "docs", "rag", "rag-relay"])
+            self.assertEqual(node.env["RAG_ENABLED"], "true")
+            self.assertEqual(node.env["RAG_OLLAMA_UPSTREAM"], "host.docker.internal:21434")
+            model = json.loads(node.run("--profile", "*", "config", "--format", "json",
+                                        capture_output=True).stdout)
+            app = model["services"]["geocontext"]
+            self.assertEqual(app["environment"]["Rag__Enabled"], "true")
+            self.assertEqual(model["services"]["rag"]["image"], "geo-rag:test")
+            relay_env = model["services"]["rag-relay"]["environment"]
+            self.assertEqual(relay_env["OLLAMA_UPSTREAM"], "host.docker.internal:21434")
+            with patch.object(node, "run") as run:
+                node.start()
+            self.assertEqual(run.call_args.args,
+                             ("up", "-d", "--wait", "geocontext", "frontend", "docs", "rag", "rag-relay"))
+            secret.write_text("short", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                settings(path)
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write_env(folder, {"RAG_ENABLED": "maybe"})
+            with self.assertRaises(ValueError):
+                settings(path)
 
     def test_extra_public_agents_configuration(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -460,6 +460,7 @@ public class EmbeddedUiTests
             var landingBody = await landing.Content.ReadAsStringAsync();
             Assert.Equal(HttpStatusCode.OK, landing.StatusCode);
             Assert.Contains("id=\"features\"", landingBody);
+            Assert.Contains(":root:has(.btn-cabinet:active)", landingBody);
             Assert.DoesNotContain("<script", landingBody, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("default-src 'none'", string.Join("; ", landing.Headers.GetValues("Content-Security-Policy")));
 

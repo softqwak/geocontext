@@ -311,7 +311,9 @@ public sealed class AccountService(
         if (material == null) return Encoding.UTF8.GetByteCount(item.Content.GetRawText());
         if (!string.IsNullOrWhiteSpace(material.Sha256))
         {
-            var original = documents.Read(material.Sha256.Replace("sha256:", "", StringComparison.OrdinalIgnoreCase));
+            var sha = material.Sha256.Replace("sha256:", "", StringComparison.OrdinalIgnoreCase);
+            var original = documents.Read(material.MediaType == "application/pdf"
+                ? FoundationService.PdfStorageKey(item.Key.Id, sha) : sha);
             if (original != null) return original.LongLength;
         }
         if (!string.IsNullOrEmpty(material.Text)) return Encoding.UTF8.GetByteCount(material.Text);

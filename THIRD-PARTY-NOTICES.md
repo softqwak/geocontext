@@ -6,6 +6,7 @@
 
 [Снимок прямых и транзитивных зависимостей](docs/packages.md) генерирует scripts/licenses.py из восстановленных project.assets.json и nuspec. Проверка отклоняет новые прямые зависимости без выражения MIT. Исключения по имени и лицензии ограничены следующими пакетами.
 
+- PdfPig 0.1.16 — Apache-2.0, извлечение текста PDF.
 - xunit и xunit.runner.visualstudio — Apache-2.0, только для тестов.
 - SQLitePCLRaw.lib.e_sqlite3 — Public Domain согласно LICENSE.txt пакета.
 
@@ -29,6 +30,8 @@ UNKNOWN означает отсутствие современного поля 
 | llama.cpp server, образ ghcr.io/ggml-org/llama.cpp:server | Сервер моделей в образах embedding и reranker | MIT, зависимости образа сохраняют свои лицензии |
 | bge-m3 (BAAI/bge-m3), GGUF Q8_0 | Локальные эмбеддинги в образе embedding | MIT, условия модели BAAI/bge-m3 |
 | bge-reranker-v2-m3 (BAAI/bge-reranker-v2-m3), GGUF Q8_0 | Локальный реранкер в образе reranker | Apache-2.0, условия модели BAAI/bge-reranker-v2-m3 |
+
+Инструмент слоёв использует MaxRev.Gdal.Core и MaxRev.Gdal.*Runtime.Minimal 3.13.4.708 (MIT), GDAL и его нативные зависимости, а также NetTopologySuite 2.6.0 (BSD-3-Clause). Лицензии сторонних компонентов поставки действуют отдельно. Тексты лицензий инструмента находятся в `tools/GeoContext.Layers/licenses`.
 
 Автоматическая проверка прямых NuGet-пакетов не охватывает содержимое ОС и образы сторонних поставщиков.
 

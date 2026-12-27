@@ -46,6 +46,15 @@ public sealed class RagService : IDisposable
     /// <summary>Нужно ли автоматически запускать фоновый работник.</summary>
     public bool AutoWorker { get; }
 
+    private bool Minimal => string.Equals(config.Providers.Mode, "minimal", StringComparison.OrdinalIgnoreCase);
+
+    private void EnsureFullMode()
+    {
+        if (Minimal)
+            throw new RagException("service_unavailable",
+                "Минимальный RAG поддерживает только генерацию по явным источникам", 503);
+    }
+
     /// <summary>Создаёт сервис с реальными или фейковыми провайдерами.</summary>
     public RagService(RagConfig config, bool startWorker = true, IEmbedder? embedder = null,
         IVectorIndex? index = null, IReranker? reranker = null, ILlm? llm = null, ISparseEncoder? sparse = null,
@@ -65,7 +74,8 @@ public sealed class RagService : IDisposable
         var httpRerank = new HttpClient { Timeout = TimeSpan.FromSeconds(config.Reranker.TimeoutSec) };
         httpLlm = llmHttp ?? new HttpClient { Timeout = TimeSpan.FromSeconds(config.Llm.TimeoutSec) };
         var httpQdrant = new HttpClient { Timeout = TimeSpan.FromSeconds(config.Qdrant.TimeoutSec) };
-        if (config.Providers.Mode == "real")
+        var mode = (config.Providers.Mode ?? "fake").Trim().ToLowerInvariant();
+        if (mode == "real")
         {
             var embeddingApi = config.Ollama.Api?.Trim().ToLowerInvariant();
             Embedder = embedder ?? (embeddingApi == "openai"
@@ -73,6 +83,15 @@ public sealed class RagService : IDisposable
                 : new OllamaEmbedder(httpEmbed, config.Ollama));
             Index = index ?? new QdrantIndex(httpQdrant, config.Qdrant);
             Reranker = reranker ?? new HttpReranker(httpRerank, config.Reranker);
+            Llm = llm ?? new OllamaLlm(httpLlm, config.Ollama);
+        }
+        else if (mode == "minimal")
+        {
+            // Минимальный режим обслуживает только /v1/generate по явным источникам:
+            // индексация, поиск и реранк не используются, поэтому Qdrant и эмбеддинги не нужны.
+            Embedder = embedder ?? new FakeEmbedder();
+            Index = index ?? new FakeVectorIndex();
+            Reranker = reranker ?? new FakeReranker(enabled: false);
             Llm = llm ?? new OllamaLlm(httpLlm, config.Ollama);
         }
         else
@@ -156,25 +175,30 @@ public sealed class RagService : IDisposable
     public object Health()
     {
         var (pending, running) = jobs.Counts();
-        var embeddingReady = SafeHealth(Embedder);
-        var rerankerReady = SafeHealth(Reranker);
-        var localLlmReady = SafeHealth(Llm) && embeddingReady;
+        var minimal = Minimal;
+        var generationReady = SafeHealth(Llm);
+        var embeddingReady = !minimal && SafeHealth(Embedder);
+        var rerankerReady = !minimal && SafeHealth(Reranker);
+        var qdrantReady = !minimal && SafeHealth(Index);
+        var localLlmReady = minimal ? generationReady : generationReady && embeddingReady;
         return new
         {
-            status = "ok", version = "0.1.0",
+            status = "ok", version = "0.1.0", mode = minimal ? "minimal" : "full",
             ollama = localLlmReady,
+            generation = generationReady,
             embedding = embeddingReady,
-            reranker = rerankerReady, qdrant = SafeHealth(Index),
+            reranker = rerankerReady, qdrant = qdrantReady,
             models = new
             {
                 embedding = new
                 {
                     model = config.Ollama.EmbedModel, dimensions = Embedder.Dim, ready = embeddingReady,
-                    source = config.Ollama.Source
+                    active = !minimal, source = config.Ollama.Source
                 },
                 reranker = new
                 {
-                    model = config.Reranker.Model, ready = rerankerReady, source = config.Reranker.Source
+                    model = config.Reranker.Model, ready = rerankerReady, active = !minimal,
+                    source = config.Reranker.Source
                 }
             },
             queue = new { pending, running }, phase = Phase(),
@@ -196,6 +220,7 @@ public sealed class RagService : IDisposable
     /// <summary>Проверяет оригинал и ставит индексацию в очередь.</summary>
     public IngestAccepted EnqueueIngest(Scope scope, DocMeta doc, string path)
     {
+        EnsureFullMode();
         if (!scope.Allows(doc.Address)) throw new RagException("forbidden", "Scope-токен не разрешает индексацию этого документа", 403);
         if (string.IsNullOrWhiteSpace(doc.Address) || string.IsNullOrWhiteSpace(doc.DocId) || doc.Version < 1 ||
             string.IsNullOrWhiteSpace(doc.Source) || string.IsNullOrWhiteSpace(doc.Title) ||
@@ -305,6 +330,7 @@ public sealed class RagService : IDisposable
     /// <summary>Удаляет точки версии документа владельца.</summary>
     public DeleteResult DeleteDocument(Scope scope, string docId, int version)
     {
+        EnsureFullMode();
         if (!Index.Health()) throw new RagException("service_unavailable", "Qdrant недоступен", 503);
         var resolved = resolver.Resolve(scope.Owner);
         Index.Ensure(resolved.Collection, Embedder.Dim);
@@ -328,6 +354,7 @@ public sealed class RagService : IDisposable
     public SearchResponse Search(Scope scope, string query, int topK = 6, SearchFilters? filters = null,
         bool rerank = true, string mode = "fast")
     {
+        EnsureFullMode();
         if (string.IsNullOrWhiteSpace(query)) throw new RagException("validation_error", "Пустой поисковый запрос", 422);
         if (!Index.Health()) throw new RagException("service_unavailable", "Qdrant недоступен", 503);
         EnterQuery();

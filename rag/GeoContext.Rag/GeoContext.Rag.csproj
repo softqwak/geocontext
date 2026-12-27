@@ -4,6 +4,8 @@
     <AssemblyName>GeoContext.Rag</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../src/GeoContext.Application/Documents/PdfText.cs" Link="Parsing/PdfText.cs" />
+    <PackageReference Include="PdfPig" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="SQLitePCLRaw.lib.e_sqlite3" />
   </ItemGroup>

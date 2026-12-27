@@ -11,8 +11,8 @@
 По [ADR 0032](adr/0032-version-identity.md) новые адреса содержат только `id` и `versionId`.
 В маршрутах `{version}` принимает UUID либо старый номер. Исторические адреса с числовым
 `version` остаются действительными. У новых исследований и шаблонов в массиве `questions`
-ровно одна ссылка. Для запуска старого исследования с несколькими вопросами выберите один
-из них через `PUT`, сохранив новую версию. Прежние отчёты остаются доступны.
+один или несколько вопросов ([ADR 0038](adr/0038-multiple-questions.md)). Прежние отчёты
+остаются доступны.
 
 `createdAt` входит в подпись. Локальное `knownAt` показывает, когда узел впервые принял версию.
 Для прежних версий оно неизвестно. Время указано в UTC.
@@ -43,10 +43,10 @@
 
 | Вид | Поля `content` |
 |---|---|
-| `research` | `title`, `questions: [{id,versionId}]` (один элемент), необязательные `additionalFields` |
+| `research` | `title`, `questions: [{id,versionId}]` (один или несколько элементов), необязательные `additionalFields` |
 | `question` | `text`, `materials: [{id,versionId}]`, необязательные `statements` — лёгкие утверждения-контексты `{id,versionId,title,text,researchLinks:[{research:{id,versionId},title}]}`, `position` (итоговый порядок задаёт исследование) |
 | `material` | `kind` (`document` или `geojson`), `title`, `mediaType`, `text`, `geoJson`, `sha256` |
-| `template` | `title` (название-заготовка), `questions: [{id,versionId}]` — единственный производный вопрос |
+| `template` | `title` (название-заготовка), `questions: [{id,versionId}]` — производные вопросы каркаса |
 | `run` | `research`, `researchTitle`, `researchAuthors`, `researchPolicy`, `questions` (снимок каждого вопроса с текстом, авторами, политикой, материалами и утверждениями-контекстами), `executorDid`, `state`, `startedAt`, `completedAt`, `failure`, `report` |
 | `report` | `run`, `research`, `researchTitle`, `executorDid`, `answers`: по каждому вопросу `question`, `position`, `questionText`, `authors`, `status`, `confidence`, `confidenceExplanation`, `answer`, `evidence`, необязательный `model` — обмен с моделью `{provider, model, promptVersion, messages:[{role,content}], response, usage:{promptTokens,completionTokens,totalTokens}, latencyMs?}` |
 | `statement` | `title`, `text`, `results`: результаты-основания `{research:{id,versionId,title,policy}, question:{id,versionId,text,authors}, run:{id,versionId,number,startedAt,completedAt,executorDid,executor}, result:{id,versionId,createdAt,executorDid,executor,signature}, status, confidence, confidenceExplanation, answer, evidence:[{fragment, material:{id,versionId}, title, kind, authors, authorDid, signature, policy}], model?}` |
@@ -181,10 +181,12 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
   доказательства и политики оснований в вопрос не копируются. Ссылки вопроса включают версии
   утверждений-контекстов. Достаточно материала или утверждения-контекста, чтобы вопрос считался
   обеспеченным источником для запуска; утверждение-контекст передаётся исполнителю как текст.
-- `POST /api/v2/research/{id}/{version}/questions` создаёт новый вопрос в исследовании и новую
-  версию исследования; `.../questions/link` заменяет вопрос выбранной версией по ссылке.
-- `PUT /api/v2/research/{id}/{version}` меняет название, ссылку на вопрос и дополнительные
-  поля. Дополнительные поля хранятся отдельно от ядра и не участвуют в условиях запуска.
+- `POST /api/v2/research/{id}/{version}/questions` создаёт новый вопрос, добавляет его в конец
+  состава исследования и создаёт новую версию исследования; `.../questions/link` так же добавляет
+  существующую выбранную версию вопроса по ссылке. Повторный вопрос того же объекта запрещён.
+- `PUT /api/v2/research/{id}/{version}` меняет название, упорядоченный состав вопросов (один или
+  несколько, без повторов объекта) и дополнительные поля. Дополнительные поля хранятся отдельно
+  от ядра и не участвуют в условиях запуска.
 - `POST /api/v2/materials` создаёт материал (`document` или `geojson`), `PUT` — новую версию.
 - `POST /api/v2/research/{id}/{version}/templates` сохраняет собственный шаблон из версии
   исследования.
@@ -196,7 +198,7 @@ GEOCONTEXT-OBJECT-SIGNATURE/1
 Условия запуска проверяются сервером до создания снимка:
 
 1. непустое название исследования;
-2. есть ровно один вопрос;
+2. есть хотя бы один вопрос;
 3. у каждого вопроса есть текст;
 4. у каждого вопроса есть хотя бы один материал или утверждение-контекст.
 

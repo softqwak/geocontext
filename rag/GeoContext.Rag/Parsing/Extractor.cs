@@ -105,60 +105,20 @@ public static partial class Extractor
         return WebUtility.HtmlDecode(text);
     }
 
-    [GeneratedRegex(@"stream\r?\n(.*?)\r?\nendstream", RegexOptions.Singleline)]
-    private static partial Regex PdfStream();
-    [GeneratedRegex(@"\((?:\\.|[^\\()])*\)")]
-    private static partial Regex PdfStrings();
-    [GeneratedRegex(@"\b(?:Tj|TJ|'|"")\b")]
-    private static partial Regex PdfTextOp();
-
     private static List<PageText> ExtractPdf(FileInfo file)
     {
-        // Минимальное извлечение текста из простых PDF без новых зависимостей: распаковываем
-        // FlateDecode-потоки и читаем строковые литералы операторов Tj/TJ. Сложная вёрстка,
-        // сканы и OCR требуют внешнего извлечения; ограничение описано в документации.
-        var raw = Encoding.Latin1.GetString(File.ReadAllBytes(file.FullName));
-        var builder = new StringBuilder();
-        foreach (Match match in PdfStream().Matches(raw))
+        using var stream = file.OpenRead();
+        try
         {
-            var data = Encoding.Latin1.GetBytes(match.Groups[1].Value);
-            string content;
-            try
-            {
-                using var input = new MemoryStream(data);
-                using var zlib = new ZLibStream(input, CompressionMode.Decompress);
-                using var output = new MemoryStream();
-                zlib.CopyTo(output);
-                content = Encoding.Latin1.GetString(output.ToArray());
-            }
-            catch (Exception) { content = match.Groups[1].Value; }
-            if (!PdfTextOp().IsMatch(content)) continue;
-            foreach (Match textMatch in PdfStrings().Matches(content))
-                builder.Append(UnescapePdf(textMatch.Value[1..^1])).Append(' ');
-            builder.Append('\n');
+            var pages = PdfText.Read(stream).Select(p => new PageText(p.Number, Clean(p.Text)))
+                .Where(p => p.Text.Length > 0).ToList();
+            if (pages.Count == 0) throw new InvalidDataException();
+            return pages;
         }
-        var result = Clean(builder.ToString());
-        if (result.Length == 0) throw new RagException("validation_error", "Не удалось извлечь текст PDF (возможен скан или сложная вёрстка)", 422);
-        return [new PageText(1, result)];
-    }
-
-    private static string UnescapePdf(string value)
-    {
-        var builder = new StringBuilder();
-        for (var i = 0; i < value.Length; i++)
+        catch (InvalidDataException)
         {
-            if (value[i] == '\\' && i + 1 < value.Length)
-            {
-                i++;
-                builder.Append(value[i] switch
-                {
-                    'n' => '\n', 'r' => '\r', 't' => '\t', 'b' => '\b', 'f' => '\f',
-                    '(' => '(', ')' => ')', '\\' => '\\', _ => value[i]
-                });
-            }
-            else builder.Append(value[i]);
+            throw new RagException("validation_error", "PDF повреждён, защищён или не содержит текстового слоя", 422);
         }
-        return builder.ToString();
     }
 
     /// <summary>Нормализует пробелы и убирает колонтитулы с номерами страниц.</summary>

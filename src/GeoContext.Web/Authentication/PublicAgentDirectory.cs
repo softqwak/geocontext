@@ -111,16 +111,34 @@ internal sealed class PublicAgentDirectory
         }
     }
 
-    /// <summary>Агенты для экрана входа без раскрытия DID.</summary>
-    public IReadOnlyList<AgentHint> LoginAgents()
+    /// <summary>Возвращает HTTPS-origin доверенного агента по DID.</summary>
+    /// <param name="did">DID агента.</param>
+    /// <returns>Канонический origin агента или null, если DID не найден в реестре.</returns>
+    public string? FindUrl(string did)
     {
         lock (gate)
         {
-            var result = new List<AgentHint>(deployment.Agents.Count + dynamicAgents.Count);
+            foreach (var item in deployment.Agents)
+                if (string.Equals(item.Did, did, StringComparison.Ordinal)) return item.Url;
+            foreach (var item in dynamicAgents)
+                if (string.Equals(item.Did, did, StringComparison.Ordinal)) return item.Url;
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Агенты для экрана входа. В публичном режиме узел не публикует ни настроенных,
+    /// ни посещавших агентов: список хранится только в памяти браузера пользователя.
+    /// Для локального встроенного интерфейса возвращаются настроенные локальные агенты.
+    /// </summary>
+    public IReadOnlyList<AgentHint> LoginAgents()
+    {
+        if (deployment.Public) return [];
+        lock (gate)
+        {
+            var result = new List<AgentHint>(deployment.Agents.Count);
             foreach (var agent in deployment.Agents)
                 result.Add(new AgentHint(agent.Name, agent.Url, string.Empty, agent.LegacyV1));
-            foreach (var agent in dynamicAgents)
-                result.Add(new AgentHint(agent.Name!, agent.Url!, string.Empty, agent.LegacyV1));
             return result;
         }
     }

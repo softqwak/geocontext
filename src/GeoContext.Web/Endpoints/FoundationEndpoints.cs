@@ -132,6 +132,41 @@ internal static class FoundationEndpoints
             }));
 
         // Материалы.
+        group.MapPost("/materials/pdf", async (HttpContext http, FoundationService service, [Microsoft.AspNetCore.Mvc.FromServices] IDocumentStorage files, [Microsoft.AspNetCore.Mvc.FromServices] RagSettings settings) =>
+        {
+            var limit = Math.Min(settings.MaxUploadBytes, 25L * 1024 * 1024);
+            var feature = http.Features.Get<IHttpMaxRequestBodySizeFeature>();
+            if (feature is { IsReadOnly: false }) feature.MaxRequestBodySize = limit + 64 * 1024;
+            if (!http.Request.HasFormContentType) return Results.StatusCode(415);
+            try
+            {
+                var form = await http.Request.ReadFormAsync(http.RequestAborted);
+                var file = form.Files.GetFile("file");
+                if (file == null || file.Length == 0) return Results.UnprocessableEntity();
+                if (file.Length > limit) return Results.StatusCode(413);
+                var name = Path.GetFileName(file.FileName);
+                PolicySpec? policy = form.TryGetValue("policy", out var value)
+                    ? JsonSerializer.Deserialize<PolicySpec>(value.ToString(), JsonSerializerOptions.Web) : null;
+                using var buffer = new MemoryStream();
+                await file.CopyToAsync(buffer, http.RequestAborted);
+                var bytes = buffer.ToArray();
+                var sha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+                return Idempotent(http, service, "material.pdf", new { name, sha, policy }, 201, () =>
+                {
+                    var view = service.CreatePdf(Owner(http).Subject, name, bytes, policy, files);
+                    return (view, $"/api/v2/materials/{view.Key.Id}/{view.Key.Version}");
+                });
+            }
+            catch (InvalidDataException) { return Results.UnprocessableEntity(); }
+            catch (BadHttpRequestException ex) when (ex.StatusCode == 413) { return Results.StatusCode(413); }
+        }).DisableAntiforgery();
+        group.MapGet("/materials/{id:guid}/{version}/pdf", (Guid id, VersionId version, HttpContext http,
+            FoundationService service, [Microsoft.AspNetCore.Mvc.FromServices] IDocumentStorage files) =>
+        {
+            var bytes = service.ReadPdf(Owner(http).Subject, new(id, version), files);
+            http.Response.Headers.CacheControl = "private, no-store";
+            return bytes == null ? Results.NotFound() : Results.File(bytes, "application/pdf", enableRangeProcessing: true);
+        });
         group.MapPost("/materials", (MaterialInput input, HttpContext http, FoundationService service) =>
             Idempotent(http, service, "material.create", input, 201, () =>
             {
